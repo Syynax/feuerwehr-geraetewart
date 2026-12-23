@@ -6,10 +6,10 @@ import { angemeldetAls, erzeugeToken, istSupervisor, loginBremse, pruefeAnmelded
 import { ANMELDE_MODUS, BENUTZER, FEUERWEHR, PUBLIC_DIR } from './config';
 import { dienstName, loescheBenachrichtigung, speichereBenachrichtigung } from './domain/benachrichtigung';
 import * as bestand from './domain/bestand';
-import { Eingabefehler, id, objekt } from './domain/eingabe';
+import { Eingabefehler, id, liste, objekt } from './domain/eingabe';
 import { artikelAnsichten, heute, kennzahlen } from './domain/fristen';
 import { importiere } from './domain/importieren';
-import { ladeZiele, nachrichtenMoeglich, sendeNachricht } from './haNachrichten';
+import { ladeZiele, nachrichtenMoeglich, sendeTest } from './haNachrichten';
 import { aendere, ersetze, lade } from './speicher';
 import type { Daten } from './typen';
 import { asyncHandler } from './utils/asyncHandler';
@@ -167,7 +167,7 @@ api.get('/benachrichtigungen/ziele', asyncHandler(async (_req, res) => {
   res.json({ moeglich: nachrichtenMoeglich(), ziele: nachrichtenMoeglich() ? await ladeZiele() : [] });
 }));
 api.post('/benachrichtigungen/test', asyncHandler(async (req, res) => {
-  await sendeNachricht(dienstName(objekt(req.body).dienst), 'Testnachricht: Benachrichtigungen kommen hier an.');
+  await sendeTest([...new Set(liste(objekt(req.body).dienste, 'Geräte').map(dienstName))]);
   res.json({ ok: true });
 }));
 api.post('/benachrichtigungen', aktion((d, b) => speichereBenachrichtigung(d, null, b)));

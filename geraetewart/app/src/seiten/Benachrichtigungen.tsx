@@ -3,7 +3,7 @@ import { ruf } from '../api';
 import { zuZahl } from '../hilfen';
 import { useApp } from '../kontext';
 import type { Benachrichtigung, Nachrichtenziel, Thema } from '../typen';
-import { Feld, Formular, Haken, Knopf, Leer, Wahl } from '../ui';
+import { Feld, Formular, Haken, Knopf, Leer } from '../ui';
 
 const THEMEN: [thema: Thema, name: string][] = [
   ['ueberfaellig', 'Überfällige Prüfungen'],
@@ -20,6 +20,8 @@ function wann(n: Benachrichtigung): string {
     ? `${tage} um ${n.uhrzeit} Uhr: ${THEMEN.filter(([t]) => n.themen.includes(t)).map(([, name]) => name).join(', ')}` : '';
   return [planmaessig, n.mangelSofort && 'Neue Mängel sofort'].filter(Boolean).join(' · ');
 }
+
+const geraete = (n: Benachrichtigung) => [n.dienst, ...n.weitereDienste];
 
 export function Benachrichtigungen() {
   const { stand, oeffne } = useApp();
@@ -42,7 +44,8 @@ export function Benachrichtigungen() {
         <ul className="liste klickbar">
           {stand.benachrichtigungen.map(n => (
             <li key={n.id}><button type="button" onClick={() => oeffne(<BenachrichtigungFormular ziele={ziele} alt={n} />)}>
-              <div><strong>{n.name}</strong><small>{wann(n)}</small></div>
+              <div><strong>{n.name}</strong><small>{wann(n)}</small>
+                <small>An: {geraete(n).map(g => ziele.find(z => z.dienst === g)?.name ?? g).join(', ')}</small></div>
               <span className={`marke ${n.aktiv ? 'gruen' : 'grau'}`}>{n.aktiv ? 'Ein' : 'Aus'}</span>
             </button></li>
           ))}
@@ -56,7 +59,7 @@ export function Benachrichtigungen() {
 function BenachrichtigungFormular({ ziele, alt }: { ziele: Nachrichtenziel[]; alt?: Benachrichtigung }) {
   const { sende, tue, oeffne, schliesse } = useApp();
   const [name, setName] = useState(alt?.name ?? '');
-  const [dienst, setDienst] = useState(alt?.dienst ?? ziele[0]?.dienst ?? '');
+  const [dienste, setDienste] = useState(alt ? geraete(alt) : ziele.length === 1 ? [ziele[0].dienst] : []);
   const [aktiv, setAktiv] = useState(alt?.aktiv ?? true);
   const [wochentage, setWochentage] = useState(alt?.wochentage ?? [1]);
   const [uhrzeit, setUhrzeit] = useState(alt?.uhrzeit ?? '18:00');
@@ -65,19 +68,24 @@ function BenachrichtigungFormular({ ziele, alt }: { ziele: Nachrichtenziel[]; al
   const [mangelSofort, setMangelSofort] = useState(alt?.mangelSofort ?? false);
   const schalte = <T,>(liste: T[], x: T): T[] => (liste.includes(x) ? liste.filter(y => y !== x) : [...liste, x]);
 
-  const optionen = ziele.map((z): [string, string] => [z.dienst, z.name]);
-  // Ein abgemeldetes Handy soll beim Bearbeiten nicht stillschweigend durch ein anderes ersetzt werden.
-  if (dienst && !ziele.some(z => z.dienst === dienst)) optionen.push([dienst, `${dienst} (nicht gefunden)`]);
+  // Ein abgemeldetes Handy bleibt sichtbar, damit man es bewusst abwählen kann.
+  const [abgemeldet] = useState(() => dienste.filter(g => !ziele.some(z => z.dienst === g)).map(g => ({ dienst: g, name: `${g} (nicht gefunden)` })));
 
   return (
-    <Formular titel={alt ? alt.name : 'Benachrichtigung anlegen'} knopf="Speichern" absenden={() => sende(
-      alt ? 'PUT' : 'POST', alt ? `/benachrichtigungen/${alt.id}` : '/benachrichtigungen',
-      { name, dienst, aktiv, wochentage, uhrzeit, themen, vorlaufTage: zuZahl(vorlauf), mangelSofort }, `${name} gespeichert`)}>
-      <div className="felder">
-        <Feld label="Für wen" required maxLength={60} wert={name} setze={setName} />
-        <Wahl label="Gerät" required wert={dienst} setze={setDienst} optionen={optionen} />
+    <Formular titel={alt ? alt.name : 'Benachrichtigung anlegen'} knopf="Speichern" absenden={() => {
+      const [dienst, ...weitereDienste] = dienste;
+      if (!dienst) throw new Error('Bitte mindestens ein Gerät ankreuzen.');
+      return sende(alt ? 'PUT' : 'POST', alt ? `/benachrichtigungen/${alt.id}` : '/benachrichtigungen',
+        { name, dienst, weitereDienste, aktiv, wochentage, uhrzeit, themen, vorlaufTage: zuZahl(vorlauf), mangelSofort }, `${name} gespeichert`);
+    }}>
+      <Feld label="Für wen" required maxLength={60} wert={name} setze={setName} placeholder="z. B. Gerätewarte" />
+      <h3>An welche Geräte</h3>
+      <div>
+        {[...ziele, ...abgemeldet].map(z => <Haken key={z.dienst} label={z.name} wert={dienste.includes(z.dienst)} setze={() => setDienste(l => schalte(l, z.dienst))} />)}
       </div>
-      <Knopf icon="paper-plane" onClick={() => void tue('POST', '/benachrichtigungen/test', { dienst }, 'Testnachricht verschickt')}>Testnachricht</Knopf>
+      <Knopf icon="paper-plane" disabled={dienste.length === 0} onClick={() => void tue('POST', '/benachrichtigungen/test', { dienste }, 'Testnachricht verschickt')}>
+        {dienste.length > 1 ? `Testnachricht an ${dienste.length} Geräte` : 'Testnachricht'}
+      </Knopf>
       <h3>Worüber</h3>
       <div>
         {THEMEN.map(([t, text]) => <Haken key={t} label={text} wert={themen.includes(t)} setze={() => setThemen(l => schalte(l, t))} />)}
@@ -94,7 +102,7 @@ function BenachrichtigungFormular({ ziele, alt }: { ziele: Nachrichtenziel[]; al
         <Formular titel={`${alt.name} löschen?`} knopf="Löschen" art="gefahr" absenden={async () => {
           await sende('DELETE', `/benachrichtigungen/${alt.id}`, undefined, 'Benachrichtigung gelöscht');
           schliesse();
-        }}><p>Es kommen dann keine Nachrichten mehr an dieses Gerät.</p></Formular>)}>Benachrichtigung löschen</Knopf>}
+        }}><p>Diese Nachrichten kommen dann auf keinem der Geräte mehr an.</p></Formular>)}>Benachrichtigung löschen</Knopf>}
     </Formular>
   );
 }

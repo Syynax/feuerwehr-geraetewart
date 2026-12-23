@@ -128,13 +128,15 @@ export interface Reservierung {
 export const THEMEN = ['ueberfaellig', 'bald', 'maengel', 'material', 'rueckgabe'] as const;
 export type Thema = (typeof THEMEN)[number];
 
-/** Nachricht über einen notify-Dienst von Home Assistant, meist die Handy-App einer Person. */
+/** Nachricht über notify-Dienste von Home Assistant, meist die Handy-Apps einer oder mehrerer Personen. */
 export interface Benachrichtigung {
   id: number;
-  /** Für wen, z.B. "Gerätewart Anna". */
+  /** Für wen, z.B. "Gerätewarte". */
   name: string;
   /** Dienst ohne "notify.", z.B. "mobile_app_pixel_8". */
   dienst: string;
+  /** Zusätzliche Geräte. Eigenes Feld, damit Bestände aus älteren Versionen unverändert gelten – alle zusammen liefert geraete(). */
+  weitereDienste: string[];
   aktiv: boolean;
   /** Wie Date.getDay(): 0 = Sonntag. */
   wochentage: number[];

@@ -14,14 +14,19 @@ export function dienstName(wert: unknown): string {
   return dienst;
 }
 
+export const geraete = (n: Pick<Benachrichtigung, 'dienst' | 'weitereDienste'>): string[] => [n.dienst, ...n.weitereDienste];
+
 /** Prüft die Angaben ohne ID; auch für Sicherungen benutzt. */
 export function benachrichtigungFelder(eingabe: unknown): Omit<Benachrichtigung, 'id'> {
   const roh = objekt(eingabe, 'Benachrichtigung');
   const zeit = text(roh.uhrzeit, 'Uhrzeit', { pflicht: true });
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(zeit)) throw new Eingabefehler('Uhrzeit: gültige Zeit erwartet.');
+  const dienst = dienstName(roh.dienst);
   return {
     name: text(roh.name, 'Name', { pflicht: true, max: 60 }),
-    dienst: dienstName(roh.dienst),
+    dienst,
+    // Fehlt bis Version 1.1.2.
+    weitereDienste: [...new Set(liste(roh.weitereDienste ?? [], 'Geräte').map(dienstName))].filter(w => w !== dienst),
     aktiv: janein(roh.aktiv, 'Eingeschaltet'),
     wochentage: [...new Set(liste(roh.wochentage, 'Wochentage').map(w => ganzzahl(w, 'Wochentag', 0, 6)))].sort(),
     uhrzeit: zeit,

@@ -125,7 +125,7 @@ test('Import: Vorschau speichert nichts, Übernehmen sichert vorher', async () =
 
 test('Ohne Home Assistant: keine Ziele, Testnachricht wird erklärt', async () => {
   assert.deepEqual((await ruf('GET', '/benachrichtigungen/ziele')).daten, { moeglich: false, ziele: [] });
-  assert.equal((await ruf('POST', '/benachrichtigungen/test', { dienst: 'mobile_app_x' })).status, 409);
+  assert.equal((await ruf('POST', '/benachrichtigungen/test', { dienste: ['mobile_app_x'] })).status, 409);
   assert.equal((await ruf('GET', '/benachrichtigungen/ziele', undefined, {})).status, 401);
 });
 

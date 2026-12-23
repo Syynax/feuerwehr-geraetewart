@@ -70,8 +70,8 @@ Reverse Proxy mit https erreichbar machen.
 
 ## Benachrichtigungen
 
-Unter **Einstellungen → Benachrichtigungen** wird je Empfänger festgelegt, an welchen Wochentagen, um welche Uhrzeit und
-worüber eine Nachricht kommt: überfällige und bald fällige Prüfungen, offene Mängel, Material und Rückgaben. Gibt es nichts
+Unter **Einstellungen → Benachrichtigungen** wird festgelegt, an welche Geräte, an welchen Wochentagen, um welche Uhrzeit und
+worüber eine Nachricht kommt. Jede Benachrichtigung kann an mehrere Geräte gehen, und es kann mehrere davon geben. Themen: überfällige und bald fällige Prüfungen, offene Mängel, Material und Rückgaben. Gibt es nichts
 zu melden, kommt auch nichts. Neue Mängel lassen sich zusätzlich sofort melden.
 
 Zur Auswahl stehen die Handys, auf denen die **Home-Assistant-App** mit erlaubten Benachrichtigungen angemeldet ist. Fehlt ein

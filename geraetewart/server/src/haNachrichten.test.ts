@@ -11,12 +11,14 @@ import { leererBestand } from './vorlagen';
 /** Nachgebautes Home Assistant, das mitschreibt, was ankommt. */
 let empfangen: { url: string; auth?: string; body: any }[] = [];
 let antwortStatus = 200;
+/** Dienste, die gerade nicht gehen. */
+let kaputt: string[] = [];
 const ha = http.createServer((req, res) => {
   let roh = '';
   req.on('data', t => { roh += t; });
   req.on('end', () => {
     if (req.method === 'POST') empfangen.push({ url: req.url!, auth: req.headers.authorization, body: JSON.parse(roh) });
-    res.writeHead(antwortStatus, { 'content-type': 'application/json' });
+    res.writeHead(kaputt.some(k => req.url!.endsWith(`/${k}`)) ? 400 : antwortStatus, { 'content-type': 'application/json' });
     res.end(JSON.stringify(req.url === '/services' ? [
       { domain: 'light', services: { turn_on: {} } },
       { domain: 'notify', services: { send_message: {}, persistent_notification: {}, mobile_app_pixel_8: {} } },
@@ -33,7 +35,7 @@ before(async () => {
   nachrichten = await import('./haNachrichten');
 });
 after(() => { ha.close(); });
-beforeEach(() => { empfangen = []; antwortStatus = 200; });
+beforeEach(() => { empfangen = []; antwortStatus = 200; kaputt = []; });
 
 const EINGABE = {
   name: 'Anna', dienst: 'mobile_app_pixel_8', aktiv: true, wochentage: [0, 1, 2, 3, 4, 5, 6], uhrzeit: '18:00',
@@ -130,4 +132,74 @@ test('Eingaben werden geprüft, Sicherung mit und ohne Benachrichtigungen lädt'
   loescheBenachrichtigung(d, n.id);
   const { benachrichtigungen: _, ...alt } = structuredClone(d);
   assert.deepEqual((b.pruefeDaten(alt) as Daten).benachrichtigungen, []);
+});
+
+const ZWEI = { ...EINGABE, dienst: 'mobile_app_a', weitereDienste: ['mobile_app_b', 'mobile_app_a', 'mobile_app_b'] };
+const an = () => empfangen.map(e => e.url.split('/').pop()).sort();
+
+test('Mehrere Geräte: jedes bekommt die Nachricht genau einmal', async () => {
+  const { d, versand } = mitGeraet();
+  speichereBenachrichtigung(d, null, ZWEI, um('09:00'));
+  await versand(um('18:00'));
+  await versand(um('18:01'));
+  assert.deepEqual(an(), ['mobile_app_a', 'mobile_app_b']);
+});
+
+test('Fällt ein Gerät aus, wird nur bei diesem wiederholt', async () => {
+  const { d, versand } = mitGeraet();
+  const n = speichereBenachrichtigung(d, null, ZWEI, um('09:00'));
+  kaputt = ['mobile_app_b'];
+  await versand(um('18:00'));
+  assert.deepEqual(an(), ['mobile_app_a', 'mobile_app_b']);
+  assert.equal(n.zuletzt, heute());
+  empfangen = [];
+  await versand(um('18:05'));
+  assert.deepEqual(an(), []);
+  kaputt = [];
+  await versand(um('18:10'));
+  await versand(um('18:30'));
+  assert.deepEqual(an(), ['mobile_app_b']);
+});
+
+test('Am nächsten Tag wird Liegengebliebenes nicht nachgeholt, und Ausschalten beendet das Wiederholen', async () => {
+  const { d, versand } = mitGeraet();
+  const n = speichereBenachrichtigung(d, null, ZWEI, um('09:00'));
+  kaputt = ['mobile_app_b'];
+  await versand(um('18:00'));
+  kaputt = [];
+  empfangen = [];
+  await versand(um('08:00', 1));
+  assert.deepEqual(an(), []);
+  kaputt = ['mobile_app_b'];
+  await versand(um('18:00', 1));
+  kaputt = [];
+  empfangen = [];
+  n.aktiv = false;
+  await versand(um('18:20', 1));
+  assert.deepEqual(an(), []);
+});
+
+test('Mangel sofort: an alle Geräte, auch bei Überschneidung nur einmal', async () => {
+  const { d, a } = mitGeraet();
+  speichereBenachrichtigung(d, null, { ...ZWEI, mangelSofort: true });
+  speichereBenachrichtigung(d, null, { ...EINGABE, dienst: 'mobile_app_b', mangelSofort: true });
+  const melde = nachrichten.erzeugeMangelMelder(d);
+  b.meldeMangel(d, { artikelId: a.id, beschreibung: 'Riss' }, 'T');
+  await melde(d);
+  assert.deepEqual(an(), ['mobile_app_a', 'mobile_app_b']);
+});
+
+test('Testnachricht nennt die Geräte, bei denen es nicht geklappt hat', async () => {
+  kaputt = ['mobile_app_b'];
+  await assert.rejects(nachrichten.sendeTest(['mobile_app_a', 'mobile_app_b']), /Nicht verschickt an: Handy: b\./);
+  await assert.rejects(nachrichten.sendeTest([]), /mindestens ein Gerät/);
+});
+
+test('Benachrichtigung aus Version 1.1 lädt unverändert', () => {
+  const d = leererBestand();
+  speichereBenachrichtigung(d, null, EINGABE);
+  const alt = structuredClone(d) as any;
+  delete alt.benachrichtigungen[0].weitereDienste;
+  assert.deepEqual(b.pruefeDaten(alt), d);
+  assert.throws(() => speichereBenachrichtigung(d, null, { ...EINGABE, weitereDienste: ['../x'] }), /ungültiger Name/);
 });

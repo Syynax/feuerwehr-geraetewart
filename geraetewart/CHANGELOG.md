@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.1.3
+
+- **Benachrichtigungen an mehrere Geräte**: In einer Benachrichtigung lassen sich beliebig viele Handys ankreuzen. Fällt eins aus,
+  wird es nur dort noch einmal versucht. Vorhandene Benachrichtigungen gelten unverändert weiter.
+
 ## 1.1.2
 
 - Das **Menü lässt sich ein- und ausklappen**, auf jeder Bildschirmgröße mit dem Knopf oben links. Auf Handy und Tablet

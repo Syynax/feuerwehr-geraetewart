@@ -1,5 +1,5 @@
 import { HA_API, SUPERVISOR_TOKEN } from './config';
-import { bericht, istDran, mangelText } from './domain/benachrichtigung';
+import { bericht, geraete, istDran, mangelText } from './domain/benachrichtigung';
 import { Eingabefehler } from './domain/eingabe';
 import { heute } from './domain/fristen';
 import type { Daten, Nachrichtenziel } from './typen';
@@ -7,6 +7,7 @@ import type { Daten, Nachrichtenziel } from './typen';
 /** Verschickt Nachrichten über die notify-Dienste von Home Assistant, etwa an die Handy-App. */
 
 const TITEL = 'Gerätewart';
+const TEST = 'Testnachricht: Benachrichtigungen kommen hier an.';
 const TAKT_MS = 60 * 1000;
 /** Nach einem Fehlschlag nicht jede Minute neu versuchen. */
 const PAUSE_MS = 10 * 60 * 1000;
@@ -52,9 +53,28 @@ export async function sendeNachricht(dienst: string, message: string): Promise<v
 
 type Aendere = (aktion: (d: Daten) => void) => Promise<void>;
 
+/** Schickt an alle zugleich und nennt die Geräte, bei denen es nicht geklappt hat. */
+async function sendeAnAlle(dienste: string[], message: string): Promise<string[]> {
+  const ergebnisse = await Promise.allSettled(dienste.map(dienst => sendeNachricht(dienst, message)));
+  return dienste.filter((dienst, i) => {
+    const e = ergebnisse[i];
+    if (e.status === 'rejected') console.warn(`Nachricht an ${dienst} nicht gesendet:`, e.reason instanceof Error ? e.reason.message : e.reason);
+    return e.status === 'rejected';
+  });
+}
+
+export async function sendeTest(dienste: string[]): Promise<void> {
+  if (dienste.length === 0) throw new Eingabefehler('Bitte mindestens ein Gerät ankreuzen.');
+  if (dienste.length === 1) return sendeNachricht(dienste[0], TEST);
+  const fehlt = await sendeAnAlle(dienste, TEST);
+  if (fehlt.length > 0) throw new Eingabefehler(`Nicht verschickt an: ${fehlt.map(zielName).join(', ')}.`, 502);
+}
+
 /** Ein Durchlauf: alles verschicken, was jetzt an der Reihe ist. */
 export function erzeugeVersand(lade: () => Promise<Daten>, aendere: Aendere): (jetzt?: Date) => Promise<void> {
   const pause = new Map<number, number>();
+  /** Geräte, die heute noch fehlen, obwohl andere die Nachricht schon haben. */
+  const offen = new Map<number, string[]>();
   let laeuft = false;
   return async (jetzt = new Date()) => {
     if (laeuft) return;
@@ -62,19 +82,31 @@ export function erzeugeVersand(lade: () => Promise<Daten>, aendere: Aendere): (j
     try {
       const d = await lade();
       const tag = heute(jetzt);
-      for (const n of d.benachrichtigungen.filter(b => istDran(b, jetzt))) {
-        if ((pause.get(n.id) ?? 0) > jetzt.getTime()) continue;
+      for (const n of d.benachrichtigungen) {
+        const dran = istDran(n, jetzt);
+        if (!dran && !(n.aktiv && n.zuletzt === tag)) offen.delete(n.id);
+        const ziele = dran ? geraete(n) : geraete(n).filter(g => offen.get(n.id)?.includes(g));
+        if (ziele.length === 0 || (pause.get(n.id) ?? 0) > jetzt.getTime()) continue;
         try {
           const text = bericht(d, n, tag);
-          if (text) await sendeNachricht(n.dienst, text);
-          await aendere(x => {
-            const eintrag = x.benachrichtigungen.find(b => b.id === n.id);
-            if (eintrag) eintrag.zuletzt = tag;
-          });
-          pause.delete(n.id);
+          const fehlt = text ? await sendeAnAlle(ziele, text) : [];
+          if (fehlt.length > 0) {
+            pause.set(n.id, jetzt.getTime() + PAUSE_MS);
+            offen.set(n.id, fehlt);
+          } else {
+            pause.delete(n.id);
+            offen.delete(n.id);
+          }
+          // Hat sie schon jemand, gilt sie als verschickt – sonst bekäme er sie nach einem Neustart doppelt.
+          if (dran && fehlt.length < ziele.length) {
+            await aendere(x => {
+              const eintrag = x.benachrichtigungen.find(b => b.id === n.id);
+              if (eintrag) eintrag.zuletzt = tag;
+            });
+          }
         } catch (err) {
           pause.set(n.id, jetzt.getTime() + PAUSE_MS);
-          console.warn(`Nachricht an ${n.name} nicht gesendet:`, err instanceof Error ? err.message : err);
+          console.warn(`Nachricht „${n.name}“ nicht verschickt:`, err instanceof Error ? err.message : err);
         }
       }
     } finally {
@@ -92,9 +124,8 @@ export function erzeugeMangelMelder(start: Daten): (d: Daten) => Promise<void> {
     bekannt = Math.max(bekannt, hoechste(d));
     if (neue.length === 0) return;
     const text = mangelText(d, neue);
-    for (const n of d.benachrichtigungen.filter(b => b.aktiv && b.mangelSofort)) {
-      await sendeNachricht(n.dienst, text).catch((err: Error) => console.warn(`Mangel nicht an ${n.name} gemeldet:`, err.message));
-    }
+    // Steht ein Gerät in mehreren Benachrichtigungen, kommt die Meldung trotzdem nur einmal.
+    await sendeAnAlle([...new Set(d.benachrichtigungen.filter(b => b.aktiv && b.mangelSofort).flatMap(geraete))], text);
   };
 }
 
