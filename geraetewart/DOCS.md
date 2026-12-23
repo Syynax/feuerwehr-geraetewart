@@ -64,8 +64,11 @@ Die Datei hat dasselbe Format wie eine Sicherung. Vor dem Übernehmen zeigt eine
 | `ha_sensoren` | Kennzahlen als Sensoren melden |
 | `automatische_sicherung`, `sicherungen_behalten` | Tägliche Kopie der Daten und wie viele davon bleiben |
 
-Der Punkt in der Seitenleiste ist nur für **Administratoren** von Home Assistant sichtbar. Sollen andere Kameraden damit
-arbeiten, unter `benutzer` Zugänge anlegen und unter **Netzwerk** den Port 8099 freigeben. Aus dem Internet nur über einen
+Der Punkt in der Seitenleiste ist für **alle Benutzer** von Home Assistant sichtbar. Wer ihn öffnet, darf alles: auch löschen,
+Einstellungen ändern und Sicherungen einspielen. Soll das nicht jeder, `anmeldung` auf `immer` stellen und nur den gewünschten
+Personen unter `benutzer` einen Zugang geben. Erscheint der Punkt nach dem Update nicht, Home Assistant einmal neu starten.
+
+Für Kameraden ohne Home-Assistant-Konto unter `benutzer` Zugänge anlegen und unter **Netzwerk** den Port 8099 freigeben. Aus dem Internet nur über einen
 Reverse Proxy mit https erreichbar machen.
 
 ## Benachrichtigungen

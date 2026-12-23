@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.1.4
+
+- Der Punkt in der Seitenleiste ist jetzt für **alle Benutzer** von Home Assistant sichtbar, nicht mehr nur für Administratoren.
+
 ## 1.1.3
 
 - **Benachrichtigungen an mehrere Geräte**: In einer Benachrichtigung lassen sich beliebig viele Handys ankreuzen. Fällt eins aus,
