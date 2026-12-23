@@ -125,6 +125,30 @@ export interface Reservierung {
   wer: string;
 }
 
+export const THEMEN = ['ueberfaellig', 'bald', 'maengel', 'material', 'rueckgabe'] as const;
+export type Thema = (typeof THEMEN)[number];
+
+/** Nachricht über einen notify-Dienst von Home Assistant, meist die Handy-App einer Person. */
+export interface Benachrichtigung {
+  id: number;
+  /** Für wen, z.B. "Gerätewart Anna". */
+  name: string;
+  /** Dienst ohne "notify.", z.B. "mobile_app_pixel_8". */
+  dienst: string;
+  aktiv: boolean;
+  /** Wie Date.getDay(): 0 = Sonntag. */
+  wochentage: number[];
+  /** Ortszeit "hh:mm". */
+  uhrzeit: string;
+  themen: Thema[];
+  /** Wie weit "bald fällig" vorausschaut. */
+  vorlaufTage: number;
+  /** Neue Mängel zusätzlich sofort melden. */
+  mangelSofort: boolean;
+  /** Tag der letzten planmässigen Nachricht, damit ein Neustart keine zweite auslöst. */
+  zuletzt: string | null;
+}
+
 export interface Daten {
   version: 1;
   naechsteId: number;
@@ -136,6 +160,22 @@ export interface Daten {
   material: Material[];
   reservierungen: Reservierung[];
   verlauf: Ereignis[];
+  benachrichtigungen: Benachrichtigung[];
+}
+
+/** Notify-Dienst in Home Assistant, der Nachrichten annimmt. */
+export interface Nachrichtenziel { dienst: string; name: string }
+
+/** Was ein Import dazubringt (bzw. in der Vorschau: bringen würde). */
+export interface Importergebnis {
+  neu: number;
+  /** Übersprungen, weil Nummer oder Barcode schon vergeben sind. */
+  vorhanden: number;
+  kategorienNeu: string[];
+  /** Bisher unbenutzte Kategorien, die die Prüfungen aus der Datei bekommen. */
+  kategorienAngepasst: string[];
+  standorte: string[];
+  material: number;
 }
 
 export type Dringlichkeit = 'ueberfaellig' | 'bald' | 'ok';

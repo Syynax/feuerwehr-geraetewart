@@ -1,6 +1,6 @@
 // Eine Quelle für beide Seiten: die Typen des Servers.
 export type * from '../../server/src/typen';
-import type { ArtikelAnsicht, Kategorie, Mangel, Material, Pruefung, Reservierung, Standort } from '../../server/src/typen';
+import type { ArtikelAnsicht, Benachrichtigung, Kategorie, Mangel, Material, Pruefung, Reservierung, Standort } from '../../server/src/typen';
 
 export interface Stand {
   heute: string;
@@ -11,6 +11,7 @@ export interface Stand {
   pruefungen: Pruefung[];
   material: Material[];
   reservierungen: Reservierung[];
+  benachrichtigungen: Benachrichtigung[];
   kennzahlen: {
     ueberfaellig: number; bald: number; maengel: number; schlaeucheInPflege: number; material: number; rueckgabe: number;
   };

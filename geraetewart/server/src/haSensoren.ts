@@ -1,4 +1,4 @@
-import { HA_SENSOREN, SUPERVISOR_TOKEN } from './config';
+import { HA_API, HA_SENSOREN, SUPERVISOR_TOKEN } from './config';
 import { artikelAnsichten, heute, kennzahlen, type Kennzahlen } from './domain/fristen';
 import type { Daten } from './typen';
 
@@ -21,7 +21,7 @@ const INTERVALL_MS = 15 * 60 * 1000;
 async function melde(daten: Daten): Promise<void> {
   const z = kennzahlen(artikelAnsichten(daten, heute()), daten.material, heute());
   for (const [schluessel, entity, name, icon] of SENSOREN) {
-    const antwort = await fetch(`http://supervisor/core/api/states/${entity}`, {
+    const antwort = await fetch(`${HA_API}/states/${entity}`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${SUPERVISOR_TOKEN}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({

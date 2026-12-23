@@ -1,5 +1,13 @@
 # Änderungen
 
+## 1.1.0
+
+- **Daten importieren** (Einstellungen): übernimmt Artikel aus einer Datei zum vorhandenen Bestand, mit Vorschau.
+  Vorhandene Nummern bleiben unangetastet, vorher entsteht eine Sicherung.
+- **Benachrichtigungen** (Einstellungen): je Handy festlegen, an welchen Tagen, um welche Uhrzeit und worüber
+  Home Assistant eine Nachricht schickt. Neue Mängel auf Wunsch sofort.
+- **Prüfabstände** zur Auswahl: vierteljährlich, halbjährlich, jährlich, alle 2, 3, 5, 6 oder 10 Jahre, oder frei in Monaten.
+
 ## 1.0.0
 
 Erste Version: Schläuche und Geräte, Schlauchpflege, Prüffristen mit Prüfberichten und Checklisten,

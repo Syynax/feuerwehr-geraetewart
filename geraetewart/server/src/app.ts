@@ -4,9 +4,12 @@ import helmet from 'helmet';
 import path from 'path';
 import { angemeldetAls, erzeugeToken, istSupervisor, loginBremse, pruefeAnmeldedaten, requireAuth } from './auth';
 import { ANMELDE_MODUS, BENUTZER, FEUERWEHR, PUBLIC_DIR } from './config';
+import { dienstName, loescheBenachrichtigung, speichereBenachrichtigung } from './domain/benachrichtigung';
 import * as bestand from './domain/bestand';
-import { Eingabefehler, id } from './domain/eingabe';
+import { Eingabefehler, id, objekt } from './domain/eingabe';
 import { artikelAnsichten, heute, kennzahlen } from './domain/fristen';
+import { importiere } from './domain/importieren';
+import { ladeZiele, nachrichtenMoeglich, sendeNachricht } from './haNachrichten';
 import { aendere, ersetze, lade } from './speicher';
 import type { Daten } from './typen';
 import { asyncHandler } from './utils/asyncHandler';
@@ -93,6 +96,7 @@ api.get('/stand', asyncHandler(async (_req, res) => {
     pruefungen: d.pruefungen,
     material: d.material,
     reservierungen: d.reservierungen,
+    benachrichtigungen: d.benachrichtigungen,
     kennzahlen: kennzahlen(artikel, d.material, heute()),
   });
 }));
@@ -147,6 +151,28 @@ api.post('/sicherung', asyncHandler(async (req, res) => {
   console.log(`Sicherung eingespielt: ${neu.artikel.length} Artikel`);
   res.json({ artikel: neu.artikel.length });
 }));
+
+/** Zeigt, was ein Import täte, ohne etwas zu speichern. */
+api.post('/import/vorschau', asyncHandler(async (req, res) => {
+  res.json(importiere(structuredClone(await lade()), req.body, wer(res)));
+}));
+
+api.post('/import', asyncHandler(async (req, res) => {
+  const ergebnis = await aendere(d => importiere(d, req.body, wer(res)), true);
+  console.log(`Import: ${ergebnis.neu} Artikel neu, ${ergebnis.vorhanden} schon vorhanden`);
+  res.json(ergebnis);
+}));
+
+api.get('/benachrichtigungen/ziele', asyncHandler(async (_req, res) => {
+  res.json({ moeglich: nachrichtenMoeglich(), ziele: nachrichtenMoeglich() ? await ladeZiele() : [] });
+}));
+api.post('/benachrichtigungen/test', asyncHandler(async (req, res) => {
+  await sendeNachricht(dienstName(objekt(req.body).dienst), 'Testnachricht: Benachrichtigungen kommen hier an.');
+  res.json({ ok: true });
+}));
+api.post('/benachrichtigungen', aktion((d, b) => speichereBenachrichtigung(d, null, b)));
+api.put('/benachrichtigungen/:id', aktion((d, b, _w, i) => speichereBenachrichtigung(d, i, b)));
+api.delete('/benachrichtigungen/:id', aktion((d, _b, _w, i) => loescheBenachrichtigung(d, i)));
 
 /** Nur solange nichts erfasst ist – echte Daten kann das nie überschreiben. */
 api.post('/beispieldaten', aktion(d => {

@@ -43,6 +43,7 @@ export const SICHERUNGEN_BEHALTEN = ganz(optionen.sicherungen_behalten, 30, 1, 3
 /** Kennzahlen als Sensoren an Home Assistant melden. Das Token gibt es nur im Add-on. */
 export const HA_SENSOREN = optionen.ha_sensoren !== false;
 export const SUPERVISOR_TOKEN = process.env.SUPERVISOR_TOKEN ?? '';
+export const HA_API = process.env.HA_API ?? 'http://supervisor/core/api';
 
 // --- Anmeldung ---------------------------------------------------------
 

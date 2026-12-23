@@ -1,9 +1,11 @@
 import { useRef, useState } from 'react';
 import { merker, ruf, setzeToken } from '../api';
-import { ladeHerunter, zuZahl } from '../hilfen';
+import { ABSTAENDE, abstandText, ladeHerunter, zuZahl } from '../hilfen';
 import { useApp } from '../kontext';
 import type { ArtikelArt, Kategorie } from '../typen';
-import { Feld, Formular, Knopf, Schalter, Seite, Textfeld } from '../ui';
+import { Feld, Formular, Knopf, Schalter, Seite, Textfeld, Wahl } from '../ui';
+import { Benachrichtigungen } from './Benachrichtigungen';
+import { Datenimport } from './Datenimport';
 
 const FARBSCHEMA = 'geraetewart.farbschema';
 type Schema = 'auto' | 'hell' | 'dunkel';
@@ -49,7 +51,7 @@ export function Einstellungen() {
           {stand.kategorien.map(k => (
             <li key={k.id}><button type="button" onClick={() => oeffne(<KategorieFormular kategorie={k} />)}>
               <div><strong>{k.name}</strong><small>{[
-                ...k.pruefarten.map(p => `${p.name} ${p.intervallMonate ? `alle ${p.intervallMonate} Mon.` : '(ohne Frist)'}`),
+                ...k.pruefarten.map(p => `${p.name} (${abstandText(p.intervallMonate)})`),
                 k.maxAlterJahre && `max. ${k.maxAlterJahre} Jahre`].filter(Boolean).join(' · ') || 'Keine Prüfung'}</small></div>
               <span className="blass">{k.art === 'schlauch' ? 'Schlauch' : 'Gerät'}</span>
             </button></li>
@@ -57,6 +59,9 @@ export function Einstellungen() {
         </ul>
         <Knopf icon="plus" onClick={() => oeffne(<KategorieFormular />)}>Kategorie anlegen</Knopf>
       </section>
+
+      <Benachrichtigungen />
+      <Datenimport />
 
       <section className="karte">
         <h2>Datensicherung</h2>
@@ -88,7 +93,8 @@ export function Einstellungen() {
   );
 }
 
-interface PruefartEingabe { schluessel: number; id: number | null; name: string; monate: string; checkliste: string }
+/** `eigen`: Abstand als freie Zahl statt aus der Auswahl. */
+interface PruefartEingabe { schluessel: number; id: number | null; name: string; monate: string; eigen: boolean; checkliste: string }
 let zaehler = 0;
 
 function KategorieFormular({ kategorie }: { kategorie?: Kategorie }) {
@@ -98,7 +104,8 @@ function KategorieFormular({ kategorie }: { kategorie?: Kategorie }) {
   const [praefix, setPraefix] = useState(kategorie?.praefix ?? '');
   const [maxAlter, setMaxAlter] = useState(String(kategorie?.maxAlterJahre ?? ''));
   const [pruefarten, setPruefarten] = useState<PruefartEingabe[]>(() => (kategorie?.pruefarten ?? []).map(p => ({
-    schluessel: zaehler++, id: p.id, name: p.name, monate: String(p.intervallMonate), checkliste: p.checkliste.join('\n'),
+    schluessel: zaehler++, id: p.id, name: p.name, monate: String(p.intervallMonate),
+    eigen: p.intervallMonate !== 0 && !ABSTAENDE.includes(p.intervallMonate), checkliste: p.checkliste.join('\n'),
   })));
   const aendere = (schluessel: number, feld: Partial<PruefartEingabe>) =>
     setPruefarten(alt => alt.map(p => (p.schluessel === schluessel ? { ...p, ...feld } : p)));
@@ -120,14 +127,19 @@ function KategorieFormular({ kategorie }: { kategorie?: Kategorie }) {
         <div key={p.schluessel} className="kasten">
           <div className="felder">
             <Feld label="Name der Prüfung" required wert={p.name} setze={w => aendere(p.schluessel, { name: w })} maxLength={80} />
-            <Feld label="Alle … Monate" type="number" min={0} max={240} required wert={p.monate} setze={w => aendere(p.schluessel, { monate: w })}
-              hilfe={art === 'schlauch' ? '0 = bei jeder Wäsche' : '0 = ohne feste Frist'} />
+            <Wahl label="Abstand" wert={p.eigen ? 'eigen' : p.monate}
+              setze={w => aendere(p.schluessel, w === 'eigen' ? { eigen: true } : { eigen: false, monate: w })}
+              optionen={[
+                ...ABSTAENDE.map((m): [number, string] => [m, abstandText(m)]),
+                [0, art === 'schlauch' ? 'bei jeder Wäsche' : 'ohne feste Frist'], ['eigen', 'anderer Abstand …'],
+              ]} />
+            {p.eigen && <Feld label="Alle … Monate" type="number" min={1} max={240} required wert={p.monate} setze={w => aendere(p.schluessel, { monate: w })} />}
             <Textfeld label="Checkliste" wert={p.checkliste} setze={w => aendere(p.schluessel, { checkliste: w })} hilfe="Ein Punkt je Zeile. Leer lassen, wenn keine nötig ist." />
           </div>
           <Knopf icon="trash" art="flach" onClick={() => setPruefarten(alt => alt.filter(x => x.schluessel !== p.schluessel))}>Prüfung entfernen</Knopf>
         </div>
       ))}
-      <Knopf icon="plus" onClick={() => setPruefarten(alt => [...alt, { schluessel: zaehler++, id: null, name: '', monate: '12', checkliste: '' }])}>Prüfung hinzufügen</Knopf>
+      <Knopf icon="plus" onClick={() => setPruefarten(alt => [...alt, { schluessel: zaehler++, id: null, name: '', monate: '12', eigen: false, checkliste: '' }])}>Prüfung hinzufügen</Knopf>
       {kategorie && <Knopf icon="trash" art="flach" onClick={() => oeffne(
         <Formular titel={`${kategorie.name} löschen?`} knopf="Löschen" art="gefahr" absenden={async () => {
           await sende('DELETE', `/kategorien/${kategorie.id}`, undefined, 'Kategorie gelöscht');

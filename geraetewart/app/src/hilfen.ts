@@ -8,6 +8,14 @@ export const zeitDe = (z: string): string =>
 
 export const zahlDe = (n: number): string => n.toLocaleString('de-DE');
 
+/** Übliche Prüfabstände in Monaten. */
+export const ABSTAENDE = [3, 6, 12, 24, 36, 60, 72, 120];
+
+export function abstandText(monate: number): string {
+  const fest: Record<number, string> = { 0: 'ohne feste Frist', 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' };
+  return fest[monate] ?? (monate % 12 === 0 ? `alle ${monate / 12} Jahre` : `alle ${monate} Monate`);
+}
+
 /** Eingabefeld → Zahl; leer = null, Komma erlaubt. */
 export function zuZahl(text: string): number | null {
   const t = text.trim().replace(',', '.');

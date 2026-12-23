@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { mitPraefix, naechsteNummer, zuZahl } from '../hilfen';
+import { abstandText, mitPraefix, naechsteNummer, zuZahl } from '../hilfen';
 import { useApp } from '../kontext';
 import type { ArtikelArt, ArtikelAnsicht } from '../typen';
 import { Feld, Formular, Haken, Textfeld, Wahl } from '../ui';
@@ -97,7 +97,7 @@ export function ArtikelFormular({ art, artikel }: { art: ArtikelArt; artikel?: A
           <div className="felder">
             {kategorie.pruefarten.filter(p => p.intervallMonate > 0).map(p => (
               <Feld key={p.id} label={p.name} type="date" max={stand.heute} wert={start[p.id] ?? ''}
-                setze={w => setStart(alt => ({ ...alt, [p.id]: w }))} hilfe={`alle ${p.intervallMonate} Monate`} />
+                setze={w => setStart(alt => ({ ...alt, [p.id]: w }))} hilfe={abstandText(p.intervallMonate)} />
             ))}
           </div>
         </fieldset>

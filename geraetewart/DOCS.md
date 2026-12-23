@@ -20,10 +20,23 @@ Die Fristen hängen an der Kategorie und gelten für alle Artikel darin. Eine Ä
 
 - **Rot**: Termin vorbei oder noch nie geprüft. **Gelb**: in den nächsten 30 Tagen fällig.
 - Nur eine **bestandene** Prüfung setzt die Frist zurück. Eine nicht bestandene legt einen Mangel an, das Gerät gilt als defekt.
-- Abstand **0** heißt „ohne feste Frist“. Bei Druckschläuchen gehört die Prüfung so zu jeder Wäsche.
+- Der Abstand reicht von vierteljährlich bis alle 10 Jahre, andere Werte gehen über „anderer Abstand“.
+- „Ohne feste Frist“ erzeugt keinen Termin. Bei Druckschläuchen gehört die Prüfung so zu jeder Wäsche.
 - Mit einem **Höchstalter** erscheint die Ausmusterung zum Ende des entsprechenden Jahres als Termin.
   Ein eigenes Datum beim Gerät („Auszumustern am“) geht vor.
 - Haupt- und UVV-Untersuchung: das Fahrzeug zusätzlich als Gerät der Kategorie „Fahrzeug“ anlegen.
+
+## Daten importieren
+
+Unter **Einstellungen → Daten importieren** kommen Artikel aus einer Datei zum Bestand dazu, etwa aus einem anderen Programm.
+Die Datei hat dasselbe Format wie eine Sicherung. Vor dem Übernehmen zeigt eine Vorschau, was passiert.
+
+- Artikel, deren Nummer oder Barcode es schon gibt, werden übersprungen. Der Import lässt sich also wiederholen.
+- Fahrzeuge, Lager und Kategorien mit gleichem Namen werden weiterbenutzt. Unterscheiden sich die Prüfungen einer benutzten
+  Kategorie, entsteht eine zweite mit dem Zusatz „(Import)“.
+- Reservierungen und Benachrichtigungen werden nicht übernommen.
+
+**Sicherung einspielen** ersetzt dagegen den ganzen Bestand.
 
 ## Schlauchpflege
 
@@ -55,6 +68,15 @@ Der Punkt in der Seitenleiste ist nur für **Administratoren** von Home Assistan
 arbeiten, unter `benutzer` Zugänge anlegen und unter **Netzwerk** den Port 8099 freigeben. Aus dem Internet nur über einen
 Reverse Proxy mit https erreichbar machen.
 
+## Benachrichtigungen
+
+Unter **Einstellungen → Benachrichtigungen** wird je Empfänger festgelegt, an welchen Wochentagen, um welche Uhrzeit und
+worüber eine Nachricht kommt: überfällige und bald fällige Prüfungen, offene Mängel, Material und Rückgaben. Gibt es nichts
+zu melden, kommt auch nichts. Neue Mängel lassen sich zusätzlich sofort melden.
+
+Zur Auswahl stehen die Handys, auf denen die **Home-Assistant-App** mit erlaubten Benachrichtigungen angemeldet ist. Fehlt ein
+neues Handy, Home Assistant einmal neu starten. Mit **Testnachricht** lässt sich prüfen, ob sie ankommt.
+
 ## Sensoren und Automationen
 
 - `sensor.geraetewart_pruefungen_ueberfaellig`
@@ -64,7 +86,7 @@ Reverse Proxy mit https erreichbar machen.
 - `sensor.geraetewart_material_nachbestellen`
 - `sensor.geraetewart_rueckgabe_ueberfaellig`
 
-Nachricht aufs Handy, wenn etwas überfällig wird (`notify.mobile_app_…` anpassen):
+Für eigene Automationen, zum Beispiel eine Nachricht, wenn etwas überfällig wird (`notify.mobile_app_…` anpassen):
 
 ```yaml
 alias: Gerätewart – Prüfung überfällig

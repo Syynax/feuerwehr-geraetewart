@@ -108,6 +108,27 @@ test('Sicherung einspielen legt den alten Stand daneben', async () => {
   assert.ok(fs.readdirSync(ordner).some(n => n.startsWith('geraetewart.json.backup-')));
 });
 
+test('Import: Vorschau speichert nichts, Übernehmen sichert vorher', async () => {
+  const { daten: quelle } = await ruf('GET', '/sicherung');
+  quelle.artikel = [{ ...quelle.artikel[0], nummer: 'NEU-1', barcode: '' }];
+  Object.assign(quelle, { pruefungen: [], maengel: [], verlauf: [] });
+  const vorher = fs.readFileSync(datei, 'utf-8');
+  const sicherungen = () => fs.readdirSync(ordner).filter(n => n.includes('.backup-')).length;
+  const anzahl = sicherungen();
+  assert.equal((await ruf('POST', '/import/vorschau', quelle)).daten.neu, 1);
+  assert.equal(fs.readFileSync(datei, 'utf-8'), vorher);
+  assert.equal((await ruf('POST', '/import', quelle)).daten.neu, 1);
+  assert.equal(sicherungen(), anzahl + 1);
+  assert.ok((await ruf('GET', '/stand')).daten.artikel.some((a: any) => a.nummer === 'NEU-1'));
+  assert.equal((await ruf('POST', '/import', { version: 1 })).status, 400);
+});
+
+test('Ohne Home Assistant: keine Ziele, Testnachricht wird erklärt', async () => {
+  assert.deepEqual((await ruf('GET', '/benachrichtigungen/ziele')).daten, { moeglich: false, ziele: [] });
+  assert.equal((await ruf('POST', '/benachrichtigungen/test', { dienst: 'mobile_app_x' })).status, 409);
+  assert.equal((await ruf('GET', '/benachrichtigungen/ziele', undefined, {})).status, 401);
+});
+
 test('Bremse nach zu vielen Fehlversuchen, auch mit wechselndem X-Forwarded-For', async () => {
   let status = 0;
   for (let i = 0; i < 11; i++) {

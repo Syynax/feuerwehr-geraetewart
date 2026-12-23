@@ -2,8 +2,9 @@ import fs from 'fs/promises';
 import path from 'path';
 import { app } from './app';
 import { ANMELDE_MODUS, AUTOMATISCHE_SICHERUNG, BENUTZER, DATA_FILE, PORT, SICHERUNGEN_BEHALTEN } from './config';
+import { starteNachrichten } from './haNachrichten';
 import { starteSensoren } from './haSensoren';
-import { beiAenderung, lade } from './speicher';
+import { aendere, beiAenderung, lade } from './speicher';
 import { DatenDefektError, laufendeSchreibvorgaenge, raeumeAbbruchReste } from './utils/fileStore';
 import { raeumeImportSicherungen, sicherungsOrdner, starteSicherungsTakt } from './utils/sicherung';
 
@@ -19,7 +20,9 @@ async function start() {
     starteSicherungsTakt(DATA_FILE, SICHERUNGEN_BEHALTEN);
     await raeumeImportSicherungen(DATA_FILE, SICHERUNGEN_BEHALTEN);
   }
-  beiAenderung(starteSensoren(lade));
+  const sensoren = starteSensoren(lade);
+  const nachrichten = starteNachrichten(daten, lade, aendere);
+  beiAenderung(d => { sensoren(d); nachrichten(d); });
 
   const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`Gerätewart läuft auf Port ${PORT} – Anmeldung: ${ANMELDE_MODUS}, ${BENUTZER.length} Benutzer`);

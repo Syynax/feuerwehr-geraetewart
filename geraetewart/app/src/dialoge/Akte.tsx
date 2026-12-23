@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ruf } from '../api';
-import { datumDe, ort, zahlDe, zeitDe } from '../hilfen';
+import { abstandText, datumDe, ort, zahlDe, zeitDe } from '../hilfen';
 import { useApp } from '../kontext';
 import type { Ereignis } from '../typen';
 import { Dialog, Formular, Frist, Icon, Knopf, StatusMarke } from '../ui';
@@ -74,7 +74,7 @@ export function Akte({ artikelId }: { artikelId: number }) {
             const intervall = kategorie.pruefarten.find(p => p.id === f.pruefartId)?.intervallMonate ?? 0;
             return (
               <li key={f.pruefartId}>
-                <div><strong>{f.name}</strong><small>{intervall ? `alle ${intervall} Monate` : 'ohne feste Frist'} · zuletzt {datumDe(f.letzte)}</small></div>
+                <div><strong>{f.name}</strong><small>{abstandText(intervall)} · zuletzt {datumDe(f.letzte)}</small></div>
                 {intervall > 0 && <Frist datum={f.naechste} dringlichkeit={f.dringlichkeit} />}
               </li>
             );

@@ -23,10 +23,14 @@ export async function lade(): Promise<Daten> {
   }
 }
 
-/** Lesen, ändern, speichern – unter Sperre. Wirft `aktion`, bleibt die Datei unberührt. */
-export function aendere<T>(aktion: (d: Daten) => T): Promise<T> {
+/**
+ * Lesen, ändern, speichern – unter Sperre. Wirft `aktion`, bleibt die Datei
+ * unberührt. Vor grossen Änderungen legt `vorherSichern` den alten Stand daneben.
+ */
+export function aendere<T>(aktion: (d: Daten) => T, vorherSichern = false): Promise<T> {
   return withFileLock(DATA_FILE, async () => {
     const daten = await lade();
+    if (vorherSichern) await saveJsonFile(`${DATA_FILE}.backup-${dateiStempel()}`, daten);
     const ergebnis = aktion(daten);
     await saveJsonFile(DATA_FILE, daten);
     nachAenderung(daten);
