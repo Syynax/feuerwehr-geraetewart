@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ruf } from '../api';
-import { abstandText, datumDe, ort, zahlDe, zeitDe } from '../hilfen';
+import { abstandText, artikelName, datumDe, ort, zahlDe, zeitDe } from '../hilfen';
 import { useApp } from '../kontext';
 import type { Ereignis } from '../typen';
 import { Dialog, Formular, Frist, Icon, Knopf, StatusMarke } from '../ui';
@@ -33,9 +33,9 @@ export function Akte({ artikelId }: { artikelId: number }) {
   ];
 
   return (
-    <Dialog titel={<>{a.nummer} <StatusMarke a={a} /></>} breit>
+    <Dialog titel={<>{a.bezeichnung} <StatusMarke a={a} /></>} breit>
       <div className="inhalt akte">
-        <p className="gross">{a.bezeichnung}</p>
+        <p className="gross">Nummer {a.nummer}</p>
 
         <div className="knoepfe">
           {aktiv && <>
@@ -54,7 +54,7 @@ export function Akte({ artikelId }: { artikelId: number }) {
           <div key={m.id} className="hinweis rot">
             <Icon name="wrench" />
             <div><strong>{m.beschreibung}</strong><br /><small>{datumDe(m.gemeldetAm)}, {m.gemeldetVon}</small></div>
-            <Knopf onClick={() => oeffne(<BehebenFormular mangel={m} nummer={a.nummer} />)}>Beheben</Knopf>
+            <Knopf onClick={() => oeffne(<BehebenFormular mangel={m} name={artikelName(a)} />)}>Beheben</Knopf>
           </div>
         ))}
         {a.ausgabe && (
@@ -114,8 +114,8 @@ export function Akte({ artikelId }: { artikelId: number }) {
             ? <Knopf icon="box-archive" art="flach" onClick={() => oeffne(<AusmusternFormular artikel={[a]} />)}>Ausmustern</Knopf>
             : <Knopf icon="arrow-rotate-left" onClick={() => void tue('POST', `/artikel/${a.id}/reaktivieren`, {}, 'Wieder im Bestand')}>Wieder in Dienst nehmen</Knopf>}
           <Knopf icon="trash" art="flach" onClick={() => oeffne(
-            <Formular titel={`${a.nummer} endgültig löschen?`} knopf="Endgültig löschen" art="gefahr" absenden={async () => {
-              await sende('DELETE', `/artikel/${a.id}`, undefined, `${a.nummer} gelöscht`);
+            <Formular titel={`${artikelName(a)} endgültig löschen?`} knopf="Endgültig löschen" art="gefahr" absenden={async () => {
+              await sende('DELETE', `/artikel/${a.id}`, undefined, `${artikelName(a)} gelöscht`);
               schliesse(); // auch die Akte darunter
             }}>
               <p>Damit gehen auch alle Prüfungen, Mängel und der Verlauf verloren. Für ausgediente Geräte ist „Ausmustern“ der richtige Weg.</p>

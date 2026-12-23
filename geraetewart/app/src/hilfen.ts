@@ -57,11 +57,16 @@ export function termine(a: ArtikelAnsicht): Termin[] {
 export function nachDringlichkeit(a: Termin, b: Termin): number {
   return RANG[a.dringlichkeit] - RANG[b.dringlichkeit]
     || (a.datum ?? '').localeCompare(b.datum ?? '')
-    || nachNummer(a.artikel, b.artikel);
+    || nachName(a.artikel, b.artikel);
 }
 
-export const nachNummer = (a: { nummer: string }, b: { nummer: string }): number =>
-  a.nummer.localeCompare(b.nummer, 'de', { numeric: true });
+type Benannt = Pick<ArtikelAnsicht, 'bezeichnung' | 'nummer'>;
+
+/** Name zuerst, Nummer dahinter – so steht es überall, für Listen gibt es <ArtikelName>. */
+export const artikelName = (a: Benannt): string => `${a.bezeichnung} (${a.nummer})`;
+
+export const nachName = (a: Benannt, b: Benannt): number =>
+  a.bezeichnung.localeCompare(b.bezeichnung, 'de', { numeric: true }) || a.nummer.localeCompare(b.nummer, 'de', { numeric: true });
 
 export const standortName = (stand: Stand, id: number | null): string =>
   stand.standorte.find(s => s.id === id)?.name ?? 'Ohne Standort';

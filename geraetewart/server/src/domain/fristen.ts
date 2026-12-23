@@ -1,5 +1,8 @@
 import type { Artikel, ArtikelAnsicht, Daten, Dringlichkeit, Faelligkeit, Kategorie, Material, Pruefung } from '../typen';
 
+/** Name zuerst, Nummer dahinter – in Meldungen und Nachrichten überall gleich. */
+export const artikelName = (a: Pick<Artikel, 'bezeichnung' | 'nummer'>): string => `${a.bezeichnung} (${a.nummer})`;
+
 /** Ab so vielen Tagen vor Ablauf gilt eine Prüfung als "bald fällig". */
 export const VORLAUF_TAGE = 30;
 

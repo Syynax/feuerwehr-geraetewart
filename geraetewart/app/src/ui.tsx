@@ -142,6 +142,11 @@ export function Frist({ datum, dringlichkeit }: { datum: string | null; dringlic
   return <span className={`marke ${FARBE[dringlichkeit]}`}><Icon name={icon} /> {text}{dringlichkeit === 'ueberfaellig' && datum && ' überfällig'}</span>;
 }
 
+/** Name fett, Nummer dezent dahinter. */
+export function ArtikelName({ a }: { a: Pick<ArtikelAnsicht, 'bezeichnung' | 'nummer'> }) {
+  return <span className="artikelname"><strong>{a.bezeichnung}</strong> <span>{a.nummer}</span></span>;
+}
+
 export function NaechsterTermin({ a }: { a: ArtikelAnsicht }) {
   const [t] = termine(a);
   return t ? <Frist datum={t.datum} dringlichkeit={t.dringlichkeit} /> : <span className="blass">–</span>;

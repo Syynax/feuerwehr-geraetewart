@@ -7,7 +7,7 @@ import {
   Eingabefehler, auswahl, datum, ganzzahl, id, idListe, janein, liste, objekt, oderNull, text, zahl, zeitpunkt, type Roh,
 } from './eingabe';
 import { benachrichtigungFelder } from './benachrichtigung';
-import { heute } from './fristen';
+import { artikelName, heute } from './fristen';
 
 /**
  * Alle Änderungen am Bestand. Die Funktionen verändern `daten` direkt und
@@ -64,7 +64,7 @@ function pruefeCodes(d: Daten, nummer: string, barcode: string, eigeneId: number
     const vergeben = [code(a.nummer), code(a.barcode)].filter(Boolean);
     if (vergeben.includes(code(nummer))) throw new Eingabefehler(`Die Nummer ${nummer} ist schon vergeben.`, 409);
     if (barcode && vergeben.includes(code(barcode))) {
-      throw new Eingabefehler(`Der Barcode ${barcode} gehört schon zu ${a.nummer}.`, 409);
+      throw new Eingabefehler(`Der Barcode ${barcode} gehört schon zu ${artikelName(a)}.`, 409);
     }
   }
 }
@@ -80,7 +80,7 @@ function artikelFelder(d: Daten, roh: Roh) {
   return {
     kategorieId: kategorie.id,
     nummer: text(roh.nummer, 'Nummer', { pflicht: true, max: 40 }),
-    bezeichnung: text(roh.bezeichnung, 'Bezeichnung') || kategorie.name,
+    bezeichnung: text(roh.bezeichnung, 'Name') || kategorie.name,
     barcode: text(roh.barcode, 'Barcode', { max: 100 }),
     hersteller: text(roh.hersteller, 'Hersteller'),
     seriennummer: text(roh.seriennummer, 'Seriennummer'),
@@ -128,7 +128,7 @@ export function aendereArtikel(d: Daten, artikelId: number, eingabe: unknown, we
   pruefeCodes(d, felder.nummer, felder.barcode, artikel.id);
 
   const namen: Record<string, string> = {
-    kategorieId: 'Kategorie', nummer: 'Nummer', bezeichnung: 'Bezeichnung', barcode: 'Barcode', hersteller: 'Hersteller',
+    kategorieId: 'Kategorie', nummer: 'Nummer', bezeichnung: 'Name', barcode: 'Barcode', hersteller: 'Hersteller',
     seriennummer: 'Seriennummer', baujahr: 'Baujahr', laenge: 'Länge', standortId: 'Standort', fach: 'Fach',
     bemerkung: 'Bemerkung', ausmusternAm: 'Ausmustern am', startPruefungen: 'Letzte Prüfung',
   };
@@ -177,7 +177,7 @@ export function mustereAus(d: Daten, eingabe: unknown, wer: string): void {
 /** Ausmusterung zurücknehmen. Offene Mängel gelten weiter. */
 export function reaktiviere(d: Daten, artikelId: number, wer: string): void {
   const a = findeArtikel(d, artikelId);
-  if (a.status !== 'ausgemustert') throw new Eingabefehler(`${a.nummer} ist nicht ausgemustert.`, 409);
+  if (a.status !== 'ausgemustert') throw new Eingabefehler(`${artikelName(a)} ist nicht ausgemustert.`, 409);
   a.status = offeneMaengel(d, a.id).length > 0 ? 'defekt' : 'einsatzbereit';
   protokolliere(d, a.id, wer, 'Ausmusterung zurückgenommen');
 }
@@ -191,8 +191,8 @@ export function gebeAus(d: Daten, eingabe: unknown, wer: string): void {
   if (rueckgabeBis && rueckgabeBis < heute()) throw new Eingabefehler('Der Rückgabetermin liegt in der Vergangenheit.');
   for (const aid of idListe(roh.ids)) {
     const a = aktiv(findeArtikel(d, aid));
-    if (a.ausgabe) throw new Eingabefehler(`${a.nummer} ist schon an ${a.ausgabe.an} ausgegeben.`, 409);
-    if (a.status !== 'einsatzbereit') throw new Eingabefehler(`${a.nummer} ist nicht einsatzbereit.`, 409);
+    if (a.ausgabe) throw new Eingabefehler(`${artikelName(a)} ist schon an ${a.ausgabe.an} ausgegeben.`, 409);
+    if (a.status !== 'einsatzbereit') throw new Eingabefehler(`${artikelName(a)} ist nicht einsatzbereit.`, 409);
     a.ausgabe = { an, seit: heute(), rueckgabeBis };
     protokolliere(d, a.id, wer, `Ausgegeben an ${an}${rueckgabeBis ? ` bis ${rueckgabeBis}` : ''}`);
   }
@@ -201,7 +201,7 @@ export function gebeAus(d: Daten, eingabe: unknown, wer: string): void {
 export function nimmZurueck(d: Daten, eingabe: unknown, wer: string): void {
   for (const aid of idListe(objekt(eingabe).ids)) {
     const a = findeArtikel(d, aid);
-    if (!a.ausgabe) throw new Eingabefehler(`${a.nummer} ist nicht ausgegeben.`, 409);
+    if (!a.ausgabe) throw new Eingabefehler(`${artikelName(a)} ist nicht ausgegeben.`, 409);
     protokolliere(d, a.id, wer, `Zurück von ${a.ausgabe.an}`);
     a.ausgabe = null;
   }
@@ -210,7 +210,7 @@ export function nimmZurueck(d: Daten, eingabe: unknown, wer: string): void {
 // --- Prüfungen ---------------------------------------------------------
 
 function aktiv(a: Artikel): Artikel {
-  if (a.status === 'ausgemustert') throw new Eingabefehler(`${a.nummer} ist ausgemustert.`, 409);
+  if (a.status === 'ausgemustert') throw new Eingabefehler(`${artikelName(a)} ist ausgemustert.`, 409);
   return a;
 }
 
@@ -297,19 +297,19 @@ export function schlauchpflege(d: Daten, eingabe: unknown, wer: string): void {
   const ids = idListe(roh.ids);
   const schlaeuche = ids.map(aid => {
     const a = aktiv(findeArtikel(d, aid));
-    if (kategorieVon(d, a).art !== 'schlauch') throw new Eingabefehler(`${a.nummer} ist kein Schlauch.`);
+    if (kategorieVon(d, a).art !== 'schlauch') throw new Eingabefehler(`${artikelName(a)} ist kein Schlauch.`);
     return a;
   });
   const erwarte = (a: Artikel, erlaubt: Status[]) => {
     if (!erlaubt.includes(a.status)) {
-      throw new Eingabefehler(`${a.nummer} ist gerade "${STATUS_TEXT[a.status]}" – dieser Schritt passt nicht.`, 409);
+      throw new Eingabefehler(`${artikelName(a)} ist gerade "${STATUS_TEXT[a.status]}" – dieser Schritt passt nicht.`, 409);
     }
   };
 
   if (schritt === 'schmutzig') {
     for (const a of schlaeuche) {
       erwarte(a, ['einsatzbereit', 'trocknet', 'schmutzig']);
-      if (a.ausgabe) throw new Eingabefehler(`${a.nummer} ist noch an ${a.ausgabe.an} ausgegeben.`, 409);
+      if (a.ausgabe) throw new Eingabefehler(`${artikelName(a)} ist noch an ${a.ausgabe.an} ausgegeben.`, 409);
       if (a.status === 'schmutzig') continue;
       a.status = 'schmutzig';
       protokolliere(d, a.id, wer, `Gebraucht, muss gewaschen werden (kam von ${standortName(d, a.standortId)})`);
@@ -609,7 +609,7 @@ export function pruefeDaten(eingabe: unknown): Daten {
     }
     return {
       id: eindeutig(a.id), kategorieId, nummer, barcode, standortId, startPruefungen,
-      bezeichnung: text(a.bezeichnung, 'Bezeichnung'),
+      bezeichnung: text(a.bezeichnung, 'Name'),
       hersteller: text(a.hersteller, 'Hersteller'),
       seriennummer: text(a.seriennummer, 'Seriennummer'),
       baujahr: oderNull(a.baujahr, x => ganzzahl(x, 'Baujahr', 1900, 2200)),

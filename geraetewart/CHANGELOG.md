@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.1.1
+
+- Überall steht jetzt der **Name vorne und die Nummer dahinter**: Listen, Akte, Dialoge, Meldungen, Etiketten,
+  Ausdrucke und Excel-Listen. Sortiert wird nach dem Namen.
+
 ## 1.1.0
 
 - **Daten importieren** (Einstellungen): übernimmt Artikel aus einer Datei zum vorhandenen Bestand, mit Vorschau.

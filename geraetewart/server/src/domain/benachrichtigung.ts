@@ -1,6 +1,6 @@
 import { THEMEN, type Benachrichtigung, type Daten, type Mangel } from '../typen';
 import { Eingabefehler, auswahl, ganzzahl, id, janein, liste, objekt, oderNull, datum, text } from './eingabe';
-import { artikelAnsichten, heute, nachbestellen, plusTage } from './fristen';
+import { artikelAnsichten, artikelName, heute, nachbestellen, plusTage } from './fristen';
 
 /** Wer wann worüber eine Nachricht aus Home Assistant bekommt – hier nur Regeln und Text, verschickt wird in haNachrichten. */
 
@@ -73,7 +73,7 @@ export function bericht(d: Daten, n: Benachrichtigung, stichtag: string): string
   const ueberfaellig: [string, string][] = [];
   const bald: [string, string][] = [];
   for (const a of ansichten) {
-    const name = `${a.bezeichnung} (${a.nummer})`;
+    const name = artikelName(a);
     const termine = [
       ...a.faelligkeiten.filter(f => f.naechste !== null || f.dringlichkeit !== 'ok').map(f => ({ was: f.name, am: f.naechste })),
       ...(a.ausmustern ? [{ was: 'Ausmustern', am: a.ausmustern.datum as string | null }] : []),
@@ -85,18 +85,18 @@ export function bericht(d: Daten, n: Benachrichtigung, stichtag: string): string
     }
   }
   const sortiert = (l: [string, string][]) => l.sort((a, b) => a[0].localeCompare(b[0])).map(e => e[1]);
-  const artikelName = (aid: number) => d.artikel.find(a => a.id === aid)?.bezeichnung ?? '';
+  const nameZu = (aid: number) => artikelName(d.artikel.find(a => a.id === aid)!);
 
   const teile: Record<Benachrichtigung['themen'][number], () => string[]> = {
     ueberfaellig: () => abschnitt('Prüfungen überfällig', sortiert(ueberfaellig)),
     bald: () => abschnitt(`Fällig in den nächsten ${n.vorlaufTage} Tagen`, sortiert(bald)),
     maengel: () => abschnitt('Offene Mängel', d.maengel
       .filter(m => m.behobenAm === null && ansichten.some(a => a.id === m.artikelId))
-      .map(m => `${artikelName(m.artikelId)}: ${m.beschreibung}`)),
+      .map(m => `${nameZu(m.artikelId)}: ${m.beschreibung}`)),
     material: () => abschnitt('Material nachbestellen', d.material.filter(nachbestellen).map(m => `${m.name}: noch ${m.bestand} ${m.einheit}`)),
     rueckgabe: () => abschnitt('Rückgabe überfällig', ansichten
       .filter(a => a.ausgabe?.rueckgabeBis && a.ausgabe.rueckgabeBis < stichtag)
-      .map(a => `${a.bezeichnung} (${a.nummer}): ${a.ausgabe!.an}`)),
+      .map(a => `${artikelName(a)}: ${a.ausgabe!.an}`)),
   };
   const zeilen = THEMEN.filter(t => n.themen.includes(t)).flatMap(t => teile[t]());
   return zeilen.length > 0 ? zeilen.join('\n') : null;
@@ -105,6 +105,6 @@ export function bericht(d: Daten, n: Benachrichtigung, stichtag: string): string
 export function mangelText(d: Daten, neue: Mangel[]): string {
   return abschnitt(neue.length === 1 ? 'Neuer Mangel' : 'Neue Mängel', neue.map(m => {
     const a = d.artikel.find(x => x.id === m.artikelId);
-    return `${a ? `${a.bezeichnung} (${a.nummer})` : 'Unbekannt'}: ${m.beschreibung}${m.gemeldetVon ? ` – ${m.gemeldetVon}` : ''}`;
+    return `${a ? artikelName(a) : 'Unbekannt'}: ${m.beschreibung}${m.gemeldetVon ? ` – ${m.gemeldetVon}` : ''}`;
   })).join('\n');
 }

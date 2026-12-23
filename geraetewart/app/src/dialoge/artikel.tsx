@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { abstandText, mitPraefix, naechsteNummer, zuZahl } from '../hilfen';
+import { abstandText, artikelName, mitPraefix, naechsteNummer, zuZahl } from '../hilfen';
 import { useApp } from '../kontext';
 import type { ArtikelArt, ArtikelAnsicht } from '../typen';
 import { Feld, Formular, Haken, Textfeld, Wahl } from '../ui';
@@ -58,8 +58,8 @@ export function ArtikelFormular({ art, artikel }: { art: ArtikelArt; artikel?: A
       ausmusternAm: f.ausmusternAm || null,
       startPruefungen: start,
     };
-    if (artikel) return sende('PUT', `/artikel/${artikel.id}`, daten, `${f.nummer} gespeichert`);
-    if (!serie) return sende('POST', '/artikel', daten, `${f.nummer} angelegt`);
+    if (artikel) return sende('PUT', `/artikel/${artikel.id}`, daten, `${f.bezeichnung || f.nummer} gespeichert`);
+    if (!serie) return sende('POST', '/artikel', daten, `${f.bezeichnung || kategorie.name} (${f.nummer}) angelegt`);
     const teile = /^(.*?)-?(\d+)$/.exec(f.nummer.trim());
     if (!teile) throw new Error('Die erste Nummer muss mit einer Zahl enden, z.B. C-001.');
     return sende('POST', '/artikel/serie', { ...daten, praefix: teile[1], von: Number(teile[2]), anzahl: zuZahl(anzahl) },
@@ -67,7 +67,7 @@ export function ArtikelFormular({ art, artikel }: { art: ArtikelArt; artikel?: A
   };
 
   return (
-    <Formular titel={artikel ? `${artikel.nummer} bearbeiten` : `${name} anlegen`} knopf={artikel ? 'Speichern' : 'Anlegen'} breit absenden={absenden}>
+    <Formular titel={artikel ? `${artikel.bezeichnung} bearbeiten` : `${name} anlegen`} knopf={artikel ? 'Speichern' : 'Anlegen'} breit absenden={absenden}>
       <div className="felder">
         <Wahl label="Kategorie" required wert={f.kategorieId} optionen={kategorien.map(k => [k.id, k.name])} setze={w => {
           setze('kategorieId')(w);
@@ -76,8 +76,8 @@ export function ArtikelFormular({ art, artikel }: { art: ArtikelArt; artikel?: A
             setze('nummer')(vorschlag(kategorien.find(k => k.id === Number(w))!.praefix));
           }
         }} />
+        <Feld label="Name" wert={f.bezeichnung} setze={setze('bezeichnung')} placeholder={kategorie.name} maxLength={200} />
         <Feld label={serie ? 'Erste Nummer' : 'Nummer'} required maxLength={40} wert={f.nummer} setze={setze('nummer')} />
-        <Feld label="Bezeichnung" wert={f.bezeichnung} setze={setze('bezeichnung')} placeholder={kategorie.name} maxLength={200} />
         {art === 'schlauch' && <Feld label="Länge (m)" inputMode="decimal" wert={f.laenge} setze={setze('laenge')} />}
         <Wahl label="Standort" wert={f.standortId} setze={setze('standortId')} optionen={standortOptionen} />
         <Feld label="Geräteraum / Fach" wert={f.fach} setze={setze('fach')} placeholder="z. B. G3" maxLength={60} />
@@ -121,7 +121,7 @@ export function ArtikelFormular({ art, artikel }: { art: ArtikelArt; artikel?: A
 
 interface MitArtikeln { artikel: ArtikelAnsicht[]; fertig?: () => void }
 
-const anzahlText = (a: ArtikelAnsicht[]) => (a.length === 1 ? a[0].nummer : `${a.length} Artikel`);
+const anzahlText = (a: ArtikelAnsicht[]) => (a.length === 1 ? artikelName(a[0]) : `${a.length} Artikel`);
 
 export function UmlagernFormular({ artikel, fertig }: MitArtikeln) {
   const { sende } = useApp();

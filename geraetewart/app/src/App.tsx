@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ABGEMELDET, ruf, setzeToken, type Methode } from './api';
 import { Akte } from './dialoge/Akte';
-import { findeCode, nachNummer, ort, passt } from './hilfen';
+import { findeCode, nachName, ort, passt } from './hilfen';
 import { Kontext, useApp, type AppKontext } from './kontext';
 import { Scanner } from './Scanner';
 import { Einstellungen, wendeSchemaAn } from './seiten/Einstellungen';
@@ -14,7 +14,7 @@ import { Schlauchpflege } from './seiten/Schlauchpflege';
 import { Standorte } from './seiten/Standorte';
 import { Uebersicht } from './seiten/Uebersicht';
 import type { Sitzung, Stand } from './typen';
-import { Feld, Icon, Knopf, StatusMarke } from './ui';
+import { ArtikelName, Feld, Icon, Knopf, StatusMarke } from './ui';
 
 wendeSchemaAn();
 
@@ -203,7 +203,7 @@ function Schnellsuche() {
   const { stand, oeffne, oeffneAkte, meldung } = useApp();
   const [text, setText] = useState('');
   const treffer = text.trim().length > 1
-    ? stand.artikel.filter(a => passt(stand, a, text.trim())).sort((a, b) => Number(a.status === 'ausgemustert') - Number(b.status === 'ausgemustert') || nachNummer(a, b)).slice(0, 8)
+    ? stand.artikel.filter(a => passt(stand, a, text.trim())).sort((a, b) => Number(a.status === 'ausgemustert') - Number(b.status === 'ausgemustert') || nachName(a, b)).slice(0, 8)
     : [];
   const oeffneCode = (code: string) => {
     const a = findeCode(stand, code) ?? (treffer.length === 1 ? treffer[0] : undefined);
@@ -218,13 +218,13 @@ function Schnellsuche() {
     <form className="schnellsuche" role="search" onSubmit={e => { e.preventDefault(); if (text.trim()) oeffneCode(text); }}>
       <Icon name="magnifying-glass" />
       <input value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setText(''); }}
-        placeholder="Nummer, Name oder Barcode" aria-label="Suchen oder scannen" autoComplete="off" />
+        placeholder="Name, Nummer oder Barcode" aria-label="Suchen oder scannen" autoComplete="off" />
       <button type="button" className="knopf flach" aria-label="Mit der Kamera scannen" onClick={() => oeffne(<Scanner treffer={oeffneCode} />)}><Icon name="qrcode" /></button>
       {treffer.length > 0 && (
         <ul className="liste klickbar">
           {treffer.map(a => (
             <li key={a.id}><button type="button" onClick={() => { setText(''); oeffneAkte(a.id); }}>
-              <div><strong>{a.nummer} · {a.bezeichnung}</strong><small>{ort(stand, a)}</small></div><StatusMarke a={a} />
+              <div><ArtikelName a={a} /><small>{ort(stand, a)}</small></div><StatusMarke a={a} />
             </button></li>
           ))}
         </ul>

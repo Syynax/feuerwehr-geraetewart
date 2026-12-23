@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { BehebenFormular } from '../dialoge/pruefen';
-import { datumDe, ort } from '../hilfen';
+import { artikelName, datumDe, ort } from '../hilfen';
 import { useApp } from '../kontext';
-import { Knopf, Leer, Schalter, Seite } from '../ui';
+import { ArtikelName, Knopf, Leer, Schalter, Seite } from '../ui';
 
 export function Maengel() {
   const { stand, oeffne, oeffneAkte } = useApp();
@@ -24,13 +24,13 @@ export function Maengel() {
               <li key={m.id}>
                 <button type="button" onClick={() => oeffneAkte(a.id)}>
                   <div>
-                    <strong>{a.nummer} · {a.bezeichnung}</strong>
+                    <ArtikelName a={a} />
                     <span className="umbruch">{m.beschreibung}</span>
                     <small>{ort(stand, a)} · gemeldet {datumDe(m.gemeldetAm)} von {m.gemeldetVon}</small>
                     {m.behobenAm && <small>Behoben {datumDe(m.behobenAm)} von {m.behobenVon}{m.massnahme && `: ${m.massnahme}`}</small>}
                   </div>
                 </button>
-                {!m.behobenAm && <Knopf icon="check" onClick={() => oeffne(<BehebenFormular mangel={m} nummer={a.nummer} />)}>Behoben</Knopf>}
+                {!m.behobenAm && <Knopf icon="check" onClick={() => oeffne(<BehebenFormular mangel={m} name={artikelName(a)} />)}>Behoben</Knopf>}
               </li>
             );
           })}

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { AusmusternFormular } from '../dialoge/artikel';
 import { PruefFormular } from '../dialoge/pruefen';
 import { Druck } from '../druck';
-import { datumDe, ladeCsv, nachDringlichkeit, ort, passt, termine, zahlDe, type Termin } from '../hilfen';
+import { artikelName, datumDe, ladeCsv, nachDringlichkeit, ort, passt, termine, zahlDe, type Termin } from '../hilfen';
 import { useApp } from '../kontext';
 import { Frist, Knopf, Leer, Schalter, Seite, useAuswahl } from '../ui';
 
@@ -52,18 +52,18 @@ function Fristen({ ansicht }: { ansicht: 'ueberfaellig' | 'bald' | 'alle' }) {
         <table>
           <thead><tr>
             <th className="wahl"><input type="checkbox" aria-label="Alle wählen" checked={auswahl.alle} onChange={auswahl.schalteAlle} /></th>
-            <th>Fällig</th><th>Nummer</th><th>Bezeichnung</th><th>Prüfung</th><th>Standort</th><th />
+            <th>Fällig</th><th>Name</th><th>Nummer</th><th>Prüfung</th><th>Standort</th><th />
           </tr></thead>
           <tbody>
             {liste.map(t => (
               <tr key={schluessel(t)} className={auswahl.hat(schluessel(t)) ? 'gewaehlt' : ''} onClick={() => oeffneAkte(t.artikel.id)}>
                 <td className="wahl" onClick={e => e.stopPropagation()}>
-                  {t.pruefartId !== null && <input type="checkbox" aria-label={`${t.artikel.nummer} ${t.name} wählen`}
+                  {t.pruefartId !== null && <input type="checkbox" aria-label={`${artikelName(t.artikel)} ${t.name} wählen`}
                     checked={auswahl.hat(schluessel(t))} onChange={() => auswahl.schalte(schluessel(t))} />}
                 </td>
                 <td><Frist datum={t.datum} dringlichkeit={t.dringlichkeit} /></td>
-                <td><button type="button" className="textknopf">{t.artikel.nummer}</button></td>
-                <td>{t.artikel.bezeichnung}</td>
+                <td><button type="button" className="textknopf">{t.artikel.bezeichnung}</button></td>
+                <td className="nr">{t.artikel.nummer}</td>
                 <td>{t.name}</td>
                 <td>{ort(stand, t.artikel)}</td>
                 <td className="rechts" onClick={e => e.stopPropagation()}>
@@ -95,13 +95,13 @@ function Pruefbuch() {
 
   const tabelle = (
     <table>
-      <thead><tr><th>Datum</th><th>Nummer</th><th>Bezeichnung</th><th>Prüfung</th><th>Ergebnis</th><th>Prüfer</th><th>Druck</th><th>Bemerkung</th></tr></thead>
+      <thead><tr><th>Datum</th><th>Name</th><th>Nummer</th><th>Prüfung</th><th>Ergebnis</th><th>Prüfer</th><th>Druck</th><th>Bemerkung</th></tr></thead>
       <tbody>
         {liste.map(p => {
           const a = artikel.get(p.artikelId)!;
           return (
             <tr key={p.id} onClick={() => oeffneAkte(a.id)}>
-              <td>{datumDe(p.datum)}</td><td><strong>{a.nummer}</strong></td><td>{a.bezeichnung}</td><td>{p.pruefart}</td>
+              <td>{datumDe(p.datum)}</td><td><strong>{a.bezeichnung}</strong></td><td className="nr">{a.nummer}</td><td>{p.pruefart}</td>
               <td><span className={`marke ${p.bestanden ? 'gruen' : 'rot'}`}>{p.bestanden ? 'Bestanden' : 'Durchgefallen'}</span></td>
               <td>{p.pruefer}</td><td>{p.druck === null ? '' : `${zahlDe(p.druck)} bar`}</td><td>{p.bemerkung}</td>
             </tr>
@@ -114,13 +114,13 @@ function Pruefbuch() {
   return <>
     <div className="filter">
       <select aria-label="Jahr" value={jahr} onChange={e => setJahr(e.target.value)}>{jahre.map(j => <option key={j}>{j}</option>)}</select>
-      <input type="search" placeholder="Suchen, z. B. Prüfer oder Nummer" aria-label="Suchen" value={suche} onChange={e => setSuche(e.target.value)} />
+      <input type="search" placeholder="Suchen, z. B. Prüfer oder Name" aria-label="Suchen" value={suche} onChange={e => setSuche(e.target.value)} />
       <Knopf icon="print" disabled={liste.length === 0} onClick={() => setDrucken(true)}>Drucken</Knopf>
       <Knopf icon="file-csv" disabled={liste.length === 0} onClick={() => ladeCsv(`pruefbuch-${jahr}.csv`,
-        ['Datum', 'Nummer', 'Bezeichnung', 'Prüfung', 'Ergebnis', 'Prüfer', 'Druck (bar)', 'Bemerkung'],
+        ['Datum', 'Name', 'Nummer', 'Prüfung', 'Ergebnis', 'Prüfer', 'Druck (bar)', 'Bemerkung'],
         liste.map(p => {
           const a = artikel.get(p.artikelId)!;
-          return [datumDe(p.datum), a.nummer, a.bezeichnung, p.pruefart, p.bestanden ? 'bestanden' : 'nicht bestanden', p.pruefer, p.druck, p.bemerkung];
+          return [datumDe(p.datum), a.bezeichnung, a.nummer, p.pruefart, p.bestanden ? 'bestanden' : 'nicht bestanden', p.pruefer, p.druck, p.bemerkung];
         }))}>Excel-Liste</Knopf>
     </div>
     {liste.length === 0 ? <Leer icon="book">Für {jahr} ist nichts eingetragen.</Leer> : <div className="karte tabelle">{tabelle}</div>}

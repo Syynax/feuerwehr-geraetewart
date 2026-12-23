@@ -2,7 +2,7 @@ import { Etiketten } from '../dialoge/Etiketten';
 import { ArtikelFormular } from '../dialoge/artikel';
 import { datumDe, nachDringlichkeit, ort, termine, zahlDe, zeitDe } from '../hilfen';
 import { useApp } from '../kontext';
-import { Formular, Frist, Icon, Knopf, Leer, Seite } from '../ui';
+import { ArtikelName, Formular, Frist, Icon, Knopf, Leer, Seite } from '../ui';
 
 export function Uebersicht() {
   const { stand, sitzung, gehe, oeffne, oeffneAkte, sende } = useApp();
@@ -62,7 +62,7 @@ export function Uebersicht() {
               {anstehend.slice(0, 8).map(t => (
                 <li key={`${t.artikel.id}-${t.pruefartId}`}>
                   <button type="button" onClick={() => oeffneAkte(t.artikel.id)}>
-                    <div><strong>{t.artikel.nummer} · {t.artikel.bezeichnung}</strong><small>{t.name} · {ort(stand, t.artikel)}</small></div>
+                    <div><ArtikelName a={t.artikel} /><small>{t.name} · {ort(stand, t.artikel)}</small></div>
                     <Frist datum={t.datum} dringlichkeit={t.dringlichkeit} />
                   </button>
                 </li>
@@ -101,7 +101,7 @@ export function Uebersicht() {
                 ))}
                 {zurueck.map(a => (
                   <li key={a.id}><button type="button" onClick={() => oeffneAkte(a.id)}>
-                    <div><strong>{a.nummer} · {a.bezeichnung}</strong><small>ausgegeben an {a.ausgabe!.an}</small></div>
+                    <div><ArtikelName a={a} /><small>ausgegeben an {a.ausgabe!.an}</small></div>
                     <span className="marke rot">Rückgabe war {datumDe(a.ausgabe!.rueckgabeBis)}</span>
                   </button></li>
                 ))}

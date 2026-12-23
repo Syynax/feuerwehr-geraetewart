@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Druck } from '../druck';
-import { datumDe, nachNummer, zahlDe } from '../hilfen';
+import { datumDe, nachName, zahlDe } from '../hilfen';
 import { useApp } from '../kontext';
 import type { ArtikelAnsicht, Standort } from '../typen';
-import { Feld, Formular, Icon, Knopf, Leer, NaechsterTermin, Schalter, Seite, StatusMarke } from '../ui';
+import { ArtikelName, Feld, Formular, Icon, Knopf, Leer, NaechsterTermin, Schalter, Seite, StatusMarke } from '../ui';
 import { ReservierenFormular } from './Kalender';
 import { GebrauchtDialog } from './Schlauchpflege';
 
@@ -36,7 +36,7 @@ export function Standorte({ gewaehlt }: { gewaehlt?: string }) {
 function Beladung({ standort }: { standort: Standort }) {
   const { stand, sitzung, oeffne, oeffneAkte, gehe } = useApp();
   const [drucken, setDrucken] = useState(false);
-  const hier = stand.artikel.filter(a => a.standortId === standort.id && a.status !== 'ausgemustert').sort(nachNummer);
+  const hier = stand.artikel.filter(a => a.standortId === standort.id && a.status !== 'ausgemustert').sort(nachName);
   const material = stand.material.filter(m => m.standortId === standort.id);
   const faecher = new Map<string, ArtikelAnsicht[]>();
   for (const a of hier) faecher.set(a.fach, [...(faecher.get(a.fach) ?? []), a]);
@@ -58,7 +58,7 @@ function Beladung({ standort }: { standort: Standort }) {
           <ul className="liste klickbar">
             {artikel.map(a => (
               <li key={a.id}><button type="button" onClick={() => oeffneAkte(a.id)}>
-                <div><strong>{a.nummer}</strong><small>{a.bezeichnung}{a.laenge ? ` · ${zahlDe(a.laenge)} m` : ''}</small></div>
+                <div><ArtikelName a={a} />{a.laenge && <small>{zahlDe(a.laenge)} m</small>}</div>
                 <NaechsterTermin a={a} /><StatusMarke a={a} />
               </button></li>
             ))}
@@ -76,7 +76,7 @@ function Beladung({ standort }: { standort: Standort }) {
           {sortiert.map(([fach, artikel]) => (
             <table key={fach}>
               <thead><tr><th colSpan={3}>{fach || 'Ohne Fach'}</th><th>da</th></tr></thead>
-              <tbody>{artikel.map(a => <tr key={a.id}><td>{a.nummer}</td><td>{a.bezeichnung}</td><td>{a.laenge ? `${zahlDe(a.laenge)} m` : ''}</td><td>☐</td></tr>)}</tbody>
+              <tbody>{artikel.map(a => <tr key={a.id}><td>{a.bezeichnung}</td><td>{a.nummer}</td><td>{a.laenge ? `${zahlDe(a.laenge)} m` : ''}</td><td>☐</td></tr>)}</tbody>
             </table>
           ))}
         </Druck>

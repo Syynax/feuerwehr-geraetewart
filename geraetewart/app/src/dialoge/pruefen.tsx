@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { zuZahl } from '../hilfen';
+import { artikelName, zuZahl } from '../hilfen';
 import { useApp } from '../kontext';
 import type { ArtikelAnsicht, Mangel } from '../typen';
-import { Feld, Formular, Haken, Knopf, Schalter, Textfeld, usePruefer } from '../ui';
+import { ArtikelName, Feld, Formular, Haken, Knopf, Schalter, Textfeld, usePruefer } from '../ui';
 
 export interface Auftrag { artikelId: number; pruefartId: number }
 
@@ -49,9 +49,9 @@ export function PruefFormular({ artikel, auftraege, fertig }: { artikel: Artikel
   };
 
   return (
-    <Formular titel={artikel.length === 1 ? `${artikel[0].nummer} prüfen` : `${artikel.length} Artikel prüfen`} knopf="Prüfung speichern"
+    <Formular titel={artikel.length === 1 ? `${artikel[0].bezeichnung} prüfen` : `${artikel.length} Artikel prüfen`} knopf="Prüfung speichern"
       breit gesperrt={arten.length === 0} absenden={absenden}>
-      {artikel.length === 1 ? <p>{artikel[0].bezeichnung}</p> : <p className="blass">{artikel.map(a => a.nummer).join(', ')}</p>}
+      {artikel.length === 1 ? <p>Nummer {artikel[0].nummer}</p> : <p className="blass">{artikel.map(artikelName).join(', ')}</p>}
       {arten.length === 0 && <p>Für diese Kategorie ist keine Prüfung hinterlegt. Das geht unter „Einstellungen“.</p>}
 
       {arten.map(p => (
@@ -111,8 +111,8 @@ export function WaschFormular({ artikel, fertig }: { artikel: ArtikelAnsicht[]; 
       <div className="checkliste">
         {artikel.map(a => (
           <div key={a.id}>
-            <span><strong>{a.nummer}</strong> {a.bezeichnung}</span>
-            <Schalter label={a.nummer} wert={durchgefallen.has(a.id) ? 'nok' : 'ok'}
+            <ArtikelName a={a} />
+            <Schalter label={artikelName(a)} wert={durchgefallen.has(a.id) ? 'nok' : 'ok'}
               optionen={[{ wert: 'ok', text: 'Dicht', farbe: 'gruen' }, { wert: 'nok', text: 'Defekt', farbe: 'rot' }]}
               setze={w => setDurchgefallen(alt => { const neu = new Set(alt); if (w === 'nok') neu.add(a.id); else neu.delete(a.id); return neu; })} />
           </div>
@@ -134,9 +134,9 @@ export function MangelFormular({ artikel }: { artikel: ArtikelAnsicht }) {
   const [von, setVon] = usePruefer();
   const [imDienst, setImDienst] = useState(false);
   return (
-    <Formular titel={`Mangel an ${artikel.nummer} melden`} knopf="Mangel melden" art="gefahr" absenden={() =>
+    <Formular titel={`Mangel melden: ${artikel.bezeichnung}`} knopf="Mangel melden" art="gefahr" absenden={() =>
       sende('POST', '/maengel', { artikelId: artikel.id, beschreibung, gemeldetVon: von, einsatzbereit: imDienst }, 'Mangel gemeldet')}>
-      <p>{artikel.bezeichnung}</p>
+      <p>Nummer {artikel.nummer}</p>
       <Textfeld label="Was ist kaputt?" required autoFocus wert={beschreibung} setze={setBeschreibung} maxLength={2000} />
       <Feld label="Gemeldet von" required wert={von} setze={setVon} maxLength={80} />
       <Haken label="Kleinigkeit – bleibt trotzdem einsatzbereit" wert={imDienst} setze={setImDienst} />
@@ -144,12 +144,12 @@ export function MangelFormular({ artikel }: { artikel: ArtikelAnsicht }) {
   );
 }
 
-export function BehebenFormular({ mangel, nummer }: { mangel: Mangel; nummer: string }) {
+export function BehebenFormular({ mangel, name }: { mangel: Mangel; name: string }) {
   const { sende } = useApp();
   const [massnahme, setMassnahme] = useState('');
   const [von, setVon] = usePruefer();
   return (
-    <Formular titel={`Mangel an ${nummer} beheben`} knopf="Ist behoben" absenden={() =>
+    <Formular titel={`Mangel beheben: ${name}`} knopf="Ist behoben" absenden={() =>
       sende('POST', `/maengel/${mangel.id}/beheben`, { massnahme, behobenVon: von }, 'Mangel behoben')}>
       <p>{mangel.beschreibung}</p>
       <Textfeld label="Was wurde gemacht?" autoFocus wert={massnahme} setze={setMassnahme} maxLength={2000} />

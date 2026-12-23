@@ -49,6 +49,8 @@ button { cursor: pointer; }
 :focus-visible { outline: 3px solid var(--blau); outline-offset: 2px; }
 .blass { color: var(--blass); font-size: .92rem; }
 .rechts { text-align: right; }
+.artikelname { overflow-wrap: anywhere; }
+.artikelname > span { margin-left: 4px; color: var(--blass); font-weight: 400; }
 .umbruch { white-space: pre-wrap; overflow-wrap: anywhere; }
 #druck { display: none; }
 
@@ -106,7 +108,7 @@ main.mitte h1 i { color: var(--marke); }
 .knopf.flach { border-color: transparent; background: none; color: var(--blass); }
 .knopf.flach:hover { background: var(--flaeche-2); }
 .knopf:disabled { opacity: .5; cursor: not-allowed; }
-.textknopf { padding: 0; border: 0; background: none; font-weight: 700; }
+.textknopf { text-align: left; padding: 0; border: 0; background: none; font-weight: 700; }
 
 .karte { background: var(--flaeche); border: 1px solid var(--linie); border-radius: 8px; padding: 16px; }
 section.karte { display: flex; flex-direction: column; gap: 12px; }
@@ -176,6 +178,7 @@ th { font-size: .85rem; color: var(--blass); background: var(--flaeche-2); white
 .tabelle tbody tr { border-top: 1px solid var(--linie); cursor: pointer; }
 .tabelle tbody tr:hover, .tabelle tr.gewaehlt { background: var(--flaeche-2); }
 th.wahl, td.wahl { width: 46px; padding-right: 0; cursor: default; }
+td.nr { white-space: nowrap; color: var(--blass); }
 th.rechts, td.rechts { text-align: right; }
 input[type='checkbox'] { width: 20px; height: 20px; margin: 0; accent-color: var(--marke); vertical-align: middle; flex: none; }
 .sammelleiste {
@@ -242,7 +245,8 @@ dialog footer { position: sticky; bottom: 0; display: flex; justify-content: fle
 .etiketten > div { width: 62mm; height: 29mm; display: flex; align-items: center; gap: 3mm; padding: 2mm; border: 1px dashed #999; background: #fff; color: #000; overflow: hidden; break-inside: avoid; }
 .etiketten img { width: 24mm; height: 24mm; }
 .etiketten > div > div { min-width: 0; display: flex; flex-direction: column; font-size: 8.5pt; line-height: 1.2; }
-.etiketten strong { font-size: 14pt; }
+.etiketten strong { font-size: 11pt; line-height: 1.1; max-height: 2.2em; overflow: hidden; overflow-wrap: anywhere; }
+.etiketten b { font-size: 12pt; font-weight: 400; }
 .etiketten small { font-size: 6.5pt; color: #333; }
 
 /* --- Schmal --- */

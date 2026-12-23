@@ -22,7 +22,7 @@ export function Etiketten({ artikel }: { artikel: ArtikelAnsicht[] }) {
       {artikel.map((a, i) => (
         <div key={a.id}>
           <img src={codes[i]} alt="" />
-          <div><strong>{a.nummer}</strong><span>{a.bezeichnung}</span>{a.laenge && <span>{String(a.laenge).replace('.', ',')} m</span>}<small>{sitzung.feuerwehr}</small></div>
+          <div><strong>{a.bezeichnung}</strong><b>{a.nummer}</b>{a.laenge && <span>{String(a.laenge).replace('.', ',')} m</span>}<small>{sitzung.feuerwehr}</small></div>
         </div>
       ))}
     </div>

@@ -1,15 +1,15 @@
 import { useState } from 'react';
 import { WaschFormular } from '../dialoge/pruefen';
-import { findeCode, nachNummer, ort, STATUS_NAME } from '../hilfen';
+import { artikelName, findeCode, nachName, ort, STATUS_NAME } from '../hilfen';
 import { useApp } from '../kontext';
 import { ScanFeld } from '../Scanner';
 import type { ArtikelAnsicht } from '../typen';
-import { Dialog, Formular, Haken, Icon, Knopf, Leer, Seite, useAuswahl, Wahl } from '../ui';
+import { ArtikelName, Dialog, Formular, Haken, Icon, Knopf, Leer, Seite, useAuswahl, Wahl } from '../ui';
 
 /** Der Weg eines gebrauchten Schlauchs in drei Schritten. */
 export function Schlauchpflege() {
   const { stand, oeffne, oeffneAkte, tue, meldung } = useApp();
-  const mit = (status: string) => stand.artikel.filter(a => a.art === 'schlauch' && a.status === status).sort(nachNummer);
+  const mit = (status: string) => stand.artikel.filter(a => a.art === 'schlauch' && a.status === status).sort(nachName);
   const schmutzig = mit('schmutzig');
   const trocknet = mit('trocknet');
   const waschen = useAuswahl(schmutzig.map(a => a.id));
@@ -19,17 +19,17 @@ export function Schlauchpflege() {
   const gescannt = (code: string) => {
     const a = findeCode(stand, code);
     if (!a) return meldung(`„${code.trim()}“ ist nicht bekannt.`, true);
-    if (a.art !== 'schlauch') return meldung(`${a.nummer} ist kein Schlauch.`, true);
+    if (a.art !== 'schlauch') return meldung(`${artikelName(a)} ist kein Schlauch.`, true);
     if (a.status === 'einsatzbereit') {
-      void tue('POST', '/schlauchpflege', { schritt: 'schmutzig', ids: [a.id] }, `${a.nummer} muss gewaschen werden`);
+      void tue('POST', '/schlauchpflege', { schritt: 'schmutzig', ids: [a.id] }, `${artikelName(a)} muss gewaschen werden`);
     } else if (a.status === 'schmutzig') {
       waschen.waehle(a.id);
-      meldung(`${a.nummer} bei „Waschen“ ausgewählt`);
+      meldung(`${artikelName(a)} bei „Waschen“ ausgewählt`);
     } else if (a.status === 'trocknet') {
       trocken.waehle(a.id);
-      meldung(`${a.nummer} bei „Trocknen“ ausgewählt`);
+      meldung(`${artikelName(a)} bei „Trocknen“ ausgewählt`);
     } else {
-      meldung(`${a.nummer} ist ${STATUS_NAME[a.status].toLowerCase()}.`, true);
+      meldung(`${artikelName(a)} ist ${STATUS_NAME[a.status].toLowerCase()}.`, true);
     }
   };
 
@@ -40,8 +40,8 @@ export function Schlauchpflege() {
         {liste.map(a => (
           <li key={a.id}>
             <Haken wert={auswahl.hat(a.id)} setze={() => auswahl.schalte(a.id)}
-              label={<><strong>{a.nummer}</strong><small>{a.bezeichnung} · {ort(stand, a)}</small></>} />
-            <Knopf icon="folder-open" art="flach" aria-label={`Akte ${a.nummer}`} onClick={() => oeffneAkte(a.id)} />
+              label={<><ArtikelName a={a} /><small>{ort(stand, a)}</small></>} />
+            <Knopf icon="folder-open" art="flach" aria-label={`Akte ${artikelName(a)}`} onClick={() => oeffneAkte(a.id)} />
           </li>
         ))}
       </ul>
@@ -81,7 +81,7 @@ export function GebrauchtDialog({ standortId }: { standortId?: number }) {
   const { stand, tue, schliesse } = useApp();
   const [standort, setStandort] = useState(String(standortId ?? ''));
   const liste = stand.artikel.filter(a => a.art === 'schlauch' && a.status === 'einsatzbereit' && !a.ausgabe
-    && (!standort || a.standortId === Number(standort))).sort(nachNummer);
+    && (!standort || a.standortId === Number(standort))).sort(nachName);
   const auswahl = useAuswahl(liste.map(a => a.id));
   return (
     <Dialog titel="Welche Schläuche wurden gebraucht?" breit>
@@ -93,7 +93,7 @@ export function GebrauchtDialog({ standortId }: { standortId?: number }) {
           <div className="chips">
             {liste.map(a => (
               <button key={a.id} type="button" aria-pressed={auswahl.hat(a.id)} onClick={() => auswahl.schalte(a.id)}>
-                {auswahl.hat(a.id) && <Icon name="check" />} {a.nummer}
+                {auswahl.hat(a.id) && <Icon name="check" />} {artikelName(a)}
               </button>
             ))}
           </div>
