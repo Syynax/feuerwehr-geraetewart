@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ABGEMELDET, ruf, setzeToken, type Methode } from './api';
+import { ABGEMELDET, merker, ruf, setzeToken, type Methode } from './api';
 import { Akte } from './dialoge/Akte';
 import { findeCode, nachName, ort, passt } from './hilfen';
 import { Kontext, useApp, type AppKontext } from './kontext';
@@ -81,8 +81,39 @@ const MENUE: [ziel: string, name: string, icon: string][] = [
   ['kalender', 'Kalender', 'calendar-days'],
   ['einstellungen', 'Einstellungen', 'gear'],
 ];
-/** Auf dem Handy unten sichtbar, der Rest steckt hinter "Mehr". */
+/** Auf dem Handy unten sichtbar, der Rest steht im Menü. */
 const UNTEN = ['', 'schlaeuche', 'geraete', 'pruefungen'];
+
+const MENUE_ZU = 'geraetewart.menueZu';
+/** Handy und Tablet, auch quer: Das Menü liegt über dem Inhalt. Gleiche Grenze wie in index.css. */
+const SCHMAL = matchMedia('(max-width: 960px)');
+
+/** Am PC wird gemerkt, ob das Menü eingeklappt ist; auf dem Handy startet es immer zu. */
+function useMenue() {
+  const [schmal, setSchmal] = useState(SCHMAL.matches);
+  const [zu, setZu] = useState(() => merker.lies(MENUE_ZU) !== null);
+  const [ueber, setUeber] = useState(false);
+  useEffect(() => {
+    const beiWechsel = () => { setSchmal(SCHMAL.matches); setUeber(false); };
+    const beiTaste = (e: KeyboardEvent) => { if (e.key === 'Escape') setUeber(false); };
+    SCHMAL.addEventListener('change', beiWechsel);
+    document.addEventListener('keydown', beiTaste);
+    return () => {
+      SCHMAL.removeEventListener('change', beiWechsel);
+      document.removeEventListener('keydown', beiTaste);
+    };
+  }, []);
+  return {
+    offen: schmal ? ueber : !zu,
+    ueber: schmal && ueber,
+    schalte: () => {
+      if (schmal) return setUeber(!ueber);
+      merker.setze(MENUE_ZU, zu ? null : '1');
+      setZu(!zu);
+    },
+    schliesse: useCallback(() => setUeber(false), []),
+  };
+}
 
 const liesZiel = () => location.hash.replace(/^#\/?/, '').split('/');
 
@@ -106,7 +137,7 @@ function Verwaltung({ sitzung }: { sitzung: Sitzung }) {
   const [fehler, setFehler] = useState('');
   const [ziel, setZiel] = useState(liesZiel);
   const [dialoge, setDialoge] = useState<{ id: number; inhalt: ReactNode }[]>([]);
-  const [mehr, setMehr] = useState(false);
+  const { offen, ueber, schalte, schliesse: menueZu } = useMenue();
   const [hinweis, setHinweis] = useState<{ text: string; fehler: boolean; nr: number } | null>(null);
   const naechste = useRef(0);
 
@@ -122,7 +153,7 @@ function Verwaltung({ sitzung }: { sitzung: Sitzung }) {
 
   useEffect(() => {
     versuche();
-    const beiHash = () => { setZiel(liesZiel()); setMehr(false); window.scrollTo(0, 0); };
+    const beiHash = () => { setZiel(liesZiel()); menueZu(); window.scrollTo(0, 0); };
     // Arbeiten mehrere gleichzeitig, sieht man beim Zurückkommen den neuen Stand.
     const beiSicht = () => { if (document.visibilityState === 'visible') lade().catch(() => {}); };
     window.addEventListener('hashchange', beiHash);
@@ -131,7 +162,7 @@ function Verwaltung({ sitzung }: { sitzung: Sitzung }) {
       window.removeEventListener('hashchange', beiHash);
       document.removeEventListener('visibilitychange', beiSicht);
     };
-  }, [lade, versuche]);
+  }, [lade, versuche, menueZu]);
 
   const kontext = useMemo<AppKontext | null>(() => {
     if (!stand) return null;
@@ -158,7 +189,7 @@ function Verwaltung({ sitzung }: { sitzung: Sitzung }) {
   const z = kontext.stand.kennzahlen;
   const zaehler: Record<string, number> = { pflege: z.schlaeucheInPflege, pruefungen: z.ueberfaellig, maengel: z.maengel, material: z.material };
   const eintrag = ([pfad, name, icon]: typeof MENUE[number]) => (
-    <a key={pfad} href={`#/${pfad}`} aria-current={ziel[0] === pfad ? 'page' : undefined} onClick={() => setMehr(false)}>
+    <a key={pfad} href={`#/${pfad}`} aria-current={ziel[0] === pfad ? 'page' : undefined} onClick={menueZu}>
       <Icon name={icon} /><span>{name}</span>{zaehler[pfad] > 0 && <b>{zaehler[pfad]}</b>}
     </a>
   );
@@ -166,16 +197,18 @@ function Verwaltung({ sitzung }: { sitzung: Sitzung }) {
   return (
     <Kontext.Provider value={kontext}>
       <header className="kopf">
+        <button type="button" className="menueknopf" aria-label={offen ? 'Menü einklappen' : 'Menü ausklappen'} aria-expanded={offen}
+          aria-controls="hauptmenue" onClick={schalte}><Icon name={ueber ? 'xmark' : 'bars'} /></button>
         <a className="marke-kopf" href="#/"><Icon name="fire-extinguisher" /><span>Gerätewart<small>{sitzung.feuerwehr}</small></span></a>
         <Schnellsuche />
       </header>
-      <nav className="seitenleiste" aria-label="Hauptmenü">{MENUE.map(eintrag)}</nav>
+      {ueber && <div className="abdunkeln" onClick={menueZu} />}
+      <nav id="hauptmenue" className={`seitenleiste ${offen ? '' : 'zu'}`} aria-label="Hauptmenü">{MENUE.map(eintrag)}</nav>
       <main>{seite(ziel)}</main>
       <nav className="fussleiste" aria-label="Menü">
         {MENUE.filter(([p]) => UNTEN.includes(p)).map(eintrag)}
-        <button type="button" aria-expanded={mehr} onClick={() => setMehr(m => !m)}><Icon name="bars" /><span>Mehr</span></button>
+        <button type="button" aria-expanded={offen} aria-controls="hauptmenue" onClick={schalte}><Icon name="bars" /><span>Mehr</span></button>
       </nav>
-      {mehr && <nav className="mehr" aria-label="Weitere Bereiche">{MENUE.filter(([p]) => !UNTEN.includes(p)).map(eintrag)}</nav>}
       {dialoge.map(d => <Fragment key={d.id}>{d.inhalt}</Fragment>)}
       {hinweis && <Hinweis key={hinweis.nr} {...hinweis} weg={() => setHinweis(null)} />}
     </Kontext.Provider>

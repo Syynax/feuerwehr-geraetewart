@@ -57,27 +57,38 @@ button { cursor: pointer; }
 /* --- Rahmen --- */
 .kopf {
   position: sticky; top: 0; z-index: 10; height: var(--kopf-h); padding: 0 16px;
-  display: flex; align-items: center; gap: 24px; background: var(--marke); color: #fff;
+  display: flex; align-items: center; gap: 12px; background: var(--marke); color: #fff;
 }
+.menueknopf {
+  flex: none; width: 44px; height: 44px; margin-left: -8px; display: grid; place-items: center;
+  border: 0; border-radius: 6px; background: none; color: #fff; font-size: 1.25rem;
+}
+.menueknopf:hover { background: var(--marke-dunkel); }
+.menueknopf:focus-visible { outline-color: #fff; }
 .marke-kopf { display: flex; align-items: center; gap: 12px; color: #fff; text-decoration: none; font-weight: 700; line-height: 1.15; }
 .marke-kopf i { font-size: 1.5rem; }
 .marke-kopf small { display: block; color: #ffe3e4; }
 .seitenleiste {
-  position: fixed; inset: var(--kopf-h) auto 0 0; width: 224px; padding: 12px 0; overflow-y: auto; background: var(--leiste);
+  position: fixed; inset: var(--kopf-h) auto 0 0; width: 224px; padding: 12px 0; overflow-y: auto; overscroll-behavior: contain; background: var(--leiste);
+  transition: transform .18s, visibility .18s;
 }
-.seitenleiste a, .mehr a {
+/* visibility, damit man mit der Tastatur nicht in das eingeklappte Menü gerät */
+.seitenleiste.zu { transform: translateX(-100%); visibility: hidden; }
+.seitenleiste.zu ~ main { margin-left: 0; }
+.abdunkeln { position: fixed; inset: var(--kopf-h) 0 0; z-index: 13; background: rgb(0 0 0 / .5); }
+.seitenleiste a {
   display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 18px;
   color: var(--leiste-text); text-decoration: none; border-left: 4px solid transparent;
 }
-.seitenleiste a:hover, .mehr a:hover { background: var(--leiste-aktiv); }
-.seitenleiste a[aria-current], .mehr a[aria-current] { background: var(--leiste-aktiv); color: #fff; border-left-color: #ff5a63; font-weight: 600; }
+.seitenleiste a:hover { background: var(--leiste-aktiv); }
+.seitenleiste a[aria-current] { background: var(--leiste-aktiv); color: #fff; border-left-color: #ff5a63; font-weight: 600; }
 nav i { flex: none; width: 1.4em; text-align: center; }
 nav b { margin-left: auto; min-width: 24px; padding: 1px 7px; border-radius: 12px; background: var(--marke); color: #fff; font-size: .8rem; text-align: center; }
 main { margin-left: 224px; padding: 24px; max-width: 1360px; display: flex; flex-direction: column; gap: 16px; }
 main.mitte { margin: 0 auto; min-height: 100vh; justify-content: center; max-width: 420px; }
 main.mitte .karte { display: flex; flex-direction: column; gap: 16px; }
 main.mitte h1 i { color: var(--marke); }
-.fussleiste, .mehr { display: none; }
+.fussleiste { display: none; }
 
 .seitenkopf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .seitenkopf h1 { display: flex; align-items: center; gap: 4px; }
@@ -253,11 +264,18 @@ dialog footer { position: sticky; bottom: 0; display: flex; justify-content: fle
 @media (max-width: 1100px) {
   .spalten, .schritte { grid-template-columns: 1fr; }
 }
+/* Gleiche Grenze wie SCHMAL in App.tsx */
+@media (max-width: 960px) {
+  .seitenleiste { z-index: 14; width: min(280px, 82vw); padding-bottom: env(safe-area-inset-bottom); }
+  main { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .seitenleiste { transition: none; }
+}
 @media (max-width: 760px) {
-  .seitenleiste { display: none; }
-  main { margin-left: 0; padding: 14px 12px 88px; }
+  main { padding: 14px 12px 88px; }
   .marke-kopf span { display: none; }
-  .kopf { gap: 12px; padding: 0 12px; }
+  .kopf { gap: 8px; padding: 0 12px; }
   .kacheln { grid-template-columns: 1fr 1fr; gap: 10px; }
   .kachel { padding: 12px; }
   .fussleiste {
@@ -270,7 +288,6 @@ dialog footer { position: sticky; bottom: 0; display: flex; justify-content: fle
   .fussleiste i { font-size: 1.15rem; }
   .fussleiste [aria-current] { color: #fff; font-weight: 700; box-shadow: inset 0 3px #ff5a63; }
   .fussleiste b { position: absolute; top: 5px; left: calc(50% + 6px); font-size: .7rem; padding: 0 5px; min-width: 18px; }
-  .mehr { position: fixed; inset: auto 0 calc(60px + env(safe-area-inset-bottom)); z-index: 11; display: block; background: var(--leiste); padding: 8px 0; box-shadow: 0 -8px 24px rgb(0 0 0 / .3); }
   .meldung { bottom: 76px; }
 
   /* Tabellenzeilen werden zu Karten. */
@@ -281,6 +298,10 @@ dialog footer { position: sticky; bottom: 0; display: flex; justify-content: fle
   .tabelle td:empty { display: none; }
   .tabelle td.wahl { position: absolute; left: 0; top: 0; bottom: 0; width: 48px; display: grid; place-items: center; }
   .tabelle tr:not(:has(.wahl)) { padding-left: 12px; }
+}
+@media (max-width: 350px) {
+  .liste.klickbar > li:has(> .knopf) { flex-wrap: wrap; padding-bottom: 8px; }
+  .liste.klickbar > li:has(> .knopf) > button:first-child { flex-basis: 100%; }
 }
 
 /* --- Druck --- */

@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.1.2
+
+- Das **Menü lässt sich ein- und ausklappen**, auf jeder Bildschirmgröße mit dem Knopf oben links. Auf Handy und Tablet
+  schließt es sich nach der Auswahl von selbst, am PC merkt es sich den Zustand.
+
 ## 1.1.1
 
 - Überall steht jetzt der **Name vorne und die Nummer dahinter**: Listen, Akte, Dialoge, Meldungen, Etiketten,
