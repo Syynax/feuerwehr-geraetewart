@@ -1,0 +1,117 @@
+import type { Artikel, ArtikelAnsicht, Daten, Dringlichkeit, Faelligkeit, Kategorie, Material, Pruefung } from '../typen';
+
+/** Ab so vielen Tagen vor Ablauf gilt eine Prüfung als "bald fällig". */
+export const VORLAUF_TAGE = 30;
+
+/** Heutiges Datum in der Zeitzone des Add-ons (nicht UTC – sonst stimmt es nachts nicht). */
+export function heute(jetzt = new Date()): string {
+  const z = (n: number) => String(n).padStart(2, '0');
+  return `${jetzt.getFullYear()}-${z(jetzt.getMonth() + 1)}-${z(jetzt.getDate())}`;
+}
+
+export function istDatum(wert: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(wert)) return false;
+  const d = new Date(`${wert}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === wert;
+}
+
+/** Monate addieren; der 31. rutscht auf den letzten Tag des Zielmonats. */
+export function plusMonate(datum: string, monate: number): string {
+  const [j, m, t] = datum.split('-').map(Number);
+  const letzterTag = new Date(Date.UTC(j, m - 1 + monate + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(j, m - 1 + monate, Math.min(t, letzterTag))).toISOString().slice(0, 10);
+}
+
+export function plusTage(datum: string, tage: number): string {
+  const d = new Date(`${datum}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + tage);
+  return d.toISOString().slice(0, 10);
+}
+
+export function dringlichkeit(faelligAm: string | null, stichtag: string): Dringlichkeit {
+  if (faelligAm === null || faelligAm < stichtag) return 'ueberfaellig';
+  return faelligAm <= plusTage(stichtag, VORLAUF_TAGE) ? 'bald' : 'ok';
+}
+
+/**
+ * Fälligkeiten werden immer frisch aus den Prüfungen berechnet und nirgends
+ * gespeichert. Ändert jemand das Intervall oder löscht eine versehentliche
+ * Prüfung, stimmt die Anzeige sofort.
+ */
+export function faelligkeiten(
+  artikel: Artikel,
+  kategorie: Kategorie,
+  pruefungen: Pruefung[],
+  stichtag: string,
+): Faelligkeit[] {
+  return kategorie.pruefarten.map(p => {
+    let letzte: string | null = artikel.startPruefungen[p.id] ?? null;
+    for (const e of pruefungen) {
+      // Nur eine bestandene Prüfung setzt die Frist zurück.
+      if (e.pruefartId === p.id && e.bestanden && (letzte === null || e.datum > letzte)) letzte = e.datum;
+    }
+    if (p.intervallMonate === 0) {
+      return { pruefartId: p.id, name: p.name, letzte, naechste: null, dringlichkeit: 'ok' };
+    }
+    const naechste = letzte === null ? null : plusMonate(letzte, p.intervallMonate);
+    return { pruefartId: p.id, name: p.name, letzte, naechste, dringlichkeit: dringlichkeit(naechste, stichtag) };
+  });
+}
+
+export function artikelAnsichten(daten: Daten, stichtag: string): ArtikelAnsicht[] {
+  const kategorien = new Map(daten.kategorien.map(k => [k.id, k]));
+  const pruefungen = new Map<number, Pruefung[]>();
+  for (const p of daten.pruefungen) {
+    const liste = pruefungen.get(p.artikelId);
+    if (liste) liste.push(p);
+    else pruefungen.set(p.artikelId, [p]);
+  }
+  const maengel = new Map<number, number>();
+  for (const m of daten.maengel) {
+    if (m.behobenAm === null) maengel.set(m.artikelId, (maengel.get(m.artikelId) ?? 0) + 1);
+  }
+
+  return daten.artikel.map(a => {
+    const k = kategorien.get(a.kategorieId)!;
+    const aktiv = a.status !== 'ausgemustert';
+    const altersende = k.maxAlterJahre && a.baujahr ? `${a.baujahr + k.maxAlterJahre}-12-31` : null;
+    const ende = aktiv ? a.ausmusternAm ?? altersende : null;
+    return {
+      ...a,
+      art: k.art,
+      // Ausgemustertes muss niemand mehr prüfen.
+      faelligkeiten: aktiv ? faelligkeiten(a, k, pruefungen.get(a.id) ?? [], stichtag) : [],
+      ausmustern: ende ? { datum: ende, dringlichkeit: dringlichkeit(ende, stichtag) } : null,
+      offeneMaengel: maengel.get(a.id) ?? 0,
+    };
+  });
+}
+
+export interface Kennzahlen {
+  ueberfaellig: number;
+  bald: number;
+  maengel: number;
+  schlaeucheInPflege: number;
+  /** Verbrauchsmaterial unter Mindestbestand. */
+  material: number;
+  /** Ausgegebenes, dessen Rückgabetermin vorbei ist. */
+  rueckgabe: number;
+}
+
+export const nachbestellen = (m: Material): boolean => m.bestand < m.mindestbestand;
+
+/** Zählt Artikel, nicht einzelne Prüfarten: ein Gerät mit zwei Fristen ist ein Gang zum Regal. */
+export function kennzahlen(ansichten: ArtikelAnsicht[], material: Material[], stichtag: string): Kennzahlen {
+  const z: Kennzahlen = {
+    ueberfaellig: 0, bald: 0, maengel: 0, schlaeucheInPflege: 0, material: material.filter(nachbestellen).length, rueckgabe: 0,
+  };
+  for (const a of ansichten) {
+    const stufen = [...a.faelligkeiten.map(f => f.dringlichkeit), a.ausmustern?.dringlichkeit];
+    if (stufen.includes('ueberfaellig')) z.ueberfaellig++;
+    else if (stufen.includes('bald')) z.bald++;
+    if (a.status !== 'ausgemustert') z.maengel += a.offeneMaengel;
+    if (a.status === 'schmutzig' || a.status === 'trocknet') z.schlaeucheInPflege++;
+    if (a.ausgabe?.rueckgabeBis && a.ausgabe.rueckgabeBis < stichtag) z.rueckgabe++;
+  }
+  return z;
+}

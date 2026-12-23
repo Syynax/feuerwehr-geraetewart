@@ -1,0 +1,173 @@
+import { useState } from 'react';
+import { mitPraefix, naechsteNummer, zuZahl } from '../hilfen';
+import { useApp } from '../kontext';
+import type { ArtikelArt, ArtikelAnsicht } from '../typen';
+import { Feld, Formular, Haken, Textfeld, Wahl } from '../ui';
+
+const text = (n: number | null | undefined) => (n == null ? '' : String(n).replace('.', ','));
+
+function useStandortOptionen(): [string | number, string][] {
+  const { stand } = useApp();
+  return [['', 'Ohne Standort'], ...stand.standorte.map(s => [s.id, s.name] as [number, string])];
+}
+
+/** Anlegen (einzeln oder als Serie) und Bearbeiten. */
+export function ArtikelFormular({ art, artikel }: { art: ArtikelArt; artikel?: ArtikelAnsicht }) {
+  const { stand, sende } = useApp();
+  const kategorien = stand.kategorien.filter(k => k.art === art);
+  const standortOptionen = useStandortOptionen();
+  const name = art === 'schlauch' ? 'Schlauch' : 'Gerät';
+
+  const ersteKategorie = kategorien[0];
+  const vorschlag = (praefix: string) => mitPraefix(praefix, naechsteNummer(stand, praefix));
+  const [f, setF] = useState(() => ({
+    kategorieId: String(artikel?.kategorieId ?? ersteKategorie?.id ?? ''),
+    nummer: artikel?.nummer ?? vorschlag(ersteKategorie?.praefix ?? ''),
+    bezeichnung: artikel?.bezeichnung ?? '',
+    barcode: artikel?.barcode ?? '',
+    hersteller: artikel?.hersteller ?? '',
+    seriennummer: artikel?.seriennummer ?? '',
+    baujahr: text(artikel?.baujahr),
+    laenge: text(artikel?.laenge ?? (art === 'schlauch' ? 15 : null)),
+    standortId: String(artikel?.standortId ?? ''),
+    fach: artikel?.fach ?? '',
+    ausmusternAm: artikel?.ausmusternAm ?? '',
+    bemerkung: artikel?.bemerkung ?? '',
+  }));
+  const [start, setStart] = useState<Record<string, string>>(artikel?.startPruefungen ?? {});
+  const [serie, setSerie] = useState(false);
+  const [anzahl, setAnzahl] = useState('10');
+  const setze = (feld: keyof typeof f) => (wert: string) => setF(alt => ({ ...alt, [feld]: wert }));
+  const kategorie = kategorien.find(k => k.id === Number(f.kategorieId));
+
+  if (!kategorie) {
+    return (
+      <Formular titel={`${name} anlegen`} knopf="Anlegen" gesperrt absenden={async () => {}}>
+        <p>Es gibt noch keine passende Kategorie. Bitte zuerst unter „Einstellungen“ anlegen.</p>
+      </Formular>
+    );
+  }
+
+  const absenden = async () => {
+    const daten = {
+      ...f,
+      kategorieId: kategorie.id,
+      standortId: f.standortId ? Number(f.standortId) : null,
+      baujahr: zuZahl(f.baujahr),
+      laenge: zuZahl(f.laenge),
+      ausmusternAm: f.ausmusternAm || null,
+      startPruefungen: start,
+    };
+    if (artikel) return sende('PUT', `/artikel/${artikel.id}`, daten, `${f.nummer} gespeichert`);
+    if (!serie) return sende('POST', '/artikel', daten, `${f.nummer} angelegt`);
+    const teile = /^(.*?)-?(\d+)$/.exec(f.nummer.trim());
+    if (!teile) throw new Error('Die erste Nummer muss mit einer Zahl enden, z.B. C-001.');
+    return sende('POST', '/artikel/serie', { ...daten, praefix: teile[1], von: Number(teile[2]), anzahl: zuZahl(anzahl) },
+      `${anzahl} Stück angelegt`);
+  };
+
+  return (
+    <Formular titel={artikel ? `${artikel.nummer} bearbeiten` : `${name} anlegen`} knopf={artikel ? 'Speichern' : 'Anlegen'} breit absenden={absenden}>
+      <div className="felder">
+        <Wahl label="Kategorie" required wert={f.kategorieId} optionen={kategorien.map(k => [k.id, k.name])} setze={w => {
+          setze('kategorieId')(w);
+          // Beim Anlegen die Nummer mitziehen, solange sie noch der Vorschlag ist.
+          if (!artikel && f.nummer === vorschlag(kategorie.praefix)) {
+            setze('nummer')(vorschlag(kategorien.find(k => k.id === Number(w))!.praefix));
+          }
+        }} />
+        <Feld label={serie ? 'Erste Nummer' : 'Nummer'} required maxLength={40} wert={f.nummer} setze={setze('nummer')} />
+        <Feld label="Bezeichnung" wert={f.bezeichnung} setze={setze('bezeichnung')} placeholder={kategorie.name} maxLength={200} />
+        {art === 'schlauch' && <Feld label="Länge (m)" inputMode="decimal" wert={f.laenge} setze={setze('laenge')} />}
+        <Wahl label="Standort" wert={f.standortId} setze={setze('standortId')} optionen={standortOptionen} />
+        <Feld label="Geräteraum / Fach" wert={f.fach} setze={setze('fach')} placeholder="z. B. G3" maxLength={60} />
+      </div>
+
+      {!artikel && (
+        <div className="kasten">
+          <Haken label="Gleich mehrere mit fortlaufender Nummer anlegen" wert={serie} setze={setSerie} />
+          {serie && <Feld label="Anzahl" type="number" min={1} max={300} required wert={anzahl} setze={setAnzahl} />}
+        </div>
+      )}
+
+      {kategorie.pruefarten.some(p => p.intervallMonate > 0) && (
+        <fieldset>
+          <legend>Zuletzt geprüft am</legend>
+          <p className="blass">Aus der bisherigen Prüfkarte übernehmen. Ohne Datum gilt die Prüfung als überfällig.</p>
+          <div className="felder">
+            {kategorie.pruefarten.filter(p => p.intervallMonate > 0).map(p => (
+              <Feld key={p.id} label={p.name} type="date" max={stand.heute} wert={start[p.id] ?? ''}
+                setze={w => setStart(alt => ({ ...alt, [p.id]: w }))} hilfe={`alle ${p.intervallMonate} Monate`} />
+            ))}
+          </div>
+        </fieldset>
+      )}
+
+      <details open={Boolean(artikel)}>
+        <summary>Weitere Angaben</summary>
+        <div className="felder">
+          {!serie && <Feld label="Barcode" wert={f.barcode} setze={setze('barcode')} hilfe="Nur nötig, wenn schon ein Etikett klebt" maxLength={100} />}
+          {!serie && <Feld label="Seriennummer" wert={f.seriennummer} setze={setze('seriennummer')} maxLength={200} />}
+          <Feld label="Hersteller" wert={f.hersteller} setze={setze('hersteller')} maxLength={200} />
+          <Feld label="Baujahr" inputMode="numeric" wert={f.baujahr} setze={setze('baujahr')}
+            hilfe={kategorie.maxAlterJahre ? `Auszumustern nach ${kategorie.maxAlterJahre} Jahren` : undefined} />
+          <Feld label="Auszumustern am" type="date" wert={f.ausmusternAm} setze={setze('ausmusternAm')} />
+          <Textfeld label="Bemerkung" wert={f.bemerkung} setze={setze('bemerkung')} maxLength={2000} />
+        </div>
+      </details>
+    </Formular>
+  );
+}
+
+interface MitArtikeln { artikel: ArtikelAnsicht[]; fertig?: () => void }
+
+const anzahlText = (a: ArtikelAnsicht[]) => (a.length === 1 ? a[0].nummer : `${a.length} Artikel`);
+
+export function UmlagernFormular({ artikel, fertig }: MitArtikeln) {
+  const { sende } = useApp();
+  const standortOptionen = useStandortOptionen();
+  const [standortId, setStandortId] = useState(String(artikel[0].standortId ?? ''));
+  const [fach, setFach] = useState('');
+  return (
+    <Formular titel={`${anzahlText(artikel)} umlagern`} knopf="Umlagern" absenden={async () => {
+      await sende('POST', '/umlagern', { ids: artikel.map(a => a.id), standortId: standortId ? Number(standortId) : null, fach }, 'Umgelagert');
+      fertig?.();
+    }}>
+      <div className="felder">
+        <Wahl label="Neuer Standort" wert={standortId} setze={setStandortId} optionen={standortOptionen} />
+        <Feld label="Geräteraum / Fach" wert={fach} setze={setFach} maxLength={60} />
+      </div>
+    </Formular>
+  );
+}
+
+export function AusgebenFormular({ artikel, fertig }: MitArtikeln) {
+  const { stand, sende } = useApp();
+  const [an, setAn] = useState('');
+  const [bis, setBis] = useState('');
+  return (
+    <Formular titel={`${anzahlText(artikel)} ausgeben`} knopf="Ausgeben" absenden={async () => {
+      await sende('POST', '/ausgeben', { ids: artikel.map(a => a.id), an, rueckgabeBis: bis || null }, `Ausgegeben an ${an}`);
+      fertig?.();
+    }}>
+      <div className="felder">
+        <Feld label="An wen?" required wert={an} setze={setAn} maxLength={80} autoFocus />
+        <Feld label="Rückgabe bis" type="date" min={stand.heute} wert={bis} setze={setBis} hilfe="Leer lassen bei dauerhafter Ausgabe" />
+      </div>
+    </Formular>
+  );
+}
+
+export function AusmusternFormular({ artikel, fertig }: MitArtikeln) {
+  const { sende } = useApp();
+  const [grund, setGrund] = useState('');
+  return (
+    <Formular titel={`${anzahlText(artikel)} ausmustern`} knopf="Ausmustern" art="gefahr" absenden={async () => {
+      await sende('POST', '/ausmustern', { ids: artikel.map(a => a.id), grund }, 'Ausgemustert');
+      fertig?.();
+    }}>
+      <p>Ausgemustertes verschwindet aus den Listen. Die Akte mit allen Prüfungen bleibt erhalten.</p>
+      <Feld label="Grund" wert={grund} setze={setGrund} maxLength={500} />
+    </Formular>
+  );
+}

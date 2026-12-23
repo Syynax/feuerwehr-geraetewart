@@ -1,0 +1,124 @@
+import { useState } from 'react';
+import { WaschFormular } from '../dialoge/pruefen';
+import { findeCode, nachNummer, ort, STATUS_NAME } from '../hilfen';
+import { useApp } from '../kontext';
+import { ScanFeld } from '../Scanner';
+import type { ArtikelAnsicht } from '../typen';
+import { Dialog, Formular, Haken, Icon, Knopf, Leer, Seite, useAuswahl, Wahl } from '../ui';
+
+/** Der Weg eines gebrauchten Schlauchs in drei Schritten. */
+export function Schlauchpflege() {
+  const { stand, oeffne, oeffneAkte, tue, meldung } = useApp();
+  const mit = (status: string) => stand.artikel.filter(a => a.art === 'schlauch' && a.status === status).sort(nachNummer);
+  const schmutzig = mit('schmutzig');
+  const trocknet = mit('trocknet');
+  const waschen = useAuswahl(schmutzig.map(a => a.id));
+  const trocken = useAuswahl(trocknet.map(a => a.id));
+
+  // Ein Scan macht je nach Zustand des Schlauchs das Naheliegende.
+  const gescannt = (code: string) => {
+    const a = findeCode(stand, code);
+    if (!a) return meldung(`„${code.trim()}“ ist nicht bekannt.`, true);
+    if (a.art !== 'schlauch') return meldung(`${a.nummer} ist kein Schlauch.`, true);
+    if (a.status === 'einsatzbereit') {
+      void tue('POST', '/schlauchpflege', { schritt: 'schmutzig', ids: [a.id] }, `${a.nummer} muss gewaschen werden`);
+    } else if (a.status === 'schmutzig') {
+      waschen.waehle(a.id);
+      meldung(`${a.nummer} bei „Waschen“ ausgewählt`);
+    } else if (a.status === 'trocknet') {
+      trocken.waehle(a.id);
+      meldung(`${a.nummer} bei „Trocknen“ ausgewählt`);
+    } else {
+      meldung(`${a.nummer} ist ${STATUS_NAME[a.status].toLowerCase()}.`, true);
+    }
+  };
+
+  const spalte = (liste: ArtikelAnsicht[], auswahl: ReturnType<typeof useAuswahl<number>>, leer: string) => (
+    liste.length === 0 ? <Leer>{leer}</Leer> : <>
+      <div className="alle"><Haken label={`Alle ${liste.length}`} wert={auswahl.alle} setze={auswahl.schalteAlle} /></div>
+      <ul className="liste">
+        {liste.map(a => (
+          <li key={a.id}>
+            <Haken wert={auswahl.hat(a.id)} setze={() => auswahl.schalte(a.id)}
+              label={<><strong>{a.nummer}</strong><small>{a.bezeichnung} · {ort(stand, a)}</small></>} />
+            <Knopf icon="folder-open" art="flach" aria-label={`Akte ${a.nummer}`} onClick={() => oeffneAkte(a.id)} />
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+
+  return (
+    <Seite titel="Schlauchpflege">
+      <ScanFeld platzhalter="Schlauch scannen oder Nummer eingeben" treffer={gescannt} />
+      <div className="schritte">
+        <section className="karte">
+          <h2><b>1</b> Gebraucht</h2>
+          <p className="blass">Nach Einsatz oder Übung: Welche Schläuche müssen gewaschen werden?</p>
+          <Knopf icon="plus" art="haupt" onClick={() => oeffne(<GebrauchtDialog />)}>Schläuche auswählen</Knopf>
+          <p className="blass">Oder oben einfach nacheinander scannen.</p>
+        </section>
+        <section className="karte">
+          <h2><b>2</b> Waschen & prüfen</h2>
+          {spalte(schmutzig, waschen, 'Nichts zu waschen.')}
+          {schmutzig.length > 0 && <Knopf icon="check" art="haupt" disabled={waschen.gewaehlt.length === 0} onClick={() =>
+            oeffne(<WaschFormular artikel={schmutzig.filter(a => waschen.hat(a.id))} fertig={waschen.leere} />)}>
+            Gewaschen & geprüft ({waschen.gewaehlt.length})</Knopf>}
+        </section>
+        <section className="karte">
+          <h2><b>3</b> Trocknen</h2>
+          {spalte(trocknet, trocken, 'Nichts am Trocknen.')}
+          {trocknet.length > 0 && <Knopf icon="box" art="haupt" disabled={trocken.gewaehlt.length === 0} onClick={() =>
+            oeffne(<EinlagernDialog ids={trocken.gewaehlt} fertig={trocken.leere} />)}>
+            Trocken, einlagern ({trocken.gewaehlt.length})</Knopf>}
+        </section>
+      </div>
+    </Seite>
+  );
+}
+
+export function GebrauchtDialog({ standortId }: { standortId?: number }) {
+  const { stand, tue, schliesse } = useApp();
+  const [standort, setStandort] = useState(String(standortId ?? ''));
+  const liste = stand.artikel.filter(a => a.art === 'schlauch' && a.status === 'einsatzbereit' && !a.ausgabe
+    && (!standort || a.standortId === Number(standort))).sort(nachNummer);
+  const auswahl = useAuswahl(liste.map(a => a.id));
+  return (
+    <Dialog titel="Welche Schläuche wurden gebraucht?" breit>
+      <div className="inhalt">
+        <Wahl label="Von welchem Fahrzeug?" wert={standort} setze={setStandort}
+          optionen={[['', 'Alle Standorte'], ...stand.standorte.map(s => [s.id, s.name] as [number, string])]} />
+        {liste.length === 0 ? <Leer icon="circle-info">Hier liegen keine einsatzbereiten Schläuche.</Leer> : <>
+          <Haken label={`Alle ${liste.length}`} wert={auswahl.alle} setze={auswahl.schalteAlle} />
+          <div className="chips">
+            {liste.map(a => (
+              <button key={a.id} type="button" aria-pressed={auswahl.hat(a.id)} onClick={() => auswahl.schalte(a.id)}>
+                {auswahl.hat(a.id) && <Icon name="check" />} {a.nummer}
+              </button>
+            ))}
+          </div>
+        </>}
+      </div>
+      <footer>
+        <Knopf onClick={schliesse}>Abbrechen</Knopf>
+        <Knopf art="haupt" disabled={auswahl.gewaehlt.length === 0} onClick={async () => {
+          if (await tue('POST', '/schlauchpflege', { schritt: 'schmutzig', ids: auswahl.gewaehlt }, `${auswahl.gewaehlt.length} zum Waschen gemeldet`)) schliesse();
+        }}>{auswahl.gewaehlt.length} zum Waschen</Knopf>
+      </footer>
+    </Dialog>
+  );
+}
+
+function EinlagernDialog({ ids, fertig }: { ids: number[]; fertig: () => void }) {
+  const { stand, sende } = useApp();
+  const [ziel, setZiel] = useState('zurueck');
+  return (
+    <Formular titel={`${ids.length} ${ids.length === 1 ? 'Schlauch' : 'Schläuche'} einlagern`} knopf="Einlagern" absenden={async () => {
+      await sende('POST', '/schlauchpflege', { schritt: 'einlagern', ids, ...(ziel === 'zurueck' ? {} : { standortId: Number(ziel) }) }, 'Wieder einsatzbereit');
+      fertig();
+    }}>
+      <Wahl label="Wohin?" wert={ziel} setze={setZiel}
+        optionen={[['zurueck', 'Zurück an den alten Platz'], ...stand.standorte.map(s => [s.id, s.name] as [number, string])]} />
+    </Formular>
+  );
+}

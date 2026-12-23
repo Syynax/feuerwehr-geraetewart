@@ -1,0 +1,127 @@
+import { useEffect, useState } from 'react';
+import { ruf } from '../api';
+import { datumDe, ort, zahlDe, zeitDe } from '../hilfen';
+import { useApp } from '../kontext';
+import type { Ereignis } from '../typen';
+import { Dialog, Formular, Frist, Icon, Knopf, StatusMarke } from '../ui';
+import { ArtikelFormular, AusgebenFormular, AusmusternFormular, UmlagernFormular } from './artikel';
+import { Etiketten } from './Etiketten';
+import { BehebenFormular, MangelFormular, PruefFormular } from './pruefen';
+
+/** Geräteakte: alles zu einem Artikel an einer Stelle. */
+export function Akte({ artikelId }: { artikelId: number }) {
+  const { stand, sende, tue, oeffne, schliesse } = useApp();
+  const a = stand.artikel.find(x => x.id === artikelId);
+  const [verlauf, setVerlauf] = useState<Ereignis[]>([]);
+  useEffect(() => {
+    let aktiv = true;
+    // `stand` wechselt nach jeder Änderung – dann ist auch der Verlauf neu.
+    ruf<Ereignis[]>('GET', `/artikel/${artikelId}/verlauf`).then(v => { if (aktiv) setVerlauf(v); }, () => {});
+    return () => { aktiv = false; };
+  }, [artikelId, stand]);
+  if (!a) return <Dialog titel="Nicht gefunden"><div className="inhalt">Diesen Artikel gibt es nicht mehr.</div></Dialog>;
+
+  const kategorie = stand.kategorien.find(k => k.id === a.kategorieId)!;
+  const pruefungen = stand.pruefungen.filter(p => p.artikelId === a.id).sort((x, y) => y.datum.localeCompare(x.datum) || y.id - x.id);
+  const maengel = stand.maengel.filter(m => m.artikelId === a.id && !m.behobenAm);
+  const aktiv = a.status !== 'ausgemustert';
+  const rueckgabeVorbei = a.ausgabe?.rueckgabeBis && a.ausgabe.rueckgabeBis < stand.heute;
+
+  const angaben: [string, string | null][] = [
+    ['Kategorie', kategorie.name], ['Standort', ort(stand, a)], ['Länge', a.laenge ? `${zahlDe(a.laenge)} m` : null],
+    ['Hersteller', a.hersteller], ['Seriennummer', a.seriennummer], ['Barcode', a.barcode], ['Baujahr', a.baujahr ? String(a.baujahr) : null],
+  ];
+
+  return (
+    <Dialog titel={<>{a.nummer} <StatusMarke a={a} /></>} breit>
+      <div className="inhalt akte">
+        <p className="gross">{a.bezeichnung}</p>
+
+        <div className="knoepfe">
+          {aktiv && <>
+            <Knopf icon="clipboard-check" art="haupt" onClick={() => oeffne(<PruefFormular artikel={[a]} />)}>Prüfen</Knopf>
+            <Knopf icon="triangle-exclamation" onClick={() => oeffne(<MangelFormular artikel={a} />)}>Mangel melden</Knopf>
+            <Knopf icon="right-left" onClick={() => oeffne(<UmlagernFormular artikel={[a]} />)}>Umlagern</Knopf>
+            {a.ausgabe
+              ? <Knopf icon="arrow-rotate-left" onClick={() => void tue('POST', '/rueckgabe', { ids: [a.id] }, 'Zurückgenommen')}>Zurücknehmen</Knopf>
+              : a.status === 'einsatzbereit' && <Knopf icon="user" onClick={() => oeffne(<AusgebenFormular artikel={[a]} />)}>Ausgeben</Knopf>}
+          </>}
+          <Knopf icon="pen" onClick={() => oeffne(<ArtikelFormular art={a.art} artikel={a} />)}>Bearbeiten</Knopf>
+          <Knopf icon="qrcode" onClick={() => oeffne(<Etiketten artikel={[a]} />)}>Etikett</Knopf>
+        </div>
+
+        {maengel.map(m => (
+          <div key={m.id} className="hinweis rot">
+            <Icon name="wrench" />
+            <div><strong>{m.beschreibung}</strong><br /><small>{datumDe(m.gemeldetAm)}, {m.gemeldetVon}</small></div>
+            <Knopf onClick={() => oeffne(<BehebenFormular mangel={m} nummer={a.nummer} />)}>Beheben</Knopf>
+          </div>
+        ))}
+        {a.ausgabe && (
+          <div className={`hinweis ${rueckgabeVorbei ? 'rot' : 'blau'}`}>
+            <Icon name="user" />
+            <div>Ausgegeben an <strong>{a.ausgabe.an}</strong> seit {datumDe(a.ausgabe.seit)}
+              {a.ausgabe.rueckgabeBis && <>, Rückgabe bis {datumDe(a.ausgabe.rueckgabeBis)}</>}</div>
+          </div>
+        )}
+
+        <dl>{angaben.filter(([, w]) => w).map(([n, w]) => <div key={n}><dt>{n}</dt><dd>{w}</dd></div>)}</dl>
+        {a.bemerkung && <p className="kasten umbruch">{a.bemerkung}</p>}
+
+        {(a.faelligkeiten.length > 0 || a.ausmustern) && <h3>Fristen</h3>}
+        <ul className="liste">
+          {a.faelligkeiten.map(f => {
+            const intervall = kategorie.pruefarten.find(p => p.id === f.pruefartId)?.intervallMonate ?? 0;
+            return (
+              <li key={f.pruefartId}>
+                <div><strong>{f.name}</strong><small>{intervall ? `alle ${intervall} Monate` : 'ohne feste Frist'} · zuletzt {datumDe(f.letzte)}</small></div>
+                {intervall > 0 && <Frist datum={f.naechste} dringlichkeit={f.dringlichkeit} />}
+              </li>
+            );
+          })}
+          {a.ausmustern && <li><strong>Ausmustern</strong><Frist {...a.ausmustern} /></li>}
+        </ul>
+
+        {pruefungen.length > 0 && <h3>Prüfungen</h3>}
+        <ul className="liste">
+          {pruefungen.map(p => (
+            <li key={p.id}>
+              <div>
+                <strong>{datumDe(p.datum)} · {p.pruefart}</strong>
+                <small>{[p.pruefer, p.druck !== null && `${zahlDe(p.druck)} bar`, p.bemerkung].filter(Boolean).join(' · ')}</small>
+                {p.checkliste.length > 0 && (
+                  <details><summary>Checkliste</summary>
+                    <ul className="punkte">{p.checkliste.map((c, i) => <li key={i} className={c.ok ? '' : 'rot'}><Icon name={c.ok ? 'check' : 'xmark'} /> {c.punkt}</li>)}</ul>
+                  </details>
+                )}
+              </div>
+              <span className={`marke ${p.bestanden ? 'gruen' : 'rot'}`}>{p.bestanden ? 'Bestanden' : 'Durchgefallen'}</span>
+              <Knopf icon="trash" art="flach" aria-label="Prüfung löschen" onClick={() => oeffne(
+                <Formular titel="Prüfung löschen?" knopf="Löschen" art="gefahr" absenden={() => sende('DELETE', `/pruefungen/${p.id}`, undefined, 'Prüfung gelöscht')}>
+                  <p>{p.pruefart} vom {datumDe(p.datum)}. Die Frist wird neu berechnet, das Löschen steht im Verlauf.</p>
+                </Formular>)} />
+            </li>
+          ))}
+        </ul>
+
+        <details>
+          <summary>Verlauf ({verlauf.length})</summary>
+          <ul className="liste verlauf">{verlauf.map(v => <li key={v.id}><div><span className="umbruch">{v.text}</span><small>{zeitDe(v.zeit)} · {v.wer}</small></div></li>)}</ul>
+        </details>
+
+        <div className="knoepfe">
+          {aktiv
+            ? <Knopf icon="box-archive" art="flach" onClick={() => oeffne(<AusmusternFormular artikel={[a]} />)}>Ausmustern</Knopf>
+            : <Knopf icon="arrow-rotate-left" onClick={() => void tue('POST', `/artikel/${a.id}/reaktivieren`, {}, 'Wieder im Bestand')}>Wieder in Dienst nehmen</Knopf>}
+          <Knopf icon="trash" art="flach" onClick={() => oeffne(
+            <Formular titel={`${a.nummer} endgültig löschen?`} knopf="Endgültig löschen" art="gefahr" absenden={async () => {
+              await sende('DELETE', `/artikel/${a.id}`, undefined, `${a.nummer} gelöscht`);
+              schliesse(); // auch die Akte darunter
+            }}>
+              <p>Damit gehen auch alle Prüfungen, Mängel und der Verlauf verloren. Für ausgediente Geräte ist „Ausmustern“ der richtige Weg.</p>
+            </Formular>)}>Löschen</Knopf>
+        </div>
+      </div>
+    </Dialog>
+  );
+}

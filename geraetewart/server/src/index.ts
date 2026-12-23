@@ -1,0 +1,55 @@
+import fs from 'fs/promises';
+import path from 'path';
+import { app } from './app';
+import { ANMELDE_MODUS, AUTOMATISCHE_SICHERUNG, BENUTZER, DATA_FILE, PORT, SICHERUNGEN_BEHALTEN } from './config';
+import { starteSensoren } from './haSensoren';
+import { beiAenderung, lade } from './speicher';
+import { DatenDefektError, laufendeSchreibvorgaenge, raeumeAbbruchReste } from './utils/fileStore';
+import { raeumeImportSicherungen, sicherungsOrdner, starteSicherungsTakt } from './utils/sicherung';
+
+async function start() {
+  await fs.mkdir(path.dirname(DATA_FILE), { recursive: true });
+  // Eine liegengebliebene .tmp-Datei ist unvollständig, die echte unversehrt.
+  await raeumeAbbruchReste(DATA_FILE);
+
+  const daten = await lade();
+  console.log(`Bestand: ${daten.artikel.length} Artikel, ${daten.pruefungen.length} Prüfungen`);
+
+  if (AUTOMATISCHE_SICHERUNG) {
+    starteSicherungsTakt(DATA_FILE, SICHERUNGEN_BEHALTEN);
+    await raeumeImportSicherungen(DATA_FILE, SICHERUNGEN_BEHALTEN);
+  }
+  beiAenderung(starteSensoren(lade));
+
+  const server = app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Gerätewart läuft auf Port ${PORT} – Anmeldung: ${ANMELDE_MODUS}, ${BENUTZER.length} Benutzer`);
+  });
+
+  // Home Assistant stoppt mit SIGTERM: laufende Schreibvorgänge erst zu Ende bringen.
+  let beendet = false;
+  const beenden = () => {
+    if (beendet) return;
+    beendet = true;
+    server.close();
+    const ende = Date.now() + 8000;
+    const warte = () => {
+      if (laufendeSchreibvorgaenge() === 0 || Date.now() > ende) process.exit(0);
+      setTimeout(warte, 50);
+    };
+    warte();
+  };
+  process.on('SIGTERM', beenden);
+  process.on('SIGINT', beenden);
+}
+
+start().catch(err => {
+  if (err instanceof DatenDefektError) {
+    console.error('Der Datenbestand ist beschädigt. Das Add-on startet bewusst nicht, damit nichts überschrieben wird.');
+    console.error(`  Datei:       ${err.datei}`);
+    console.error(`  Grund:       ${err.ursache instanceof Error ? err.ursache.message : err.ursache}`);
+    console.error(`  Sicherungen: ${sicherungsOrdner(DATA_FILE)}`);
+  } else {
+    console.error('Start fehlgeschlagen:', err);
+  }
+  process.exit(1);
+});

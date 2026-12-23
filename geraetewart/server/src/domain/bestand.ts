@@ -1,0 +1,703 @@
+import {
+  STATUS,
+  type Artikel, type Daten, type Kategorie, type Mangel, type Material, type Pruefart, type Pruefung,
+  type Reservierung, type Standort, type Status,
+} from '../typen';
+import {
+  Eingabefehler, auswahl, datum, ganzzahl, id, idListe, janein, liste, objekt, oderNull, text, zahl, zeitpunkt, type Roh,
+} from './eingabe';
+import { heute } from './fristen';
+
+/**
+ * Alle Änderungen am Bestand. Die Funktionen verändern `daten` direkt und
+ * werfen `Eingabefehler`, wenn etwas nicht passt – gespeichert wird erst, wenn
+ * die ganze Aktion durchgelaufen ist. Eine Sammelaktion klappt also ganz oder
+ * gar nicht.
+ */
+
+const neueId = (d: Daten): number => d.naechsteId++;
+
+function finde<T extends { id: number }>(menge: T[], gesucht: number, name: string): T {
+  const treffer = menge.find(e => e.id === gesucht);
+  if (!treffer) throw new Eingabefehler(`${name} gibt es nicht (mehr).`, 404);
+  return treffer;
+}
+
+const findeArtikel = (d: Daten, aid: number) => finde(d.artikel, aid, 'Diesen Artikel');
+const kategorieVon = (d: Daten, a: Artikel) => finde(d.kategorien, a.kategorieId, 'Diese Kategorie');
+
+function protokolliere(d: Daten, artikelId: number, wer: string, was: string): void {
+  d.verlauf.push({ id: neueId(d), artikelId, zeit: new Date().toISOString(), wer, text: was });
+}
+
+const STATUS_TEXT: Record<Status, string> = {
+  einsatzbereit: 'Einsatzbereit',
+  schmutzig: 'Schmutzig',
+  trocknet: 'Trocknet',
+  defekt: 'Defekt',
+  ausgemustert: 'Ausgemustert',
+};
+
+const standortName = (d: Daten, sid: number | null): string =>
+  sid === null ? 'ohne Standort' : finde(d.standorte, sid, 'Diesen Standort').name;
+
+function pruefeStandort(d: Daten, wert: unknown): number | null {
+  const sid = oderNull(wert, w => id(w, 'Standort'));
+  if (sid !== null) finde(d.standorte, sid, 'Diesen Standort');
+  return sid;
+}
+
+function nichtInZukunft(tag: string, name: string): string {
+  if (tag > heute()) throw new Eingabefehler(`${name} liegt in der Zukunft.`);
+  return tag;
+}
+
+// --- Artikel -----------------------------------------------------------
+
+const code = (s: string) => s.trim().toLowerCase();
+
+/** Nummer und Barcode teilen sich einen Namensraum: ein Scan muss eindeutig sein. */
+function pruefeCodes(d: Daten, nummer: string, barcode: string, eigeneId: number | null): void {
+  for (const a of d.artikel) {
+    if (a.id === eigeneId) continue;
+    const vergeben = [code(a.nummer), code(a.barcode)].filter(Boolean);
+    if (vergeben.includes(code(nummer))) throw new Eingabefehler(`Die Nummer ${nummer} ist schon vergeben.`, 409);
+    if (barcode && vergeben.includes(code(barcode))) {
+      throw new Eingabefehler(`Der Barcode ${barcode} gehört schon zu ${a.nummer}.`, 409);
+    }
+  }
+}
+
+function artikelFelder(d: Daten, roh: Roh) {
+  const kategorie = finde(d.kategorien, id(roh.kategorieId, 'Kategorie'), 'Diese Kategorie');
+  const startRoh = objekt(roh.startPruefungen ?? {}, 'Letzte Prüfungen');
+  const startPruefungen: Record<string, string> = {};
+  for (const p of kategorie.pruefarten) {
+    const wert = oderNull(startRoh[p.id], w => nichtInZukunft(datum(w, p.name), p.name));
+    if (wert) startPruefungen[p.id] = wert;
+  }
+  return {
+    kategorieId: kategorie.id,
+    nummer: text(roh.nummer, 'Nummer', { pflicht: true, max: 40 }),
+    bezeichnung: text(roh.bezeichnung, 'Bezeichnung') || kategorie.name,
+    barcode: text(roh.barcode, 'Barcode', { max: 100 }),
+    hersteller: text(roh.hersteller, 'Hersteller'),
+    seriennummer: text(roh.seriennummer, 'Seriennummer'),
+    baujahr: oderNull(roh.baujahr, w => ganzzahl(w, 'Baujahr', 1900, new Date().getFullYear() + 1)),
+    laenge: kategorie.art === 'schlauch' ? oderNull(roh.laenge, w => zahl(w, 'Länge', 0.5, 200)) : null,
+    standortId: pruefeStandort(d, roh.standortId),
+    fach: text(roh.fach, 'Fach', { max: 60 }),
+    bemerkung: text(roh.bemerkung, 'Bemerkung', { max: 2000 }),
+    ausmusternAm: oderNull(roh.ausmusternAm, w => datum(w, 'Ausmustern am')),
+    startPruefungen,
+  };
+}
+
+export function legeArtikelAn(d: Daten, eingabe: unknown, wer: string): Artikel {
+  const felder = artikelFelder(d, objekt(eingabe));
+  pruefeCodes(d, felder.nummer, felder.barcode, null);
+  const artikel: Artikel = { id: neueId(d), ...felder, status: 'einsatzbereit', ausgabe: null };
+  d.artikel.push(artikel);
+  protokolliere(d, artikel.id, wer, `Angelegt (${standortName(d, artikel.standortId)})`);
+  return artikel;
+}
+
+/** Mehrere gleiche Artikel mit fortlaufender Nummer, z.B. C-001 bis C-020. */
+export function legeSerieAn(d: Daten, eingabe: unknown, wer: string): Artikel[] {
+  const roh = objekt(eingabe);
+  const praefix = text(roh.praefix, 'Nummernkürzel', { max: 20 });
+  const von = ganzzahl(roh.von, 'Erste Nummer', 0, 999999);
+  const anzahl = ganzzahl(roh.anzahl, 'Anzahl', 1, 300);
+  return Array.from({ length: anzahl }, (_, i) => legeArtikelAn(d, {
+    ...roh,
+    nummer: `${praefix}${praefix ? '-' : ''}${String(von + i).padStart(3, '0')}`,
+    // Eindeutig je Stück – das lässt sich nicht für alle auf einmal angeben.
+    barcode: '',
+    seriennummer: '',
+  }, wer));
+}
+
+export function aendereArtikel(d: Daten, artikelId: number, eingabe: unknown, wer: string): Artikel {
+  const artikel = findeArtikel(d, artikelId);
+  const felder = artikelFelder(d, objekt(eingabe));
+  const alteArt = kategorieVon(d, artikel).art;
+  if (finde(d.kategorien, felder.kategorieId, 'Diese Kategorie').art !== alteArt) {
+    throw new Eingabefehler('Ein Schlauch kann nicht zum Gerät werden und umgekehrt.');
+  }
+  pruefeCodes(d, felder.nummer, felder.barcode, artikel.id);
+
+  const namen: Record<string, string> = {
+    kategorieId: 'Kategorie', nummer: 'Nummer', bezeichnung: 'Bezeichnung', barcode: 'Barcode', hersteller: 'Hersteller',
+    seriennummer: 'Seriennummer', baujahr: 'Baujahr', laenge: 'Länge', standortId: 'Standort', fach: 'Fach',
+    bemerkung: 'Bemerkung', ausmusternAm: 'Ausmustern am', startPruefungen: 'Letzte Prüfung',
+  };
+  const geaendert = Object.keys(felder)
+    .filter(f => JSON.stringify(felder[f as keyof typeof felder]) !== JSON.stringify(artikel[f as keyof Artikel]))
+    .map(f => namen[f]);
+  Object.assign(artikel, felder);
+  if (geaendert.length > 0) protokolliere(d, artikel.id, wer, `Geändert: ${geaendert.join(', ')}`);
+  return artikel;
+}
+
+/** Löscht samt Historie – gedacht für Tippfehler. Für Altes gibt es "Ausmustern". */
+export function loescheArtikel(d: Daten, artikelId: number): void {
+  findeArtikel(d, artikelId);
+  d.artikel = d.artikel.filter(a => a.id !== artikelId);
+  d.pruefungen = d.pruefungen.filter(p => p.artikelId !== artikelId);
+  d.maengel = d.maengel.filter(m => m.artikelId !== artikelId);
+  d.verlauf = d.verlauf.filter(v => v.artikelId !== artikelId);
+}
+
+export function lagereUm(d: Daten, eingabe: unknown, wer: string): void {
+  const roh = objekt(eingabe);
+  const standortId = pruefeStandort(d, roh.standortId);
+  const fach = text(roh.fach, 'Fach', { max: 60 });
+  for (const aid of idListe(roh.ids)) {
+    const a = findeArtikel(d, aid);
+    const von = standortName(d, a.standortId);
+    a.standortId = standortId;
+    a.fach = fach;
+    protokolliere(d, a.id, wer, `Umgelagert: ${von} → ${standortName(d, standortId)}${fach ? `, ${fach}` : ''}`);
+  }
+}
+
+export function mustereAus(d: Daten, eingabe: unknown, wer: string): void {
+  const roh = objekt(eingabe);
+  const grund = text(roh.grund, 'Grund', { max: 500 });
+  for (const aid of idListe(roh.ids)) {
+    const a = findeArtikel(d, aid);
+    if (a.status === 'ausgemustert') continue;
+    a.status = 'ausgemustert';
+    a.ausgabe = null;
+    protokolliere(d, a.id, wer, `Ausgemustert${grund ? `: ${grund}` : ''}`);
+  }
+}
+
+/** Ausmusterung zurücknehmen. Offene Mängel gelten weiter. */
+export function reaktiviere(d: Daten, artikelId: number, wer: string): void {
+  const a = findeArtikel(d, artikelId);
+  if (a.status !== 'ausgemustert') throw new Eingabefehler(`${a.nummer} ist nicht ausgemustert.`, 409);
+  a.status = offeneMaengel(d, a.id).length > 0 ? 'defekt' : 'einsatzbereit';
+  protokolliere(d, a.id, wer, 'Ausmusterung zurückgenommen');
+}
+
+// --- Ausgabe an Personen -----------------------------------------------
+
+export function gebeAus(d: Daten, eingabe: unknown, wer: string): void {
+  const roh = objekt(eingabe);
+  const an = text(roh.an, 'Ausgegeben an', { pflicht: true, max: 80 });
+  const rueckgabeBis = oderNull(roh.rueckgabeBis, w => datum(w, 'Rückgabe bis'));
+  if (rueckgabeBis && rueckgabeBis < heute()) throw new Eingabefehler('Der Rückgabetermin liegt in der Vergangenheit.');
+  for (const aid of idListe(roh.ids)) {
+    const a = aktiv(findeArtikel(d, aid));
+    if (a.ausgabe) throw new Eingabefehler(`${a.nummer} ist schon an ${a.ausgabe.an} ausgegeben.`, 409);
+    if (a.status !== 'einsatzbereit') throw new Eingabefehler(`${a.nummer} ist nicht einsatzbereit.`, 409);
+    a.ausgabe = { an, seit: heute(), rueckgabeBis };
+    protokolliere(d, a.id, wer, `Ausgegeben an ${an}${rueckgabeBis ? ` bis ${rueckgabeBis}` : ''}`);
+  }
+}
+
+export function nimmZurueck(d: Daten, eingabe: unknown, wer: string): void {
+  for (const aid of idListe(objekt(eingabe).ids)) {
+    const a = findeArtikel(d, aid);
+    if (!a.ausgabe) throw new Eingabefehler(`${a.nummer} ist nicht ausgegeben.`, 409);
+    protokolliere(d, a.id, wer, `Zurück von ${a.ausgabe.an}`);
+    a.ausgabe = null;
+  }
+}
+
+// --- Prüfungen ---------------------------------------------------------
+
+function aktiv(a: Artikel): Artikel {
+  if (a.status === 'ausgemustert') throw new Eingabefehler(`${a.nummer} ist ausgemustert.`, 409);
+  return a;
+}
+
+interface Pruefangaben {
+  datum: string;
+  bestanden: boolean;
+  pruefer: string;
+  druck: number | null;
+  bemerkung: string;
+}
+
+function trageEin(
+  d: Daten, a: Artikel, pruefart: Pruefart, p: Pruefangaben, wer: string, checkliste: Pruefung['checkliste'] = [],
+): Pruefung {
+  const eintrag: Pruefung = { id: neueId(d), artikelId: a.id, pruefartId: pruefart.id, pruefart: pruefart.name, ...p, checkliste };
+  d.pruefungen.push(eintrag);
+  protokolliere(d, a.id, wer, `${pruefart.name}: ${p.bestanden ? 'bestanden' : 'NICHT bestanden'} (Prüfer: ${p.pruefer})`);
+  if (!p.bestanden) {
+    const gruende = [...checkliste.filter(c => !c.ok).map(c => c.punkt), p.bemerkung].filter(Boolean).join('; ');
+    meldeMangelAn(d, a, `${pruefart.name} nicht bestanden${gruende ? `: ${gruende}` : ''}`, p.pruefer, p.datum);
+  }
+  return eintrag;
+}
+
+function pruefangaben(roh: Roh, wer: string): Pruefangaben {
+  return {
+    datum: nichtInZukunft(datum(roh.datum, 'Prüfdatum'), 'Das Prüfdatum'),
+    bestanden: janein(roh.bestanden, 'Ergebnis'),
+    pruefer: text(roh.pruefer, 'Prüfer', { max: 80 }) || wer,
+    druck: oderNull(roh.druck, w => zahl(w, 'Prüfdruck', 0, 100)),
+    bemerkung: text(roh.bemerkung, 'Bemerkung', { max: 2000 }),
+  };
+}
+
+/** Abgehakte Punkte je Prüfart; Reihenfolge wie in der Kategorie hinterlegt. */
+function pruefeCheckliste(p: Pruefart, roh: Roh, bestanden: boolean): Pruefung['checkliste'] {
+  if (p.checkliste.length === 0) return [];
+  const haken = liste(roh[p.id], `Checkliste „${p.name}"`).map(w => janein(w, 'Checkliste'));
+  if (haken.length !== p.checkliste.length) {
+    throw new Eingabefehler(`Die Checkliste „${p.name}" wurde inzwischen geändert. Bitte neu öffnen.`, 409);
+  }
+  if (bestanden && haken.includes(false)) {
+    throw new Eingabefehler('Mit offenen Punkten in der Checkliste kann die Prüfung nicht bestanden sein.');
+  }
+  return p.checkliste.map((punkt, i) => ({ punkt, ok: haken[i] }));
+}
+
+/**
+ * Trägt eine Prüfung mit gemeinsamen Angaben für mehrere Artikel ein.
+ * `auftraege` nennt genau, welcher Artikel nach welcher Prüfart geprüft wurde.
+ */
+export function pruefe(d: Daten, eingabe: unknown, wer: string): Pruefung[] {
+  const roh = objekt(eingabe);
+  const angaben = pruefangaben(roh, wer);
+  const checklisten = objekt(roh.checklisten ?? {}, 'Checklisten');
+  const auftraege = liste(roh.auftraege, 'Auswahl').map(w => objekt(w, 'Auswahl'));
+  if (auftraege.length === 0) throw new Eingabefehler('Es ist nichts ausgewählt.');
+  return auftraege.map(auftrag => {
+    const a = aktiv(findeArtikel(d, id(auftrag.artikelId, 'Artikel')));
+    const p = finde(kategorieVon(d, a).pruefarten, id(auftrag.pruefartId, 'Prüfart'), 'Diese Prüfart');
+    return trageEin(d, a, p, angaben, wer, pruefeCheckliste(p, checklisten, angaben.bestanden));
+  });
+}
+
+/** Versehentlich eingetragene Prüfung entfernen; die Frist rechnet sich von selbst neu. */
+export function loeschePruefung(d: Daten, pruefungId: number, wer: string): void {
+  const p = finde(d.pruefungen, pruefungId, 'Diese Prüfung');
+  d.pruefungen = d.pruefungen.filter(e => e.id !== pruefungId);
+  protokolliere(d, p.artikelId, wer, `Eintrag gelöscht: ${p.pruefart} vom ${p.datum}`);
+}
+
+// --- Schlauchpflege ----------------------------------------------------
+
+const SCHRITTE = ['schmutzig', 'gewaschen', 'einlagern'] as const;
+
+/**
+ * Der Kreislauf: gebraucht → waschen + Druckprüfung → trocknen → einlagern.
+ * "gewaschen" trägt die Prüfungen ohne feste Frist (Druckprüfung bei jeder
+ * Wäsche) gleich mit ein. Schläuche aus `durchgefallen` werden dabei defekt.
+ */
+export function schlauchpflege(d: Daten, eingabe: unknown, wer: string): void {
+  const roh = objekt(eingabe);
+  const schritt = auswahl(roh.schritt, 'Schritt', SCHRITTE);
+  const ids = idListe(roh.ids);
+  const schlaeuche = ids.map(aid => {
+    const a = aktiv(findeArtikel(d, aid));
+    if (kategorieVon(d, a).art !== 'schlauch') throw new Eingabefehler(`${a.nummer} ist kein Schlauch.`);
+    return a;
+  });
+  const erwarte = (a: Artikel, erlaubt: Status[]) => {
+    if (!erlaubt.includes(a.status)) {
+      throw new Eingabefehler(`${a.nummer} ist gerade "${STATUS_TEXT[a.status]}" – dieser Schritt passt nicht.`, 409);
+    }
+  };
+
+  if (schritt === 'schmutzig') {
+    for (const a of schlaeuche) {
+      erwarte(a, ['einsatzbereit', 'trocknet', 'schmutzig']);
+      if (a.ausgabe) throw new Eingabefehler(`${a.nummer} ist noch an ${a.ausgabe.an} ausgegeben.`, 409);
+      if (a.status === 'schmutzig') continue;
+      a.status = 'schmutzig';
+      protokolliere(d, a.id, wer, `Gebraucht, muss gewaschen werden (kam von ${standortName(d, a.standortId)})`);
+    }
+    return;
+  }
+
+  if (schritt === 'gewaschen') {
+    const angaben = pruefangaben({ ...roh, bestanden: true }, wer);
+    const durchgefallen = new Set(liste(roh.durchgefallen ?? [], 'Durchgefallen').map(w => id(w)));
+    for (const a of schlaeuche) {
+      erwarte(a, ['schmutzig']);
+      const bestanden = !durchgefallen.has(a.id);
+      protokolliere(d, a.id, wer, 'Gewaschen');
+      if (bestanden) a.status = 'trocknet';
+      // Ein durchgefallener Schlauch ohne passende Prüfart muss trotzdem raus.
+      const arten = kategorieVon(d, a).pruefarten.filter(p => p.intervallMonate === 0);
+      if (arten.length === 0 && !bestanden) meldeMangelAn(d, a, 'Druckprüfung nicht bestanden', angaben.pruefer, angaben.datum);
+      for (const p of arten) {
+        trageEin(d, a, p, { ...angaben, bestanden }, wer);
+      }
+    }
+    return;
+  }
+
+  // Ohne Angabe geht jeder Schlauch dorthin zurück, wo er herkam.
+  const ziel = roh.standortId === undefined ? undefined : pruefeStandort(d, roh.standortId);
+  for (const a of schlaeuche) {
+    erwarte(a, ['trocknet']);
+    if (ziel !== undefined && ziel !== a.standortId) {
+      a.standortId = ziel;
+      a.fach = '';
+    }
+    a.status = 'einsatzbereit';
+    protokolliere(d, a.id, wer, `Trocken eingelagert: ${standortName(d, a.standortId)}`);
+  }
+}
+
+// --- Mängel ------------------------------------------------------------
+
+const offeneMaengel = (d: Daten, artikelId: number) =>
+  d.maengel.filter(m => m.artikelId === artikelId && m.behobenAm === null);
+
+function meldeMangelAn(d: Daten, a: Artikel, beschreibung: string, von: string, am: string): Mangel {
+  const mangel: Mangel = {
+    id: neueId(d), artikelId: a.id, beschreibung, gemeldetVon: von, gemeldetAm: am,
+    behobenAm: null, behobenVon: '', massnahme: '',
+  };
+  d.maengel.push(mangel);
+  a.status = 'defekt';
+  return mangel;
+}
+
+export function meldeMangel(d: Daten, eingabe: unknown, wer: string): Mangel {
+  const roh = objekt(eingabe);
+  const a = aktiv(findeArtikel(d, id(roh.artikelId, 'Artikel')));
+  const beschreibung = text(roh.beschreibung, 'Beschreibung', { pflicht: true, max: 2000 });
+  const von = text(roh.gemeldetVon, 'Gemeldet von', { max: 80 }) || wer;
+  const einsatzbereitBleiben = oderNull(roh.einsatzbereit, w => janein(w, 'Einsatzbereit')) ?? false;
+  const vorher = a.status;
+  const mangel = meldeMangelAn(d, a, beschreibung, von, heute());
+  // Kleiner Schönheitsfehler: Mangel notieren, Gerät bleibt im Dienst.
+  if (einsatzbereitBleiben) a.status = vorher;
+  protokolliere(d, a.id, wer, `Mangel gemeldet: ${beschreibung}`);
+  return mangel;
+}
+
+export function behebeMangel(d: Daten, mangelId: number, eingabe: unknown, wer: string): void {
+  const roh = objekt(eingabe);
+  const m = finde(d.maengel, mangelId, 'Diesen Mangel');
+  if (m.behobenAm !== null) throw new Eingabefehler('Dieser Mangel ist schon behoben.', 409);
+  m.behobenAm = heute();
+  m.behobenVon = text(roh.behobenVon, 'Behoben von', { max: 80 }) || wer;
+  m.massnahme = text(roh.massnahme, 'Maßnahme', { max: 2000 });
+  const a = findeArtikel(d, m.artikelId);
+  protokolliere(d, a.id, wer, `Mangel behoben: ${m.beschreibung}${m.massnahme ? ` – ${m.massnahme}` : ''}`);
+  // Erst wenn der letzte Mangel weg ist, geht das Gerät wieder in Dienst.
+  if (a.status === 'defekt' && offeneMaengel(d, a.id).length === 0) a.status = 'einsatzbereit';
+}
+
+// --- Stammdaten --------------------------------------------------------
+
+function pruefeName(menge: { id: number; name: string }[], name: string, eigeneId: number | null): void {
+  if (menge.some(e => e.id !== eigeneId && code(e.name) === code(name))) {
+    throw new Eingabefehler(`„${name}" gibt es schon.`, 409);
+  }
+}
+
+export function speichereStandort(d: Daten, standortId: number | null, eingabe: unknown): Standort {
+  const roh = objekt(eingabe);
+  const felder = {
+    name: text(roh.name, 'Name', { pflicht: true, max: 60 }),
+    art: auswahl(roh.art, 'Art', ['fahrzeug', 'lager'] as const),
+    info: text(roh.info, 'Zusatz', { max: 120 }),
+    kennzeichen: text(roh.kennzeichen, 'Kennzeichen', { max: 20 }),
+  };
+  pruefeName(d.standorte, felder.name, standortId);
+  if (standortId !== null) return Object.assign(finde(d.standorte, standortId, 'Diesen Standort'), felder);
+  const neu: Standort = { id: neueId(d), ...felder };
+  d.standorte.push(neu);
+  return neu;
+}
+
+export function loescheStandort(d: Daten, standortId: number): void {
+  finde(d.standorte, standortId, 'Diesen Standort');
+  const belegt = d.artikel.filter(a => a.standortId === standortId);
+  if (belegt.some(a => a.status !== 'ausgemustert')) {
+    throw new Eingabefehler('Hier liegt noch etwas. Bitte zuerst umlagern.', 409);
+  }
+  if (d.material.some(m => m.standortId === standortId)) {
+    throw new Eingabefehler('Hier liegt noch Verbrauchsmaterial. Bitte zuerst umlagern.', 409);
+  }
+  for (const a of belegt) a.standortId = null;
+  d.reservierungen = d.reservierungen.filter(r => r.standortId !== standortId);
+  d.standorte = d.standorte.filter(s => s.id !== standortId);
+}
+
+function kategorieFelder(d: Daten, roh: Roh, bisher: Kategorie | null) {
+  const pruefarten = liste(roh.pruefarten ?? [], 'Prüfungen').map(w => {
+    const p = objekt(w, 'Prüfung');
+    const bekannt = oderNull(p.id, x => id(x));
+    if (bekannt !== null && !bisher?.pruefarten.some(b => b.id === bekannt)) {
+      throw new Eingabefehler('Diese Prüfung gehört nicht zur Kategorie.');
+    }
+    return {
+      // Die ID muss beim Umbenennen gleich bleiben, sonst fängt die Frist neu an.
+      id: bekannt ?? neueId(d),
+      name: text(p.name, 'Name der Prüfung', { pflicht: true, max: 80 }),
+      intervallMonate: ganzzahl(p.intervallMonate, 'Prüfabstand (Monate)', 0, 240),
+      checkliste: liste(p.checkliste ?? [], 'Checkliste').map(x => text(x, 'Prüfpunkt', { max: 200 })).filter(Boolean),
+    };
+  });
+  if (new Set(pruefarten.map(p => p.id)).size !== pruefarten.length) throw new Eingabefehler('Prüfung ist doppelt.');
+  return {
+    name: text(roh.name, 'Name', { pflicht: true, max: 60 }),
+    art: auswahl(roh.art, 'Art', ['schlauch', 'geraet'] as const),
+    praefix: text(roh.praefix, 'Nummernkürzel', { max: 20 }),
+    maxAlterJahre: oderNull(roh.maxAlterJahre, w => ganzzahl(w, 'Höchstalter', 1, 100)),
+    pruefarten,
+  };
+}
+
+export function speichereKategorie(d: Daten, kategorieId: number | null, eingabe: unknown): Kategorie {
+  const bisher = kategorieId === null ? null : finde(d.kategorien, kategorieId, 'Diese Kategorie');
+  const felder = kategorieFelder(d, objekt(eingabe), bisher);
+  pruefeName(d.kategorien, felder.name, kategorieId);
+  if (bisher) {
+    if (bisher.art !== felder.art && d.artikel.some(a => a.kategorieId === bisher.id)) {
+      throw new Eingabefehler('Die Art lässt sich nicht mehr ändern, solange es Artikel dazu gibt.', 409);
+    }
+    return Object.assign(bisher, felder);
+  }
+  const neu: Kategorie = { id: neueId(d), ...felder };
+  d.kategorien.push(neu);
+  return neu;
+}
+
+export function loescheKategorie(d: Daten, kategorieId: number): void {
+  finde(d.kategorien, kategorieId, 'Diese Kategorie');
+  const anzahl = d.artikel.filter(a => a.kategorieId === kategorieId).length;
+  if (anzahl > 0) throw new Eingabefehler(`Zu dieser Kategorie gibt es noch ${anzahl} Artikel.`, 409);
+  d.kategorien = d.kategorien.filter(k => k.id !== kategorieId);
+}
+
+// --- Verbrauchsmaterial -------------------------------------------------
+
+export function speichereMaterial(d: Daten, materialId: number | null, eingabe: unknown): Material {
+  const roh = objekt(eingabe);
+  const felder = {
+    name: text(roh.name, 'Name', { pflicht: true, max: 80 }),
+    einheit: text(roh.einheit, 'Einheit', { max: 20 }) || 'Stück',
+    mindestbestand: zahl(roh.mindestbestand, 'Mindestbestand', 0, 1e6),
+    standortId: pruefeStandort(d, roh.standortId),
+  };
+  pruefeName(d.material, felder.name, materialId);
+  if (materialId !== null) return Object.assign(finde(d.material, materialId, 'Dieses Material'), felder);
+  const neu: Material = { id: neueId(d), ...felder, bestand: zahl(roh.bestand, 'Bestand', 0, 1e6), buchungen: [] };
+  d.material.push(neu);
+  return neu;
+}
+
+export function loescheMaterial(d: Daten, materialId: number): void {
+  finde(d.material, materialId, 'Dieses Material');
+  d.material = d.material.filter(m => m.id !== materialId);
+}
+
+const BUCHUNGEN_BEHALTEN = 100;
+
+/** Zugang (positiv) oder Entnahme (negativ). */
+export function bucheMaterial(d: Daten, materialId: number, eingabe: unknown, wer: string): Material {
+  const roh = objekt(eingabe);
+  const m = finde(d.material, materialId, 'Dieses Material');
+  const menge = zahl(roh.menge, 'Menge', -1e6, 1e6);
+  if (menge === 0) throw new Eingabefehler('Menge fehlt.');
+  // Auf Tausendstel runden, sonst wird aus 0,3 − 0,1 irgendwann 0,19999.
+  const neu = Math.round((m.bestand + menge) * 1000) / 1000;
+  if (neu < 0) throw new Eingabefehler(`Es sind nur noch ${m.bestand} ${m.einheit} da.`, 409);
+  m.bestand = neu;
+  m.buchungen.unshift({ zeit: new Date().toISOString(), wer, menge, grund: text(roh.grund, 'Grund') });
+  m.buchungen.length = Math.min(m.buchungen.length, BUCHUNGEN_BEHALTEN);
+  return m;
+}
+
+// --- Fahrzeugkalender ---------------------------------------------------
+
+export function reserviere(d: Daten, eingabe: unknown, wer: string): Reservierung {
+  const roh = objekt(eingabe);
+  const fahrzeug = finde(d.standorte, id(roh.standortId, 'Fahrzeug'), 'Dieses Fahrzeug');
+  if (fahrzeug.art !== 'fahrzeug') throw new Eingabefehler('Reservieren lassen sich nur Fahrzeuge.');
+  const von = zeitpunkt(roh.von, 'Von');
+  const bis = zeitpunkt(roh.bis, 'Bis');
+  if (bis <= von) throw new Eingabefehler('Das Ende muss nach dem Beginn liegen.');
+  const konflikt = d.reservierungen.find(r => r.standortId === fahrzeug.id && r.von < bis && von < r.bis);
+  if (konflikt) throw new Eingabefehler(`${fahrzeug.name} ist da schon reserviert: ${konflikt.zweck} (${konflikt.wer}).`, 409);
+  const neu: Reservierung = {
+    id: neueId(d), standortId: fahrzeug.id, von, bis,
+    zweck: text(roh.zweck, 'Zweck', { pflicht: true, max: 200 }),
+    wer: text(roh.wer, 'Wer', { max: 80 }) || wer,
+  };
+  d.reservierungen.push(neu);
+  return neu;
+}
+
+export function loescheReservierung(d: Daten, reservierungId: number): void {
+  finde(d.reservierungen, reservierungId, 'Diese Reservierung');
+  d.reservierungen = d.reservierungen.filter(r => r.id !== reservierungId);
+}
+
+// --- Laden und Einspielen ----------------------------------------------
+
+/**
+ * Prüft einen kompletten Datenbestand (Import oder Datei auf der Platte) und
+ * baut ihn Feld für Feld neu auf. Unbekannte Felder fallen weg, kaputte
+ * Verweise lehnen die ganze Datei ab.
+ */
+export function pruefeDaten(eingabe: unknown): Daten {
+  const roh = objekt(eingabe, 'Datei');
+  if (roh.version !== 1) throw new Eingabefehler('Das ist keine Sicherung aus dem Gerätewart.');
+
+  const ids = new Set<number>();
+  const eindeutig = (wert: unknown): number => {
+    const n = id(wert);
+    if (ids.has(n)) throw new Eingabefehler(`Die ID ${n} kommt doppelt vor.`);
+    ids.add(n);
+    return n;
+  };
+  const lang = { max: 5000 };
+
+  const kategorien: Kategorie[] = liste(roh.kategorien, 'Kategorien').map(w => {
+    const k = objekt(w, 'Kategorie');
+    return {
+      id: eindeutig(k.id),
+      name: text(k.name, 'Kategorie', { pflicht: true }),
+      art: auswahl(k.art, 'Art', ['schlauch', 'geraet'] as const),
+      praefix: text(k.praefix, 'Nummernkürzel'),
+      maxAlterJahre: oderNull(k.maxAlterJahre, x => ganzzahl(x, 'Höchstalter', 1, 100)),
+      pruefarten: liste(k.pruefarten, 'Prüfungen').map(x => {
+        const p = objekt(x, 'Prüfung');
+        return {
+          id: eindeutig(p.id),
+          name: text(p.name, 'Prüfung', { pflicht: true }),
+          intervallMonate: ganzzahl(p.intervallMonate, 'Prüfabstand', 0, 240),
+          checkliste: liste(p.checkliste ?? [], 'Checkliste').map(y => text(y, 'Prüfpunkt', { pflicht: true })),
+        };
+      }),
+    };
+  });
+  const standorte: Standort[] = liste(roh.standorte, 'Standorte').map(w => {
+    const s = objekt(w, 'Standort');
+    return {
+      id: eindeutig(s.id),
+      name: text(s.name, 'Standort', { pflicht: true }),
+      art: auswahl(s.art, 'Art', ['fahrzeug', 'lager'] as const),
+      info: text(s.info, 'Zusatz'),
+      kennzeichen: text(s.kennzeichen, 'Kennzeichen'),
+    };
+  });
+  const kategorieIds = new Set(kategorien.map(k => k.id));
+  const standortIds = new Set(standorte.map(s => s.id));
+  const codes = new Set<string>();
+
+  const artikel: Artikel[] = liste(roh.artikel, 'Artikel').map(w => {
+    const a = objekt(w, 'Artikel');
+    const nummer = text(a.nummer, 'Nummer', { pflicht: true });
+    const kategorieId = id(a.kategorieId, 'Kategorie');
+    const standortId = oderNull(a.standortId, x => id(x, 'Standort'));
+    if (!kategorieIds.has(kategorieId)) throw new Eingabefehler(`${nummer}: Kategorie fehlt in der Datei.`);
+    if (standortId !== null && !standortIds.has(standortId)) throw new Eingabefehler(`${nummer}: Standort fehlt in der Datei.`);
+    const barcode = text(a.barcode, 'Barcode');
+    for (const c of new Set([code(nummer), code(barcode)].filter(Boolean))) {
+      if (codes.has(c)) throw new Eingabefehler(`${nummer}: Nummer oder Barcode kommt doppelt vor.`);
+      codes.add(c);
+    }
+    const startPruefungen: Record<string, string> = {};
+    for (const [k, v] of Object.entries(objekt(a.startPruefungen ?? {}, 'Letzte Prüfungen'))) {
+      startPruefungen[String(id(Number(k)))] = datum(v, `${nummer}: letzte Prüfung`);
+    }
+    return {
+      id: eindeutig(a.id), kategorieId, nummer, barcode, standortId, startPruefungen,
+      bezeichnung: text(a.bezeichnung, 'Bezeichnung'),
+      hersteller: text(a.hersteller, 'Hersteller'),
+      seriennummer: text(a.seriennummer, 'Seriennummer'),
+      baujahr: oderNull(a.baujahr, x => ganzzahl(x, 'Baujahr', 1900, 2200)),
+      laenge: oderNull(a.laenge, x => zahl(x, 'Länge', 0, 1000)),
+      fach: text(a.fach, 'Fach'),
+      status: auswahl(a.status, `${nummer}: Status`, STATUS),
+      ausmusternAm: oderNull(a.ausmusternAm, x => datum(x, `${nummer}: Ausmustern am`)),
+      ausgabe: oderNull(a.ausgabe, x => {
+        const g = objekt(x, 'Ausgabe');
+        return {
+          an: text(g.an, 'Ausgegeben an', { pflicht: true }),
+          seit: datum(g.seit, 'Ausgegeben am'),
+          rueckgabeBis: oderNull(g.rueckgabeBis, y => datum(y, 'Rückgabe bis')),
+        };
+      }),
+      bemerkung: text(a.bemerkung, 'Bemerkung', lang),
+    };
+  });
+  const artikelIds = new Set(artikel.map(a => a.id));
+  const artikelRef = (wert: unknown): number => {
+    const n = id(wert, 'Artikel');
+    if (!artikelIds.has(n)) throw new Eingabefehler(`Ein Eintrag verweist auf den fehlenden Artikel ${n}.`);
+    return n;
+  };
+
+  const pruefungen: Pruefung[] = liste(roh.pruefungen, 'Prüfungen').map(w => {
+    const p = objekt(w, 'Prüfung');
+    return {
+      id: eindeutig(p.id), artikelId: artikelRef(p.artikelId), pruefartId: id(p.pruefartId, 'Prüfart'),
+      pruefart: text(p.pruefart, 'Prüfart'), datum: datum(p.datum, 'Prüfdatum'),
+      bestanden: janein(p.bestanden, 'Ergebnis'), pruefer: text(p.pruefer, 'Prüfer'),
+      druck: oderNull(p.druck, x => zahl(x, 'Prüfdruck', 0, 1000)), bemerkung: text(p.bemerkung, 'Bemerkung', lang),
+      checkliste: liste(p.checkliste ?? [], 'Checkliste').map(x => {
+        const c = objekt(x, 'Prüfpunkt');
+        return { punkt: text(c.punkt, 'Prüfpunkt'), ok: janein(c.ok, 'Prüfpunkt') };
+      }),
+    };
+  });
+  const maengel: Mangel[] = liste(roh.maengel, 'Mängel').map(w => {
+    const m = objekt(w, 'Mangel');
+    return {
+      id: eindeutig(m.id), artikelId: artikelRef(m.artikelId),
+      beschreibung: text(m.beschreibung, 'Beschreibung', lang), gemeldetVon: text(m.gemeldetVon, 'Gemeldet von'),
+      gemeldetAm: datum(m.gemeldetAm, 'Gemeldet am'), behobenAm: oderNull(m.behobenAm, x => datum(x, 'Behoben am')),
+      behobenVon: text(m.behobenVon, 'Behoben von'), massnahme: text(m.massnahme, 'Maßnahme', lang),
+    };
+  });
+  const standortRef = (wert: unknown): number => {
+    const n = id(wert, 'Standort');
+    if (!standortIds.has(n)) throw new Eingabefehler(`Ein Eintrag verweist auf den fehlenden Standort ${n}.`);
+    return n;
+  };
+  const zeitstempel = (wert: unknown): string => {
+    const zeit = text(wert, 'Zeitpunkt', { pflicht: true });
+    if (Number.isNaN(Date.parse(zeit))) throw new Eingabefehler('Ungültiger Zeitpunkt.');
+    return zeit;
+  };
+  const material: Material[] = liste(roh.material ?? [], 'Material').map(w => {
+    const m = objekt(w, 'Material');
+    return {
+      id: eindeutig(m.id), name: text(m.name, 'Material', { pflicht: true }), einheit: text(m.einheit, 'Einheit'),
+      bestand: zahl(m.bestand, 'Bestand', 0, 1e9), mindestbestand: zahl(m.mindestbestand, 'Mindestbestand', 0, 1e9),
+      standortId: oderNull(m.standortId, standortRef),
+      buchungen: liste(m.buchungen ?? [], 'Materialbuchungen').map(x => {
+        const b = objekt(x, 'Materialbuchung');
+        return {
+          zeit: zeitstempel(b.zeit), wer: text(b.wer, 'Benutzer'), menge: zahl(b.menge, 'Menge', -1e9, 1e9), grund: text(b.grund, 'Grund'),
+        };
+      }),
+    };
+  });
+  const reservierungen: Reservierung[] = liste(roh.reservierungen ?? [], 'Reservierungen').map(w => {
+    const r = objekt(w, 'Reservierung');
+    return {
+      id: eindeutig(r.id), standortId: standortRef(r.standortId), von: zeitpunkt(r.von, 'Von'), bis: zeitpunkt(r.bis, 'Bis'),
+      zweck: text(r.zweck, 'Zweck'), wer: text(r.wer, 'Benutzer'),
+    };
+  });
+  const verlauf = liste(roh.verlauf, 'Verlauf').map(w => {
+    const v = objekt(w, 'Verlauf');
+    return {
+      id: eindeutig(v.id), artikelId: artikelRef(v.artikelId), zeit: zeitstempel(v.zeit), wer: text(v.wer, 'Benutzer'),
+      text: text(v.text, 'Verlauf', { max: 10000 }),
+    };
+  });
+
+  // Auch über die gemerkte Zahl, damit gelöschte IDs nicht wiederverwendet werden.
+  let naechsteId = ganzzahl(roh.naechsteId, 'Nächste ID', 1, Number.MAX_SAFE_INTEGER);
+  for (const n of ids) if (n >= naechsteId) naechsteId = n + 1;
+
+  return { version: 1, naechsteId, kategorien, standorte, artikel, pruefungen, maengel, material, reservierungen, verlauf };
+}
