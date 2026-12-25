@@ -1,4 +1,4 @@
-import { THEMEN, type Benachrichtigung, type Daten, type Mangel } from '../typen';
+import { THEMEN, type Benachrichtigung, type Daten, type Gruppe, type Mangel } from '../typen';
 import { Eingabefehler, auswahl, ganzzahl, id, janein, liste, objekt, oderNull, datum, text } from './eingabe';
 import { artikelAnsichten, artikelName, heute, nachbestellen, plusTage } from './fristen';
 
@@ -14,16 +14,56 @@ export function dienstName(wert: unknown): string {
   return dienst;
 }
 
-export const geraete = (n: Pick<Benachrichtigung, 'dienst' | 'weitereDienste'>): string[] => [n.dienst, ...n.weitereDienste];
+/** Alle Geräte einer Benachrichtigung, jedes nur einmal – auch wenn jemand in mehreren Gruppen ist. */
+export const geraete = (d: Pick<Daten, 'gruppen'>, n: Pick<Benachrichtigung, 'gruppenIds' | 'dienst' | 'weitereDienste'>): string[] => [...new Set([
+  ...d.gruppen.filter(g => n.gruppenIds.includes(g.id)).flatMap(g => g.dienste),
+  ...(n.dienst ? [n.dienst] : []),
+  ...n.weitereDienste,
+])];
 
 /** Prüft die Angaben ohne ID; auch für Sicherungen benutzt. */
-export function benachrichtigungFelder(eingabe: unknown): Omit<Benachrichtigung, 'id'> {
+export function gruppeFelder(eingabe: unknown): Omit<Gruppe, 'id'> {
+  const roh = objekt(eingabe, 'Gruppe');
+  const dienste = [...new Set(liste(roh.dienste, 'Nutzer').map(dienstName))];
+  if (dienste.length === 0) throw new Eingabefehler('Bitte mindestens einen Nutzer ankreuzen.');
+  return { name: text(roh.name, 'Name', { pflicht: true, max: 60 }), dienste };
+}
+
+export function speichereGruppe(d: Daten, gid: number | null, eingabe: unknown): Gruppe {
+  const felder = gruppeFelder(eingabe);
+  if (d.gruppen.some(g => g.id !== gid && g.name.toLowerCase() === felder.name.toLowerCase())) {
+    throw new Eingabefehler(`Die Gruppe ${felder.name} gibt es schon.`, 409);
+  }
+  if (gid !== null) {
+    const alt = d.gruppen.find(g => g.id === gid);
+    if (!alt) throw new Eingabefehler('Diese Gruppe gibt es nicht (mehr).', 404);
+    return Object.assign(alt, felder);
+  }
+  const neu: Gruppe = { id: d.naechsteId++, ...felder };
+  d.gruppen.push(neu);
+  return neu;
+}
+
+export function loescheGruppe(d: Daten, gid: number): void {
+  if (!d.gruppen.some(g => g.id === id(gid))) throw new Eingabefehler('Diese Gruppe gibt es nicht (mehr).', 404);
+  // Sonst bliebe eine Benachrichtigung übrig, die niemand mehr bekommt.
+  const benutzt = d.benachrichtigungen.filter(n => n.gruppenIds.includes(gid)).map(n => n.name);
+  if (benutzt.length > 0) throw new Eingabefehler(`Die Gruppe wird noch benutzt: ${benutzt.join(', ')}.`, 409);
+  d.gruppen = d.gruppen.filter(g => g.id !== gid);
+}
+
+/** Wie gruppeFelder. `gruppen` sind die, auf die verwiesen werden darf. */
+export function benachrichtigungFelder(eingabe: unknown, gruppen: Gruppe[]): Omit<Benachrichtigung, 'id'> {
   const roh = objekt(eingabe, 'Benachrichtigung');
   const zeit = text(roh.uhrzeit, 'Uhrzeit', { pflicht: true });
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(zeit)) throw new Eingabefehler('Uhrzeit: gültige Zeit erwartet.');
-  const dienst = dienstName(roh.dienst);
+  // Fehlt bis Version 1.2.0.
+  const gruppenIds = [...new Set(liste(roh.gruppenIds ?? [], 'Gruppen').map(w => id(w, 'Gruppe')))];
+  if (gruppenIds.some(g => !gruppen.some(x => x.id === g))) throw new Eingabefehler('Diese Gruppe gibt es nicht (mehr).');
+  const dienst = gruppenIds.length > 0 && !roh.dienst ? '' : dienstName(roh.dienst);
   return {
     name: text(roh.name, 'Name', { pflicht: true, max: 60 }),
+    gruppenIds,
     dienst,
     // Fehlt bis Version 1.1.2.
     weitereDienste: [...new Set(liste(roh.weitereDienste ?? [], 'Geräte').map(dienstName))].filter(w => w !== dienst),
@@ -38,7 +78,7 @@ export function benachrichtigungFelder(eingabe: unknown): Omit<Benachrichtigung,
 }
 
 export function speichereBenachrichtigung(d: Daten, nid: number | null, eingabe: unknown, jetzt = new Date()): Benachrichtigung {
-  const felder = benachrichtigungFelder(eingabe);
+  const felder = benachrichtigungFelder(eingabe, d.gruppen);
   if (!felder.mangelSofort && (felder.themen.length === 0 || felder.wochentage.length === 0)) {
     throw new Eingabefehler('Bitte mindestens ein Thema und einen Wochentag wählen.');
   }

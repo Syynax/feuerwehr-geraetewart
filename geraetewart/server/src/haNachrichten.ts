@@ -31,19 +31,44 @@ async function rufeHa(pfad: string, body?: unknown): Promise<unknown> {
   return antwort.json();
 }
 
-function zielName(dienst: string): string {
+function zielName(dienst: string, person?: string): string {
   if (dienst === 'persistent_notification') return 'Nur in Home Assistant (Glocke)';
   if (dienst === 'notify') return 'Standardziel von Home Assistant';
   const lesbar = dienst.replace(/^mobile_app_/, '').replace(/_/g, ' ');
+  if (person) return `${person} (Handy ${lesbar})`;
   return dienst.startsWith('mobile_app_') ? `Handy: ${lesbar}` : lesbar;
 }
 
+/**
+ * Wem gehört welches Handy? Home Assistant kennt je Person ihre Ortungsgeräte, und die App benennt
+ * Ortungsgerät und Nachrichtendienst gleich. Passt es nicht, bleibt es beim Gerätenamen.
+ */
+async function ladePersonen(): Promise<Map<string, string>> {
+  const besitzer = new Map<string, string>();
+  try {
+    const zustaende = await rufeHa('/states') as { entity_id: string; attributes?: Record<string, unknown> }[];
+    for (const { entity_id, attributes: a = {} } of zustaende) {
+      if (!entity_id.startsWith('person.') || typeof a.friendly_name !== 'string') continue;
+      for (const geraet of [a.source, ...(Array.isArray(a.device_trackers) ? a.device_trackers : [])]) {
+        if (typeof geraet === 'string' && geraet.startsWith('device_tracker.')) {
+          besitzer.set(geraet.replace('device_tracker.', 'mobile_app_'), a.friendly_name);
+        }
+      }
+    }
+  } catch {
+    /* nur für die Anzeige */
+  }
+  return besitzer;
+}
+
 export async function ladeZiele(): Promise<Nachrichtenziel[]> {
-  const bereiche = await rufeHa('/services') as { domain: string; services: Record<string, unknown> }[];
+  const [bereiche, personen] = await Promise.all([
+    rufeHa('/services') as Promise<{ domain: string; services: Record<string, unknown> }[]>, ladePersonen(),
+  ]);
   return Object.keys(bereiche.find(b => b.domain === 'notify')?.services ?? {})
     // Braucht zusätzlich eine Entität und lässt sich deshalb nicht direkt ansprechen.
     .filter(dienst => dienst !== 'send_message')
-    .map(dienst => ({ dienst, name: zielName(dienst) }))
+    .map(dienst => ({ dienst, name: zielName(dienst, personen.get(dienst)) }))
     .sort((a, b) => Number(b.dienst.startsWith('mobile_app_')) - Number(a.dienst.startsWith('mobile_app_')) || a.name.localeCompare(b.name, 'de'));
 }
 
@@ -67,7 +92,7 @@ export async function sendeTest(dienste: string[]): Promise<void> {
   if (dienste.length === 0) throw new Eingabefehler('Bitte mindestens ein Gerät ankreuzen.');
   if (dienste.length === 1) return sendeNachricht(dienste[0], TEST);
   const fehlt = await sendeAnAlle(dienste, TEST);
-  if (fehlt.length > 0) throw new Eingabefehler(`Nicht verschickt an: ${fehlt.map(zielName).join(', ')}.`, 502);
+  if (fehlt.length > 0) throw new Eingabefehler(`Nicht verschickt an: ${fehlt.map(f => zielName(f)).join(', ')}.`, 502);
 }
 
 /** Ein Durchlauf: alles verschicken, was jetzt an der Reihe ist. */
@@ -85,7 +110,7 @@ export function erzeugeVersand(lade: () => Promise<Daten>, aendere: Aendere): (j
       for (const n of d.benachrichtigungen) {
         const dran = istDran(n, jetzt);
         if (!dran && !(n.aktiv && n.zuletzt === tag)) offen.delete(n.id);
-        const ziele = dran ? geraete(n) : geraete(n).filter(g => offen.get(n.id)?.includes(g));
+        const ziele = dran ? geraete(d, n) : geraete(d, n).filter(g => offen.get(n.id)?.includes(g));
         if (ziele.length === 0 || (pause.get(n.id) ?? 0) > jetzt.getTime()) continue;
         try {
           const text = bericht(d, n, tag);
@@ -125,7 +150,7 @@ export function erzeugeMangelMelder(start: Daten): (d: Daten) => Promise<void> {
     if (neue.length === 0) return;
     const text = mangelText(d, neue);
     // Steht ein Gerät in mehreren Benachrichtigungen, kommt die Meldung trotzdem nur einmal.
-    await sendeAnAlle([...new Set(d.benachrichtigungen.filter(b => b.aktiv && b.mangelSofort).flatMap(geraete))], text);
+    await sendeAnAlle([...new Set(d.benachrichtigungen.filter(b => b.aktiv && b.mangelSofort).flatMap(n => geraete(d, n)))], text);
   };
 }
 

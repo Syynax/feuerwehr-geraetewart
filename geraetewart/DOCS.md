@@ -73,12 +73,17 @@ Reverse Proxy mit https erreichbar machen.
 
 ## Benachrichtigungen
 
-Unter **Einstellungen → Benachrichtigungen** wird festgelegt, an welche Geräte, an welchen Wochentagen, um welche Uhrzeit und
-worüber eine Nachricht kommt. Jede Benachrichtigung kann an mehrere Geräte gehen, und es kann mehrere davon geben. Themen: überfällige und bald fällige Prüfungen, offene Mängel, Material und Rückgaben. Gibt es nichts
-zu melden, kommt auch nichts. Neue Mängel lassen sich zusätzlich sofort melden.
+Unter **Einstellungen → Benachrichtigungen** wird festgelegt, wer an welchen Wochentagen, um welche Uhrzeit und worüber
+eine Nachricht bekommt: überfällige und bald fällige Prüfungen, offene Mängel, Material und Rückgaben. Gibt es nichts zu
+melden, kommt auch nichts. Neue Mängel lassen sich zusätzlich sofort melden.
+
+**Gruppen** fassen Nutzer zusammen, zum Beispiel „Gerätewarte“ oder „Führung“. Eine Benachrichtigung geht an eine oder mehrere
+Gruppen, an einzelne Nutzer oder beides; wer mehrfach vorkommt, bekommt sie einmal. Eine Änderung an der Gruppe gilt sofort
+überall. Löschen lässt sie sich erst, wenn keine Benachrichtigung mehr an sie geht.
 
 Zur Auswahl stehen die Handys, auf denen die **Home-Assistant-App** mit erlaubten Benachrichtigungen angemeldet ist. Fehlt ein
-neues Handy, Home Assistant einmal neu starten. Mit **Testnachricht** lässt sich prüfen, ob sie ankommt.
+neues Handy, Home Assistant einmal neu starten. Der Name der Person erscheint, wenn ihr das Handy in Home Assistant unter
+**Einstellungen → Personen** zugeordnet ist. Mit **Testnachricht** lässt sich prüfen, ob alles ankommt.
 
 ## Sensoren und Automationen
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import http from 'http';
 import type { AddressInfo } from 'net';
 import test, { after, before, beforeEach } from 'node:test';
-import { bericht, loescheBenachrichtigung, speichereBenachrichtigung } from './domain/benachrichtigung';
+import { bericht, loescheBenachrichtigung, loescheGruppe, speichereBenachrichtigung, speichereGruppe } from './domain/benachrichtigung';
 import * as b from './domain/bestand';
 import { heute, plusTage } from './domain/fristen';
 import type { Daten } from './typen';
@@ -13,13 +13,14 @@ let empfangen: { url: string; auth?: string; body: any }[] = [];
 let antwortStatus = 200;
 /** Dienste, die gerade nicht gehen. */
 let kaputt: string[] = [];
+let personen: unknown = [];
 const ha = http.createServer((req, res) => {
   let roh = '';
   req.on('data', t => { roh += t; });
   req.on('end', () => {
     if (req.method === 'POST') empfangen.push({ url: req.url!, auth: req.headers.authorization, body: JSON.parse(roh) });
     res.writeHead(kaputt.some(k => req.url!.endsWith(`/${k}`)) ? 400 : antwortStatus, { 'content-type': 'application/json' });
-    res.end(JSON.stringify(req.url === '/services' ? [
+    res.end(JSON.stringify(req.url === '/states' ? personen : req.url === '/services' ? [
       { domain: 'light', services: { turn_on: {} } },
       { domain: 'notify', services: { send_message: {}, persistent_notification: {}, mobile_app_pixel_8: {} } },
     ] : []));
@@ -35,7 +36,7 @@ before(async () => {
   nachrichten = await import('./haNachrichten');
 });
 after(() => { ha.close(); });
-beforeEach(() => { empfangen = []; antwortStatus = 200; kaputt = []; });
+beforeEach(() => { empfangen = []; antwortStatus = 200; kaputt = []; personen = []; });
 
 const EINGABE = {
   name: 'Anna', dienst: 'mobile_app_pixel_8', aktiv: true, wochentage: [0, 1, 2, 3, 4, 5, 6], uhrzeit: '18:00',
@@ -200,6 +201,57 @@ test('Benachrichtigung aus Version 1.1 lädt unverändert', () => {
   speichereBenachrichtigung(d, null, EINGABE);
   const alt = structuredClone(d) as any;
   delete alt.benachrichtigungen[0].weitereDienste;
+  delete alt.benachrichtigungen[0].gruppenIds;
+  delete alt.gruppen;
   assert.deepEqual(b.pruefeDaten(alt), d);
   assert.throws(() => speichereBenachrichtigung(d, null, { ...EINGABE, weitereDienste: ['../x'] }), /ungültiger Name/);
+});
+
+const NUR_GRUPPE = { ...EINGABE, dienst: '', weitereDienste: [] };
+
+test('Gruppen: jeder Nutzer bekommt die Nachricht einmal, auch bei Überschneidung', async () => {
+  const { d, versand } = mitGeraet();
+  const warte = speichereGruppe(d, null, { name: 'Gerätewarte', dienste: ['mobile_app_a', 'mobile_app_b'] });
+  const fuehrung = speichereGruppe(d, null, { name: 'Führung', dienste: ['mobile_app_b', 'mobile_app_c'] });
+  speichereBenachrichtigung(d, null, { ...NUR_GRUPPE, gruppenIds: [warte.id, fuehrung.id], dienst: 'mobile_app_c' }, um('09:00'));
+  await versand(um('18:00'));
+  assert.deepEqual(an(), ['mobile_app_a', 'mobile_app_b', 'mobile_app_c']);
+});
+
+test('Gruppe geändert: gilt sofort für ihre Benachrichtigungen, auch bei Mangel sofort', async () => {
+  const { d, a, versand } = mitGeraet();
+  const g = speichereGruppe(d, null, { name: 'Gerätewarte', dienste: ['mobile_app_a'] });
+  speichereBenachrichtigung(d, null, { ...NUR_GRUPPE, gruppenIds: [g.id], mangelSofort: true }, um('09:00'));
+  speichereGruppe(d, g.id, { name: 'Gerätewarte', dienste: ['mobile_app_b', 'mobile_app_c'] });
+  await versand(um('18:00'));
+  assert.deepEqual(an(), ['mobile_app_b', 'mobile_app_c']);
+  empfangen = [];
+  const melde = nachrichten.erzeugeMangelMelder(d);
+  b.meldeMangel(d, { artikelId: a.id, beschreibung: 'Riss' }, 'T');
+  await melde(d);
+  assert.deepEqual(an(), ['mobile_app_b', 'mobile_app_c']);
+});
+
+test('Gruppen: Eingaben, Löschschutz und Sicherung', () => {
+  const d = leererBestand();
+  assert.throws(() => speichereGruppe(d, null, { name: 'Leer', dienste: [] }), /mindestens einen Nutzer/);
+  assert.throws(() => speichereGruppe(d, null, { name: 'X', dienste: ['../x'] }), /ungültiger Name/);
+  const g = speichereGruppe(d, null, { name: 'Gerätewarte', dienste: ['mobile_app_a'] });
+  assert.throws(() => speichereGruppe(d, null, { name: 'gerätewarte', dienste: ['mobile_app_b'] }), /gibt es schon/);
+  assert.throws(() => speichereBenachrichtigung(d, null, { ...NUR_GRUPPE, gruppenIds: [999] }), /gibt es nicht/);
+  assert.throws(() => speichereBenachrichtigung(d, null, { ...NUR_GRUPPE, gruppenIds: [] }), /Gerät fehlt/);
+  const n = speichereBenachrichtigung(d, null, { ...NUR_GRUPPE, gruppenIds: [g.id] });
+  assert.deepEqual(b.pruefeDaten(structuredClone(d)), d);
+  assert.throws(() => loescheGruppe(d, g.id), /noch benutzt: Anna/);
+  loescheBenachrichtigung(d, n.id);
+  loescheGruppe(d, g.id);
+  assert.deepEqual(d.gruppen, []);
+});
+
+test('Ziele zeigen den Namen der Person, wenn Home Assistant ihn kennt', async () => {
+  personen = [
+    { entity_id: 'light.x' },
+    { entity_id: 'person.anna', attributes: { friendly_name: 'Anna', device_trackers: ['device_tracker.pixel_8'] } },
+  ];
+  assert.equal((await nachrichten.ladeZiele())[0].name, 'Anna (Handy pixel 8)');
 });

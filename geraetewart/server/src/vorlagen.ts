@@ -46,7 +46,7 @@ const VORLAGEN: [name: string, art: ArtikelArt, praefix: string, maxAlter: numbe
 export function leererBestand(): Daten {
   const d: Daten = {
     version: 1, naechsteId: 1, kategorien: [], standorte: [], artikel: [], pruefungen: [], maengel: [],
-    material: [], reservierungen: [], verlauf: [], benachrichtigungen: [],
+    material: [], reservierungen: [], verlauf: [], gruppen: [], benachrichtigungen: [],
   };
   for (const [name, art, praefix, maxAlterJahre, pruefungen] of VORLAGEN) {
     d.kategorien.push({

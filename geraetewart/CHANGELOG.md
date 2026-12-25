@@ -1,5 +1,12 @@
 # Änderungen
 
+## 1.3.0
+
+- **Gruppen für Benachrichtigungen** (Einstellungen): Nutzer einmal zu einer Gruppe zusammenfassen, zum Beispiel „Gerätewarte“,
+  und in beliebig vielen Benachrichtigungen verwenden. Wer in mehreren Gruppen ist, bekommt jede Nachricht nur einmal.
+- Ist ein Handy in Home Assistant einer **Person** zugeordnet, steht ihr Name dabei.
+- Vorhandene Benachrichtigungen gelten unverändert weiter.
+
 ## 1.2.0
 
 Überarbeitete Bedienung, vor allem am Handy:

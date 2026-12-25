@@ -6,7 +6,7 @@ import {
 import {
   Eingabefehler, auswahl, datum, ganzzahl, id, idListe, janein, liste, objekt, oderNull, text, zahl, zeitpunkt, type Roh,
 } from './eingabe';
-import { benachrichtigungFelder } from './benachrichtigung';
+import { benachrichtigungFelder, gruppeFelder } from './benachrichtigung';
 import { artikelName, heute } from './fristen';
 
 /**
@@ -696,14 +696,16 @@ export function pruefeDaten(eingabe: unknown): Daten {
     };
   });
 
+  // Fehlt in Sicherungen bis Version 1.2.0.
+  const gruppen = liste(roh.gruppen ?? [], 'Gruppen').map(w => ({ id: eindeutig(objekt(w, 'Gruppe').id), ...gruppeFelder(w) }));
   // Fehlt in Sicherungen aus Version 1.0.
   const benachrichtigungen = liste(roh.benachrichtigungen ?? [], 'Benachrichtigungen').map(w => ({
-    id: eindeutig(objekt(w, 'Benachrichtigung').id), ...benachrichtigungFelder(w),
+    id: eindeutig(objekt(w, 'Benachrichtigung').id), ...benachrichtigungFelder(w, gruppen),
   }));
 
   // Auch über die gemerkte Zahl, damit gelöschte IDs nicht wiederverwendet werden.
   let naechsteId = ganzzahl(roh.naechsteId, 'Nächste ID', 1, Number.MAX_SAFE_INTEGER);
   for (const n of ids) if (n >= naechsteId) naechsteId = n + 1;
 
-  return { version: 1, naechsteId, kategorien, standorte, artikel, pruefungen, maengel, material, reservierungen, verlauf, benachrichtigungen };
+  return { version: 1, naechsteId, kategorien, standorte, artikel, pruefungen, maengel, material, reservierungen, verlauf, gruppen, benachrichtigungen };
 }

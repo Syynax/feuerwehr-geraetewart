@@ -4,7 +4,7 @@ import helmet from 'helmet';
 import path from 'path';
 import { angemeldetAls, erzeugeToken, istSupervisor, loginBremse, pruefeAnmeldedaten, requireAuth } from './auth';
 import { ANMELDE_MODUS, BENUTZER, FEUERWEHR, PUBLIC_DIR } from './config';
-import { dienstName, loescheBenachrichtigung, speichereBenachrichtigung } from './domain/benachrichtigung';
+import { dienstName, loescheBenachrichtigung, loescheGruppe, speichereBenachrichtigung, speichereGruppe } from './domain/benachrichtigung';
 import * as bestand from './domain/bestand';
 import { Eingabefehler, id, liste, objekt } from './domain/eingabe';
 import { artikelAnsichten, heute, kennzahlen } from './domain/fristen';
@@ -96,6 +96,7 @@ api.get('/stand', asyncHandler(async (_req, res) => {
     pruefungen: d.pruefungen,
     material: d.material,
     reservierungen: d.reservierungen,
+    gruppen: d.gruppen,
     benachrichtigungen: d.benachrichtigungen,
     kennzahlen: kennzahlen(artikel, d.material, heute()),
   });
@@ -170,6 +171,9 @@ api.post('/benachrichtigungen/test', asyncHandler(async (req, res) => {
   await sendeTest([...new Set(liste(objekt(req.body).dienste, 'Geräte').map(dienstName))]);
   res.json({ ok: true });
 }));
+api.post('/gruppen', aktion((d, b) => speichereGruppe(d, null, b)));
+api.put('/gruppen/:id', aktion((d, b, _w, i) => speichereGruppe(d, i, b)));
+api.delete('/gruppen/:id', aktion((d, _b, _w, i) => loescheGruppe(d, i)));
 api.post('/benachrichtigungen', aktion((d, b) => speichereBenachrichtigung(d, null, b)));
 api.put('/benachrichtigungen/:id', aktion((d, b, _w, i) => speichereBenachrichtigung(d, i, b)));
 api.delete('/benachrichtigungen/:id', aktion((d, _b, _w, i) => loescheBenachrichtigung(d, i)));

@@ -128,14 +128,23 @@ export interface Reservierung {
 export const THEMEN = ['ueberfaellig', 'bald', 'maengel', 'material', 'rueckgabe'] as const;
 export type Thema = (typeof THEMEN)[number];
 
+/** Empfänger, die öfter zusammen gebraucht werden. Ändert sich die Gruppe, gilt das sofort für alle ihre Benachrichtigungen. */
+export interface Gruppe {
+  id: number;
+  name: string;
+  /** Dienste ohne "notify.", mindestens einer. */
+  dienste: string[];
+}
+
 /** Nachricht über notify-Dienste von Home Assistant, meist die Handy-Apps einer oder mehrerer Personen. */
 export interface Benachrichtigung {
   id: number;
   /** Für wen, z.B. "Gerätewarte". */
   name: string;
-  /** Dienst ohne "notify.", z.B. "mobile_app_pixel_8". */
+  gruppenIds: number[];
+  /** Einzelnes Gerät: Dienst ohne "notify.", z.B. "mobile_app_pixel_8". Leer, wenn es nur an Gruppen geht. */
   dienst: string;
-  /** Zusätzliche Geräte. Eigenes Feld, damit Bestände aus älteren Versionen unverändert gelten – alle zusammen liefert geraete(). */
+  /** Zusätzliche Geräte. Eigenes Feld, damit Bestände aus älteren Versionen unverändert gelten – alle zusammen, auch die der Gruppen, liefert geraete(). */
   weitereDienste: string[];
   aktiv: boolean;
   /** Wie Date.getDay(): 0 = Sonntag. */
@@ -162,6 +171,7 @@ export interface Daten {
   material: Material[];
   reservierungen: Reservierung[];
   verlauf: Ereignis[];
+  gruppen: Gruppe[];
   benachrichtigungen: Benachrichtigung[];
 }
 
