@@ -7,6 +7,8 @@ import { ANMELDE_MODUS, BENUTZER, DATA_FILE, FEUERWEHR, HA_ANMELDUNG, PUBLIC_DIR
 import { dienstName, loescheBenachrichtigung, loescheGruppe, speichereBenachrichtigung, speichereGruppe } from './domain/benachrichtigung';
 import * as bestand from './domain/bestand';
 import { befaehigungenVon } from './domain/befaehigung';
+import { anzahl, aufbewahrungFelder, bereiche, entferne, erinnern, ermittle, type Abgelaufen } from './domain/aufbewahrung';
+import { gibAuskunft } from './domain/auskunft';
 import { alleDateien } from './domain/bildregeln';
 import { pruefeAuftrag, type Umfang } from './domain/nachweis';
 import { Eingabefehler, datum, id, idListe, janein, liste, objekt, text, type Roh } from './domain/eingabe';
@@ -23,8 +25,8 @@ import { ladeZiele, nachrichtenMoeglich, sendeTest } from './haNachrichten';
 import { baueNachweis, findeNachweis } from './nachweis';
 import { protokoll, sha256, vermerk } from './protokoll';
 import { sharepoint } from './sharepoint';
-import { aendere, ersetze, lade, uebernimmProtokoll, vermerke } from './speicher';
-import type { Daten, Einspielvorschau, PersonAnsicht, PrueferAnsicht, RechteAnsicht, Stand, Urheber } from './typen';
+import { aendere, alteKopien, ersetze, lade, loescheAbgelaufenes, uebernimmProtokoll, vermerke } from './speicher';
+import type { AufbewahrungAnsicht, Daten, Einspielvorschau, PersonAnsicht, PrueferAnsicht, RechteAnsicht, Stand, Urheber } from './typen';
 import { asyncHandler } from './utils/asyncHandler';
 import { sperrText } from './utils/bremse';
 import { DatenDefektError } from './utils/fileStore';
@@ -219,6 +221,7 @@ api.get('/stand', asyncHandler(async (_req, res) => {
   const stand: Stand = {
     ...sichtbarerStand(d, i, schluessel(res), heute()), rechteAktiv: d.rechte.aktiv, sharepoint: i.admin && sharepoint.eingerichtet,
     protokollWarnung: i.admin && sharepoint.eingerichtet ? (await sharepoint.status()).abweichung?.text ?? null : null,
+    aufbewahrungFaellig: i.admin && erinnern(d, await protokoll.beginn(), heute()),
   };
   res.json(stand);
 }));
@@ -252,6 +255,8 @@ api.post('/artikel/:id/barcodes', aktion('Barcode angelernt', abBei('bestand', 3
 api.post('/artikel/:id/barcodes/entfernen', aktion('Barcode entfernt', abBei('bestand', 3, ausPfad), (d, b, w, i) => bestand.entferneBarcode(d, i, b, w)));
 api.put('/artikel/:id/fristen', aktion('Fristen geändert', fristenErlaubt, (d, b, w, i) => bestand.aendereFristen(d, i, b, w)));
 api.delete('/artikel/:id', aktion('Endgültig gelöscht', abBei('bestand', 4, ausPfad), (d, _b, _w, i) => bestand.loescheArtikel(d, i)));
+/** Sperren darf, wer das Gerät betreut. Aufheben kann nur ein Administrator. */
+api.post('/artikel/:id/sperre', aktion('Sperre nach Unfall', a => objekt(a.body).sperren === true && abBei('bestand', 3, ausPfad)(a), (d, b, w, i, s) => bestand.setzeSperre(d, i, b, w, s)));
 api.post('/artikel/:id/reaktivieren', aktion('Ausmusterung zurückgenommen', abBei('bestand', 3, ausPfad), (d, _b, w, i) => bestand.reaktiviere(d, i, w)));
 api.post('/ausgeben', aktion('Ausgegeben', abBei('ausgabe', 2, ausListe), (d, b, w) => bestand.gebeAus(d, b, w)));
 api.post('/rueckgabe', aktion('Zurückgenommen', abBei('ausgabe', 2, ausListe), (d, b, w) => bestand.nimmZurueck(d, b, w)));
@@ -444,6 +449,53 @@ api.post('/rechte/befaehigungen', befaehigungKonto, aktion('Befähigung eingetra
 api.put('/rechte/befaehigungen/:id', befaehigungKonto, aktion('Befähigung geändert', nurAdmin, (d, b, _w, i) => rollen.speichereBefaehigung(d, i, b)));
 api.delete('/rechte/befaehigungen/:id', aktion('Befähigung gelöscht', nurAdmin, (d, _b, _w, i) => rollen.loescheBefaehigung(d, i)));
 api.delete('/rechte/rollen/:id', rechteAktion('Rolle gelöscht', (d, _b, _w, i) => rollen.loescheRolle(d, i)));
+
+// --- Aufbewahrung und Datenschutz --------------------------------------
+
+/** Ändert sich etwas an der Liste, seit sie jemand gesehen hat, passt der Prüfwert nicht mehr. */
+const listenwert = (a: Abgelaufen): string => sha256(JSON.stringify(a));
+api.get('/aufbewahrung', mitRecht(nurAdmin, async (_req, res, d) => {
+  const a = ermittle(d, await protokoll.seit(0), heute(), await alteKopien());
+  const antwort: AufbewahrungAnsicht = {
+    fristen: d.aufbewahrung, geraete: a.geraete, ausgaben: a.ausgaben.verlauf.length + a.ausgaben.protokoll.length,
+    sonstiges: { reservierungen: a.sonstiges.reservierungen.length, buchungen: a.sonstiges.buchungen, protokoll: a.sonstiges.protokoll.length, dateien: a.sonstiges.dateien.length },
+    gesperrt: d.artikel.filter(x => x.sperre).map(x => ({ id: x.id, name: x.bezeichnung, grund: x.sperre!.grund })), liste: listenwert(a),
+  };
+  res.json(antwort);
+}));
+api.put('/aufbewahrung', aktion('Aufbewahrung geändert', nurAdmin, (d, b) => { Object.assign(d.aufbewahrung, aufbewahrungFelder(b)); }));
+/** Ohne Auswahl heißt es: durchgesehen, nichts gelöscht. Beides steht im Protokoll. */
+api.post('/aufbewahrung/loeschen', mitRecht(nurAdmin, async (req, res) => {
+  const roh = objekt(req.body);
+  const wahl = { geraete: liste(roh.geraete, 'Geräte').map(w => id(w)), ausgaben: janein(roh.ausgaben, 'Ausgaben'), sonstiges: janein(roh.sonstiges, 'Übriges') };
+  await loescheAbgelaufenes((d, eintraege, kopien) => {
+    verlange(anfrage(d, req, res), nurAdmin);
+    const a = ermittle(d, eintraege, heute(), kopien);
+    if (listenwert(a) !== roh.liste) throw new Eingabefehler('Die Liste hat sich inzwischen geändert. Bitte noch einmal ansehen.', 409);
+    const geraete = a.geraete.filter(g => wahl.geraete.includes(g.id));
+    if (geraete.length !== wahl.geraete.length) throw new Eingabefehler('Eines der Geräte steht nicht zum Löschen an.', 409);
+    const nummern = entferne(d, a, wahl, eintraege, heute());
+    d.aufbewahrung.zuletzt = { am: new Date().toISOString(), von: { konto: schluessel(res), name: wer(res) } };
+    const etwas = anzahl(a) > 0 && (geraete.length > 0 || wahl.ausgaben || wahl.sonstiges);
+    const felder: [string, string | number][] = !etwas ? [] : [
+      ['Geräte', geraete.map(g => `${g.name} (${g.nummer})`).join(', ') || 'keine'], ['Prüfungen', geraete.reduce((s, g) => s + g.pruefungen, 0)], ['Mängel', geraete.reduce((s, g) => s + g.maengel, 0)],
+      ['Ausgaben im Verlauf', wahl.ausgaben ? a.ausgaben.verlauf.length : 0], ['Reservierungen', wahl.sonstiges ? a.sonstiges.reservierungen.length : 0], ['Materialbuchungen', wahl.sonstiges ? a.sonstiges.buchungen : 0],
+      ['Alte Kopien', wahl.sonstiges ? a.sonstiges.dateien.length : 0],
+      ['Inhalt gelöscht bei Nr.', bereiche(nummern) || 'keiner'],
+    ];
+    return { nummern, dateien: wahl.sonstiges ? a.sonstiges.dateien : [], vermerk: vermerk(etwas ? 'Nach Ablauf der Aufbewahrung gelöscht' : 'Aufbewahrung durchgesehen, nichts gelöscht', felder.map(([feld, neu]) => ({ feld, alt: null, neu }))) };
+  }, urheber(res));
+  res.json({ ok: true });
+}));
+/** Der Name steht nicht im Vermerk, sonst entstünde aus jeder Auskunft ein neuer Eintrag über die Person. */
+api.post('/auskunft', mitRecht(nurAdmin, async (req, res, d) => {
+  const roh = objekt(req.body);
+  const name = text(roh.name, 'Name', { pflicht: true, max: 80 });
+  if (name.length < 2) throw new Eingabefehler('Bitte den ganzen Namen eingeben.');
+  const antwort = gibAuskunft(d, await protokoll.seit(0), await liesAnmeldungen(), name, text(roh.konto, 'Konto'));
+  await vermerke(urheber(res), vermerk('Auskunft über eine Person erstellt'));
+  res.json(antwort);
+}));
 
 // --- Sicherung, Import, Nachrichten ------------------------------------
 

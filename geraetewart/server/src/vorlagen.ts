@@ -4,6 +4,7 @@ import {
   prueftGeraetewart, speichereMaterial, speichereStandort, uebernimmGrundlage,
 } from './domain/bestand';
 import { heute, plusTage } from './domain/fristen';
+import { AUFBEWAHRUNG } from './domain/aufbewahrung';
 import { OHNE_RECHTE } from './domain/rollen';
 
 /**
@@ -47,7 +48,7 @@ const VORLAGEN: [name: string, art: ArtikelArt, praefix: string, maxAlter: numbe
 export function leererBestand(): Daten {
   const d: Daten = {
     version: 1, naechsteId: 1, kategorien: [], standorte: [], artikel: [], pruefungen: [], maengel: [],
-    material: [], reservierungen: [], verlauf: [], gruppen: [], benachrichtigungen: [], nummernZeigen: false, ausgabeZeigen: true, rechte: OHNE_RECHTE(),
+    material: [], reservierungen: [], verlauf: [], gruppen: [], benachrichtigungen: [], nummernZeigen: false, ausgabeZeigen: true, rechte: OHNE_RECHTE(), aufbewahrung: AUFBEWAHRUNG(),
   };
   for (const [name, art, praefix, maxAlterJahre, pruefungen] of VORLAGEN) {
     d.kategorien.push({

@@ -7,6 +7,7 @@ import { starteHandscanner, useHandscanner } from './handscanner';
 import { Kontext, erzeugeDarf, useApp, type AppKontext, type Darf } from './kontext';
 import { Scanner } from './Scanner';
 import { Anlernen } from './seiten/Anlernen';
+import { Aufbewahrung } from './seiten/Aufbewahrung';
 import { Einstellungen, wendeSchemaAn } from './seiten/Einstellungen';
 import { Inventar } from './seiten/Inventar';
 import { Kalender } from './seiten/Kalender';
@@ -112,6 +113,7 @@ const SICHTBAR: Record<string, (darf: Darf, admin: boolean) => boolean> = {
   anlernen: darf => darf.irgendwo('bestand', 3),
   protokoll: darf => darf('protokoll', 1),
   rechte: (_darf, admin) => admin,
+  aufbewahrung: (_darf, admin) => admin,
 };
 /** Auf dem Handy unten sichtbar, in dieser Reihenfolge; der Rest steht im Menü. */
 const UNTEN: Record<string, string> = { '': 'Übersicht', schlaeuche: 'Schläuche', pflege: 'Pflege', standorte: 'Fahrzeuge', pruefungen: 'Prüfungen' };
@@ -165,6 +167,7 @@ function seite([bereich, zusatz]: string[]): ReactNode {
     case 'anlernen': return <Anlernen key={zusatz} start={zusatz} />;
     case 'protokoll': return <Protokoll key={zusatz} artikelId={Number(zusatz) || null} />;
     case 'rechte': return <Rechte />;
+    case 'aufbewahrung': return <Aufbewahrung />;
     case 'einstellungen': return <Einstellungen />;
     default: return <Uebersicht />;
   }

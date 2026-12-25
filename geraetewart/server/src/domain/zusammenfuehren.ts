@@ -36,7 +36,7 @@ export function fuehreSicherungZusammen(jetzt: Daten, sicherung: Daten): { daten
   const arten = (liste: Pruefart[]) => liste.map(p => ({ ...p, id: freie(p.id) }));
 
   // --- Geräte mit Nachweisen, die in der Sicherung fehlen ---
-  const mitNachweis = new Set([...jetzt.pruefungen, ...jetzt.maengel].map(e => e.artikelId));
+  const mitNachweis = new Set([...[...jetzt.pruefungen, ...jetzt.maengel].map(e => e.artikelId), ...jetzt.artikel.filter(a => a.sperre).map(a => a.id)]);
   const codes = new Set(neu.artikel.flatMap(a => [a.nummer, ...barcodesVon(a)].map(code)));
   for (const a of jetzt.artikel.filter(x => ziel.get(x.id) === undefined && mitNachweis.has(x.id))) {
     const alteKategorie = jetzt.kategorien.find(k => k.id === a.kategorieId)!;
@@ -102,6 +102,13 @@ export function fuehreSicherungZusammen(jetzt: Daten, sicherung: Daten): { daten
     if (artikelId !== undefined && !bekannt.has(`${artikelId}|${v.zeit}|${v.text}`)) neu.verlauf.push({ ...v, id: freie(v.id), artikelId });
   }
   neu.verlauf.sort((a, b) => a.zeit.localeCompare(b.zeit));
+
+  // Eine Sperre nach einem Unfall und die Fristen gelten weiter, auch wenn die Sicherung älter ist.
+  neu.aufbewahrung = jetzt.aufbewahrung;
+  for (const a of jetzt.artikel) {
+    const b = a.sperre && neu.artikel.find(x => x.id === ziel.get(a.id));
+    if (b) b.sperre = a.sperre;
+  }
 
   // Der Zustand folgt aus Prüfungen und Mängeln. Kommen die von jetzt, muss auch er von jetzt sein.
   for (const a of jetzt.artikel) {

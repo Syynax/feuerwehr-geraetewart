@@ -8,7 +8,7 @@ import { useHandscanner } from '../handscanner';
 import { useApp } from '../kontext';
 import type { Ereignis } from '../typen';
 import { Dialog, Formular, Frist, Icon, Knopf, StatusMarke } from '../ui';
-import { ArtikelFormular, AusgebenFormular, AusmusternFormular, UmlagernFormular } from './artikel';
+import { ArtikelFormular, AusgebenFormular, AusmusternFormular, SperreFormular, UmlagernFormular } from './artikel';
 import { Etiketten } from './Etiketten';
 import { NachweisFormular } from './nachweis';
 import { BehebenFormular, Fassungen, MangelAendern, MangelFormular, nochNoetig, PruefFormular, PruefungAendern, StornoFormular } from './pruefen';
@@ -66,6 +66,12 @@ export function Akte({ artikelId }: { artikelId: number }) {
           {a.barcodeMoeglich && <Knopf icon="qrcode" onClick={() => oeffne(<Etiketten artikel={[a]} />)}>Etikett</Knopf>}</>}
         </div>
 
+        {a.sperre && (
+          <div className="hinweis gelb"><Icon name="lock" />
+            <div className="umbruch"><strong>Nach Unfall gesperrt: Hierzu wird nichts gelöscht.</strong><br /><small>{zeitDe(a.sperre.am)}, {a.sperre.von.name}{a.sperre.grund && `: ${a.sperre.grund}`}</small></div>
+            {stand.ich.admin && <Knopf onClick={() => oeffne(<SperreFormular artikel={a} />)}>Aufheben</Knopf>}
+          </div>
+        )}
         {maengel.map(m => (
           <div key={m.id} className="hinweis rot">
             <Icon name="wrench" />
@@ -146,7 +152,8 @@ export function Akte({ artikelId }: { artikelId: number }) {
           {darf('bestand', 3, a) && (aktiv
             ? <Knopf icon="box-archive" art="flach" onClick={() => oeffne(<AusmusternFormular artikel={[a]} />)}>Ausmustern</Knopf>
             : <Knopf icon="arrow-rotate-left" onClick={() => void tue('POST', `/artikel/${a.id}/reaktivieren`, {}, 'Wieder im Bestand')}>Wieder in Dienst nehmen</Knopf>)}
-          {darf('bestand', 4, a) && pruefungen.length === 0 && !a.ausgabe && !stand.maengel.some(m => m.artikelId === a.id) && <Knopf icon="trash" art="flach" onClick={() => oeffne(
+          {darf('bestand', 3, a) && !a.sperre && <Knopf icon="lock" art="flach" onClick={() => oeffne(<SperreFormular artikel={a} />)}>Nach Unfall sperren</Knopf>}
+          {darf('bestand', 4, a) && !a.sperre && pruefungen.length === 0 && !a.ausgabe && !stand.maengel.some(m => m.artikelId === a.id) && <Knopf icon="trash" art="flach" onClick={() => oeffne(
             <Formular titel={`${artikelName(a)} endgültig löschen?`} knopf="Endgültig löschen" art="gefahr" absenden={async () => {
               await sende('DELETE', `/artikel/${a.id}`, undefined, `${artikelName(a)} gelöscht`);
               schliesse(); // auch die Akte darunter

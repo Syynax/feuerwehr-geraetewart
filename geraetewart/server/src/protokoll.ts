@@ -5,7 +5,7 @@ import { DATA_FILE } from './config';
 import { Eingabefehler } from './domain/eingabe';
 import type { Aenderung } from './domain/vergleich';
 import type { ProtokollEintrag, ProtokollInhalt, ProtokollPruefung, Urheber } from './typen';
-import { dateiStempel, withFileLock } from './utils/fileStore';
+import { dateiStempel, schreibeText, withFileLock } from './utils/fileStore';
 
 /**
  * Lückenloses Protokoll als Nachweis. Je Jahr eine Datei mit einem Eintrag je Zeile, an die nur angehängt wird.
@@ -26,6 +26,8 @@ export type Entwurf = Omit<Aenderung, 'felder'> & { aktion: string; felder?: Aen
 export const VERMERK = 'Vermerk';
 export const vermerk = (aktion: string, felder: Aenderung['felder'] = [], grund = ''): Entwurf =>
   ({ aktion, art: VERMERK, id: null, artikelId: null, bezeichnung: '', felder, grund });
+
+export const NICHT_HEIL = 'Das Protokoll ist nicht unversehrt. Deshalb wird nichts gelöscht. Bitte zuerst unter „Protokoll prüfen“ nachsehen.';
 
 const JAHR = /^\d{4}\.jsonl$/;
 
@@ -59,6 +61,7 @@ export interface Filter { vor?: number; artikelId?: number; von?: string; bis?: 
 
 export function erzeugeProtokoll(ordner: string) {
   let letzter: { nr: number; hash: string } | null = null;
+  let erster: string | null = null;
 
   const dateien = async (): Promise<string[]> => (await fs.readdir(ordner).catch(() => [] as string[])).filter(n => JAHR.test(n)).sort();
   const lies = (name: string) => fs.readFile(path.join(ordner, name), 'utf-8');
@@ -132,6 +135,30 @@ export function erzeugeProtokoll(ordner: string) {
       }
       return finde();
     }),
+    /** Zeit des ersten Eintrags. */
+    beginn: async (): Promise<string | null> => (erster ??= await unterSperre(async () => {
+      for (const name of await dateien()) for (const e of zerlege(await lies(name))) if (e) return e.zeit;
+      return null;
+    })),
+
+    /**
+     * Löscht den Inhalt dieser Einträge nach Ablauf der Aufbewahrung. Ihre Prüfsummen bleiben, die Kette stimmt weiter.
+     * Jede Datei wird ganz neu geschrieben und erst dann ausgetauscht.
+     */
+    leere: (nummern: ReadonlySet<number>) => unterSperre(async () => {
+      if (nummern.size === 0) return;
+      const neu = new Map<string, string>();
+      const kette: (ProtokollEintrag | null)[] = [];
+      for (const name of await dateien()) {
+        const alt = zerlege(await lies(name));
+        const jetzt = alt.map(e => (e && nummern.has(e.nr) ? { ...e, salz: null, inhalt: null } : e));
+        kette.push(...jetzt);
+        if (alt.some(e => e && nummern.has(e.nr))) neu.set(name, jetzt.map(e => `${JSON.stringify(e)}\n`).join(''));
+      }
+      if (pruefeKette(kette)) throw new Eingabefehler(NICHT_HEIL, 409);
+      for (const [name, text] of neu) await schreibeText(path.join(ordner, name), text);
+    }),
+
     /** Einträge mit einer höheren Nummer. */
     seit: (nr: number) => unterSperre(async () => (await alle()).filter(e => e !== null && e.nr > nr) as ProtokollEintrag[]),
 
@@ -197,6 +224,7 @@ export function erzeugeProtokoll(ordner: string) {
       for (const jahr of jahre.keys()) await fs.rename(path.join(probe, `${jahr}.jsonl`), path.join(ordner, `${jahr}.jsonl`));
       await fs.rmdir(probe);
       letzter = null;
+      erster = null;
       return { eintraege: neu.length, abgeloest: hier.length, letzter: hier.at(-1)?.hash ?? '', ordner: alteDateien.length > 0 ? beiseite : '' };
     }),
   };

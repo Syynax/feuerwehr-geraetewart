@@ -1,5 +1,14 @@
 # Änderungen
 
+## 1.17.0
+
+- **Aufbewahrung**: Unter Protokoll → „Fristen und Auskunft“ steht, was abgelaufen ist, zum Beispiel ausgemusterte Geräte nach zehn
+  Jahren. Von selbst löscht das Programm nichts: Einmal im Jahr erinnert es die Administratoren, und nur was sie auswählen, wird gelöscht.
+  Im Protokoll verschwindet dabei der Inhalt, die Prüfsummen bleiben.
+- **Nach Unfall sperren**: neuer Knopf unten in der Akte. Zu diesem Gerät wird dann nichts mehr gelöscht, bis ein Administrator die Sperre
+  aufhebt.
+- **Auskunft zu einer Person**: zeigt alles, was zu einem Namen gespeichert ist, auch als Textdatei.
+
 ## 1.16.0
 
 - **Befähigung**: Unter „Personen & Rechte“ steht jetzt, wer was seit wann prüfen darf und wer das beauftragt hat. Fehlt sie oder ist sie

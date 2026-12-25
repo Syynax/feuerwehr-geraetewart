@@ -8,6 +8,7 @@ import {
 } from './eingabe';
 import { benachrichtigungFelder, gruppeFelder } from './benachrichtigung';
 import { NACHTRAG_TAGE, artikelName, brauchtDruck, dienstStatus, durchgefallenAm, heute, istNachtrag, letztePruefung, pruefartenVon } from './fristen';
+import { AUFBEWAHRUNG, aufbewahrungFelder } from './aufbewahrung';
 import { befaehigungenVon, standAm, wartetAuf } from './befaehigung';
 import { BERICHTE_JE_PRUEFUNG, BILDER_JE_MANGEL, BILD_ID } from './bildregeln';
 import { barcodesVon, mitPraefix, naechsteNummer } from './nummern';
@@ -239,7 +240,7 @@ export function legeArtikelAn(d: Daten, eingabe: unknown, wer: string): Artikel 
   const nummer = text(roh.nummer, 'Nummer', { max: 40 }) || freieNummer(d, id(roh.kategorieId, 'Kategorie'));
   const felder = artikelFelder(d, { ...roh, nummer }, null);
   pruefeCodes(d, felder.nummer, barcodesVon(felder), null);
-  const artikel: Artikel = { id: neueId(d), ...felder, status: 'einsatzbereit', pflegeOffen: null, ausgabe: null };
+  const artikel: Artikel = { id: neueId(d), ...felder, status: 'einsatzbereit', pflegeOffen: null, ausgabe: null, sperre: null };
   d.artikel.push(artikel);
   protokolliere(d, artikel.id, wer, `Angelegt (${standortName(d, artikel.standortId)})`);
   return artikel;
@@ -312,8 +313,26 @@ export function entferneBarcode(d: Daten, artikelId: number, eingabe: unknown, w
 }
 
 /** Nur für Tippfehler: Sobald es Nachweise gibt, bleibt der Artikel und lässt sich nur ausmustern. */
+/** Nach einem Unfall: Nichts zu diesem Gerät verschwindet, auch nicht nach Ablauf der Fristen. */
+export function setzeSperre(d: Daten, artikelId: number, eingabe: unknown, wer: string, konto = ''): void {
+  const roh = objekt(eingabe);
+  const a = findeArtikel(d, artikelId);
+  const sperren = janein(roh.sperren, 'Sperre');
+  const grund = pflichtgrund(roh);
+  if (sperren === (a.sperre !== null)) throw new Eingabefehler(sperren ? 'Das ist schon gesperrt.' : 'Das ist nicht gesperrt.', 409);
+  a.sperre = sperren ? { am: jetzt(), von: { konto, name: wer }, grund } : null;
+  // Ohne Grund: Den Verlauf lesen mehr Leute, als den Unfall etwas angeht. Er steht im Protokoll.
+  protokolliere(d, a.id, wer, sperren ? 'Nach Unfall gesperrt' : 'Sperre aufgehoben');
+}
+
+function ohneSperre(d: Daten, ...artikelIds: number[]): void {
+  const a = d.artikel.find(x => x.sperre && artikelIds.includes(x.id));
+  if (a) throw new Eingabefehler(`${artikelName(d, a)} ist nach einem Unfall gesperrt. Bis die Sperre aufgehoben ist, lässt sich dazu nichts löschen.`, 409);
+}
+
 export function loescheArtikel(d: Daten, artikelId: number): void {
   const a = findeArtikel(d, artikelId);
+  ohneSperre(d, artikelId);
   const grund = d.pruefungen.some(p => p.artikelId === artikelId) ? 'Prüfungen' : d.maengel.some(m => m.artikelId === artikelId) ? 'Mängel'
     : a.ausgabe || d.verlauf.some(v => v.artikelId === artikelId && v.text.startsWith('Ausgegeben an ')) ? 'eine Ausgabe' : null;
   if (grund) throw new Eingabefehler(`Zu ${artikelName(d, a)} gibt es ${grund}. Das muss nachweisbar bleiben, deshalb geht hier nur „Ausmustern“.`, 409);
@@ -566,6 +585,7 @@ export function haengeBerichteAn(d: Daten, pruefungId: number, berichte: NeuerBe
 export function entferneBericht(d: Daten, datei: string, eingabe: unknown, wer: string, konto = ''): void {
   const betroffen = d.pruefungen.filter(p => p.berichte.some(b => b.datei === datei && !b.entfernt));
   if (betroffen.length === 0) throw new Eingabefehler('Diesen Prüfbericht gibt es nicht (mehr).', 404);
+  ohneSperre(d, ...betroffen.map(p => p.artikelId));
   const grund = pflichtgrund(objekt(eingabe));
   for (const p of betroffen) {
     p.berichte = p.berichte.map(b => (b.datei === datei ? { ...b, entfernt: { am: jetzt(), von: { konto, name: wer }, grund } } : b));
@@ -722,6 +742,7 @@ export function blendeBildAus(d: Daten, bild: string, eingabe: unknown, wer: str
 
 /** Etwa weil eine Person darauf ist. Der Vermerk mit der Prüfsumme bleibt, die Datei löscht der Aufrufer. */
 export function entferneBild(d: Daten, bild: string, eingabe: unknown, wer: string, konto = ''): void {
+  ohneSperre(d, ...d.maengel.filter(x => [...x.bilder, ...x.ausgeblendet.map(b => b.bild)].includes(bild)).map(x => x.artikelId));
   if (d.maengel.some(x => x.bilder.includes(bild))) blendeBildAus(d, bild, eingabe, wer, konto);
   const m = d.maengel.find(x => x.ausgeblendet.some(b => b.bild === bild && !b.entfernt));
   if (!m) throw new Eingabefehler('Dieses Bild gibt es nicht (mehr).', 404);
@@ -945,6 +966,7 @@ export function pruefeDaten(eingabe: unknown): Daten {
     return n;
   };
   const lang = { max: 5000 };
+  const konto = (wert: unknown): Konto => { const k = objekt(wert, 'Konto'); return { konto: text(k.konto, 'Konto'), name: text(k.name, 'Name') }; };
   const zeitstempel = (wert: unknown): string => {
     const zeit = text(wert, 'Zeitpunkt', { pflicht: true });
     if (Number.isNaN(Date.parse(zeit))) throw new Eingabefehler('Ungültiger Zeitpunkt.');
@@ -1023,6 +1045,8 @@ export function pruefeDaten(eingabe: unknown): Daten {
       bezeichnung: text(a.bezeichnung, 'Name'),
       // Fehlt bis Version 1.11.3.
       barcodeMoeglich: a.barcodeMoeglich !== false,
+      // Fehlt bis Version 1.16.0.
+      sperre: oderNull(a.sperre, x => { const s = objekt(x, 'Sperre'); return { am: zeitstempel(s.am), von: konto(s.von), grund: text(s.grund, 'Grund', { max: 500 }) }; }),
       hersteller: text(a.hersteller, 'Hersteller'),
       seriennummer: text(a.seriennummer, 'Seriennummer'),
       baujahr: oderNull(a.baujahr, x => ganzzahl(x, 'Baujahr', 1900, 2200)),
@@ -1051,7 +1075,6 @@ export function pruefeDaten(eingabe: unknown): Daten {
   };
 
   // Alles Folgende fehlt bis Version 1.13.0.
-  const konto = (wert: unknown): Konto => { const k = objekt(wert, 'Konto'); return { konto: text(k.konto, 'Konto'), name: text(k.name, 'Name') }; };
   const fassungen = (wert: unknown): Fassung[] => liste(wert ?? [], 'Fassungen').map(x => {
     const f = objekt(x, 'Fassung');
     const alt: Fassung['alt'] = {};
@@ -1170,5 +1193,7 @@ export function pruefeDaten(eingabe: unknown): Daten {
   let naechsteId = ganzzahl(roh.naechsteId, 'Nächste ID', 1, Number.MAX_SAFE_INTEGER);
   for (const n of ids) if (n >= naechsteId) naechsteId = n + 1;
 
-  return { version: 1, naechsteId, kategorien, standorte, artikel, pruefungen, maengel, material, reservierungen, verlauf, gruppen, benachrichtigungen, nummernZeigen: roh.nummernZeigen === true, ausgabeZeigen: roh.ausgabeZeigen !== false, rechte: pruefeRechte(roh.rechte, kategorien) };
+  return { version: 1, naechsteId, kategorien, standorte, artikel, pruefungen, maengel, material, reservierungen, verlauf, gruppen, benachrichtigungen, nummernZeigen: roh.nummernZeigen === true, ausgabeZeigen: roh.ausgabeZeigen !== false, rechte: pruefeRechte(roh.rechte, kategorien),
+    // Fehlt bis Version 1.16.0.
+    aufbewahrung: roh.aufbewahrung === undefined ? AUFBEWAHRUNG() : { ...aufbewahrungFelder(roh.aufbewahrung), zuletzt: oderNull(objekt(roh.aufbewahrung).zuletzt, x => { const z = objekt(x, 'Aufbewahrung'); return { am: zeitstempel(z.am), von: konto(z.von) }; }) } };
 }

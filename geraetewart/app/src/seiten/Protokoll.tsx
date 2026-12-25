@@ -50,7 +50,7 @@ export function Protokoll({ artikelId }: { artikelId: number | null }) {
     <Seite titel="Protokoll" aktionen={<>
       {darf.irgendwo('pruefungen', 2) && <Knopf icon="file-pdf" onClick={() => oeffne(<NachweisPruefen />)}>Nachweis prüfen</Knopf>}
       <Knopf icon="shield-halved" onClick={() => oeffne(<Pruefung />)}>Protokoll prüfen</Knopf></>}>
-      <p className="blass">Hier steht jede Änderung mit Konto, Zeit, altem und neuem Wert. Sie lässt sich nicht bearbeiten oder löschen.</p>
+      <p className="blass">Hier steht jede Änderung mit Konto, Zeit, altem und neuem Wert. Bearbeiten lässt sich nichts. Nur nach Ablauf der Aufbewahrung kann ein Administrator Inhalte löschen, die Prüfsummen bleiben.</p>
       {artikelId !== null && (
         <div className="hinweis blau"><div>Nur zu: <strong>{artikel ? artikelName(artikel) : `Artikel Nr. ${artikelId}`}</strong></div>
           <Knopf icon="xmark" onClick={() => gehe('protokoll')}>Alles zeigen</Knopf></div>
@@ -125,7 +125,7 @@ function Pruefung() {
 }
 
 function Verwalten() {
-  const { stand, oeffne, sende, meldung } = useApp();
+  const { stand, oeffne, sende, meldung, gehe } = useApp();
   const datei = useRef<HTMLInputElement>(null);
   const sichere = async () => {
     try {
@@ -142,6 +142,7 @@ function Verwalten() {
         <Knopf icon="download" onClick={() => void sichere()}>Protokoll herunterladen</Knopf>
         <Knopf icon="upload" onClick={() => datei.current?.click()}>Aus Sicherung übernehmen</Knopf>
         <Knopf icon="right-to-bracket" onClick={() => oeffne(<Anmeldungen />)}>Anmeldungen</Knopf>
+        <Knopf icon="box-archive" onClick={() => gehe('aufbewahrung')}>Fristen und Auskunft</Knopf>
         <input ref={datei} type="file" accept=".jsonl" hidden aria-label="Protokolldatei" onChange={e => {
           const f = e.target.files?.[0];
           e.target.value = '';

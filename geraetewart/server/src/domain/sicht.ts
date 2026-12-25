@@ -14,7 +14,7 @@ const ohneKonto = <T extends Konto | null>(k: T): T => (k && { konto: '', name: 
 const fassungen = (x: { fassungen: Fassung[] }): Fassung[] => x.fassungen.map(f => ({ ...f, von: ohneKonto(f.von) }));
 
 /** Alles für die Oberfläche – aber nur, was diese Person sehen darf. */
-export function sichtbarerStand(d: Daten, ich: Ich, schluessel: string, stichtag: string): Omit<Stand, 'sharepoint' | 'rechteAktiv' | 'protokollWarnung'> {
+export function sichtbarerStand(d: Daten, ich: Ich, schluessel: string, stichtag: string): Omit<Stand, 'sharepoint' | 'rechteAktiv' | 'protokollWarnung' | 'aufbewahrungFaellig'> {
   const hat = (b: Bereich, n: number) => stufe(ich, b) >= n;
   const stufen = new Map(d.kategorien.map(k => [k.id, (b: Bereich) => stufe(ich, b, k)]));
   const bei = (a: Artikel, b: Bereich) => stufen.get(a.kategorieId)!(b);
@@ -23,6 +23,8 @@ export function sichtbarerStand(d: Daten, ich: Ich, schluessel: string, stichtag
     const fristen = bei(a, 'pruefungen') >= 1;
     return {
       ...a,
+      // Der Grund beschreibt oft den Unfall.
+      sperre: a.sperre && { am: a.sperre.am, von: ohneKonto(a.sperre.von), grund: bei(a, 'bestand') >= 3 ? a.sperre.grund : '' },
       ausgabe: a.ausgabe && bei(a, 'ausgabe') < 1 ? { an: '', seit: a.ausgabe.seit, rueckgabeBis: null } : a.ausgabe,
       faelligkeiten: fristen ? a.faelligkeiten : [],
       ausmustern: fristen ? a.ausmustern : null,

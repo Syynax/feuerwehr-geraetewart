@@ -4,7 +4,7 @@ import { artikelName, termine, ueberfaellig, zuZahl } from '../hilfen';
 import { useHandscanner } from '../handscanner';
 import { useApp } from '../kontext';
 import type { ArtikelArt, ArtikelAnsicht } from '../typen';
-import { Feld, Formular, Haken, Knopf, SuchWahl, Textfeld, Wahl } from '../ui';
+import { Feld, Formular, Haken, Knopf, SuchWahl, Textfeld, Wahl, Welches } from '../ui';
 import { PruefplanFelder, planDaten, planVon } from './pruefplan';
 
 const text = (n: number | null | undefined) => (n == null ? '' : String(n).replace('.', ','));
@@ -207,6 +207,23 @@ export function AusmusternFormular({ artikel, fertig }: MitArtikeln) {
     }}>
       <p>Ausgemustertes verschwindet aus den Listen. Die Akte mit allen Prüfungen bleibt erhalten.</p>
       <Feld label="Grund" wert={grund} setze={setGrund} maxLength={500} />
+    </Formular>
+  );
+}
+
+/** Nach einem Unfall darf nichts verschwinden, bis alles geklärt ist. */
+export function SperreFormular({ artikel }: { artikel: ArtikelAnsicht }) {
+  const { sende } = useApp();
+  const [grund, setGrund] = useState('');
+  const sperren = !artikel.sperre;
+  return (
+    <Formular titel={sperren ? 'Nach Unfall sperren' : 'Sperre aufheben'} knopf={sperren ? 'Sperren' : 'Aufheben'}
+      absenden={() => sende('POST', `/artikel/${artikel.id}/sperre`, { sperren, grund }, sperren ? 'Gesperrt' : 'Sperre aufgehoben')}>
+      <Welches a={artikel} />
+      <p>{sperren
+        ? 'Alles zu diesem Gerät bleibt gespeichert, auch nach Ablauf der Aufbewahrung. Aufheben kann das nur ein Administrator. Benutzen lässt sich das Gerät weiter. Soll es außer Dienst, melde zusätzlich einen Mangel.'
+        : 'Danach gelten für dieses Gerät wieder die normalen Fristen. Bitte erst, wenn der Fall bei allen Beteiligten abgeschlossen ist.'}</p>
+      <Feld label={sperren ? 'Was ist passiert?' : 'Grund'} required wert={grund} setze={setGrund} maxLength={500} hilfe={sperren ? 'Kurz und ohne Namen von Verletzten, zum Beispiel „Unfall bei der Übung am 3. Mai“.' : undefined} />
     </Formular>
   );
 }

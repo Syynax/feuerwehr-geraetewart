@@ -83,6 +83,11 @@ test('Jeder Endpunkt, der etwas ändert, hinterlässt einen Eintrag mit Konto un
   await tu('POST', '/umlagern', {}, { ids: [id], standortId: lager, fach: 'G1' }, 'Artikel');
   await tu('POST', '/ausgeben', {}, { ids: [id], an: 'Kim' }, 'Artikel');
   await tu('POST', '/rueckgabe', {}, { ids: [id] }, 'Artikel');
+  await tu('POST', '/artikel/:id/sperre', { id }, { sperren: true, grund: 'Unfall' }, 'Artikel', e => assert.ok(feld(e, 'Artikel', 'Nach Unfall gesperrt')!.neu));
+  await gut('POST', `/artikel/${id}/sperre`, { sperren: false, grund: 'geklärt' });
+  await tu('PUT', '/aufbewahrung', {}, { nachweiseJahre: 12, ausgabenJahre: 3, sonstigesJahre: 3 }, 'Einstellung', e => assert.deepEqual(feld(e, 'Einstellung', 'Jahre für Nachweise'), { feld: 'Jahre für Nachweise', alt: 10, neu: 12 }));
+  await tu('POST', '/aufbewahrung/loeschen', {}, { geraete: [], ausgaben: false, sonstiges: false, liste: (await gut('GET', '/aufbewahrung')).liste }, 'Vermerk', e => assert.match(e[0].aktion, /nichts gelöscht/));
+  await tu('POST', '/auskunft', {}, { name: 'Kim', konto: '' }, 'Vermerk', e => assert.ok(!JSON.stringify(e).includes('Kim'), 'der Name steht nicht im Vermerk'));
   await tu('POST', '/ausmustern', {}, { ids: [id], grund: 'alt' }, 'Artikel');
   await tu('POST', '/artikel/:id/reaktivieren', { id }, {}, 'Artikel');
   const haken = { [geraet.pruefarten[0].id]: geraet.pruefarten[0].checkliste.map(() => true) };

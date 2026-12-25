@@ -52,6 +52,8 @@ export interface Artikel {
   weitereBarcodes: string[];
   /** Aus bei allem, worauf kein Aufkleber hält. Dann hat der Artikel auch keinen und fehlt beim Anlernen. */
   barcodeMoeglich: boolean;
+  /** Nach einem Unfall: Zu diesem Artikel darf nichts gelöscht werden, bis ein Administrator die Sperre aufhebt. */
+  sperre: { am: string; von: Konto; grund: string } | null;
   hersteller: string;
   seriennummer: string;
   baujahr: number | null;
@@ -247,6 +249,30 @@ export interface Rechte {
 export const THEMEN = ['ueberfaellig', 'bald', 'maengel', 'material', 'rueckgabe'] as const;
 export type Thema = (typeof THEMEN)[number];
 
+/** Wie lange etwas bleibt, in Jahren. Gelöscht wird nur, wenn ein Administrator es bestätigt. */
+export interface Aufbewahrung {
+  /** Prüfungen und Mängel: so lange nach dem Ausmustern. */
+  nachweiseJahre: number;
+  /** Nach der Rückgabe. */
+  ausgabenJahre: number;
+  sonstigesJahre: number;
+  /** Zuletzt durchgesehen. */
+  zuletzt: { am: string; von: Konto } | null;
+}
+
+/** Für die Seite „Aufbewahrung“. */
+export interface AufbewahrungAnsicht {
+  fristen: Aufbewahrung;
+  geraete: { id: number; name: string; nummer: string; letztes: string; pruefungen: number; maengel: number }[];
+  ausgaben: number;
+  sonstiges: { reservierungen: number; buchungen: number; protokoll: number; dateien: number };
+  gesperrt: { id: number; name: string; grund: string }[];
+  /** Prüfwert dieser Liste: Gelöscht wird nur, was hier zu sehen war. */
+  liste: string;
+}
+
+export interface Auskunft { name: string; gruppen: { titel: string; eintraege: { zeit: string; text: string }[] }[] }
+
 /** Empfänger, die öfter zusammen gebraucht werden. Ändert sich die Gruppe, gilt das sofort für alle ihre Benachrichtigungen. */
 export interface Gruppe {
   id: number;
@@ -299,6 +325,7 @@ export interface Daten {
   /** Gibt es „Ausgeben“? Was schon ausgegeben ist, bleibt auch sonst sichtbar, bis es zurück ist. */
   ausgabeZeigen: boolean;
   rechte: Rechte;
+  aufbewahrung: Aufbewahrung;
 }
 
 // --- Protokoll ---------------------------------------------------------
@@ -478,6 +505,8 @@ export interface Stand {
   sharepoint: boolean;
   /** Nur für Administratoren: Das Protokoll passt nicht zu den Prüfsummen in SharePoint. */
   protokollWarnung: string | null;
+  /** Nur für Administratoren: Seit einem Jahr hat niemand nachgesehen, was gelöscht werden kann. */
+  aufbewahrungFaellig: boolean;
   kennzahlen: Kennzahlen;
 }
 

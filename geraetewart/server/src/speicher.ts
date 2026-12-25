@@ -1,10 +1,12 @@
 import fs from 'fs/promises';
 import path from 'path';
 import { DATA_FILE } from './config';
+import type { Kopie } from './domain/aufbewahrung';
 import { pruefeDaten } from './domain/bestand';
+import { Eingabefehler } from './domain/eingabe';
 import { vergleiche } from './domain/vergleich';
-import { PROGRAMM, VERMERK, protokoll, sha256, vermerk, type Entwurf } from './protokoll';
-import type { Daten, Urheber } from './typen';
+import { NICHT_HEIL, PROGRAMM, VERMERK, protokoll, sha256, vermerk, type Entwurf } from './protokoll';
+import type { Daten, ProtokollEintrag, Urheber } from './typen';
 import {
   DatenDefektError, alsText, dateiStempel, legeDefekteDateiBeiseite, loadJsonFile, saveJsonFile, schreibeText, withFileLock,
 } from './utils/fileStore';
@@ -136,6 +138,43 @@ export async function vermerke(wer: Urheber, ...eintraege: Entwurf[]): Promise<v
     await gleicheAb();
     const { rechte } = await lade().catch(() => ({ rechte: { aktiv: false } }));
     await protokoll.haengeAn(eintraege, wer, rechte.aktiv);
+  });
+}
+
+const PROTOKOLL = path.basename(protokoll.ordner);
+/**
+ * Kopien mit Namen darin, die sonst für immer liegen blieben: der Bestand vom Beginn des Protokolls, abgelöste Protokolle, halbe
+ * Zeilen und beschädigte Dateien. Die übrigen Sicherungen verschwinden nach und nach von selbst.
+ */
+export async function alteKopien(): Promise<Kopie[]> {
+  const daneben = path.dirname(DATA_FILE);
+  const kopien: Kopie[] = [];
+  const stempel = (n: string) => n.match(/\d{4}-\d{2}-\d{2}(?=T\d{2}-\d{2}-\d{2}-\d{3}Z$)/)?.[0];
+  for (const n of await fs.readdir(protokoll.ordner).catch(() => [] as string[])) {
+    if (n === 'anfang.json') {
+      // Ein übernommenes Protokoll beginnt früher, als diese Datei alt ist.
+      const [beginn, geschrieben] = [await protokoll.beginn() ?? '9999', (await fs.stat(path.join(protokoll.ordner, n))).mtime.toISOString()];
+      kopien.push({ datei: `${PROTOKOLL}/${n}`, am: beginn > geschrieben ? beginn : geschrieben });
+    } else if (/^abgeloest-|\.rest-/.test(n) && stempel(n)) kopien.push({ datei: `${PROTOKOLL}/${n}`, am: stempel(n)! });
+  }
+  for (const n of await fs.readdir(daneben)) if (n.startsWith(`${path.basename(DATA_FILE)}.defekt-`) && stempel(n)) kopien.push({ datei: n, am: stempel(n)! });
+  return kopien.sort((a, b) => a.datei.localeCompare(b.datei));
+}
+
+/**
+ * Löscht nach Ablauf der Aufbewahrung. Hier steht nur `vermerk` im Protokoll, kein Vergleich mit vorher: Der trüge alles,
+ * was gerade gelöscht wird, gleich wieder ein. Scheitert der zweite Schritt, findet der nächste Lauf den Rest.
+ */
+export function loescheAbgelaufenes(plane: (d: Daten, eintraege: ProtokollEintrag[], kopien: Kopie[]) => { nummern: Set<number>; dateien: string[]; vermerk: Entwurf }, wer: Urheber): Promise<void> {
+  return withFileLock(DATA_FILE, async () => {
+    await gleicheAb();
+    if ((await protokoll.pruefe()).fehler) throw new Eingabefehler(NICHT_HEIL, 409);
+    const daten = await lade();
+    const { nummern, dateien, vermerk: eintrag } = plane(daten, await protokoll.seit(0), await alteKopien());
+    await speichere(null, daten, { aktion: eintrag.aktion, wer, vermerke: [eintrag] });
+    await protokoll.leere(nummern);
+    // Nur was `alteKopien` selbst gefunden hat.
+    for (const k of await alteKopien()) if (dateien.includes(k.datei)) await fs.rm(path.join(path.dirname(DATA_FILE), k.datei), { recursive: true });
   });
 }
 

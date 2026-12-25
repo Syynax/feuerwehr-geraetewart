@@ -77,6 +77,8 @@ export function Uebersicht() {
       {darf.irgendwo('bestand', 3, 'schlauch') && <Knopf icon="plus" onClick={() => oeffne(<ArtikelFormular art="schlauch" />)}>Schlauch</Knopf>}
     </>}>
       {stand.protokollWarnung && <div className="hinweis rot" role="alert"><div><strong>Bitte das Protokoll prüfen</strong><br />{stand.protokollWarnung}</div><Knopf onClick={() => oeffne(<Abweichung />)}>Was tun?</Knopf></div>}
+      {stand.aufbewahrungFaellig && <div className="hinweis blau" role="status"><div><strong>Einmal im Jahr: Was kann gelöscht werden?</strong><br />Das Programm zeigt, was abgelaufen ist. Gelöscht wird nur, was du auswählst.</div>
+        <Knopf onClick={() => gehe('aufbewahrung')}>Durchsehen</Knopf></div>}
       {stand.zuBestaetigen.length > 0 && <div className="hinweis blau" role="status"><div><strong>{stand.zuBestaetigen.length === 1 ? 'Eine Prüfung wartet' : `${stand.zuBestaetigen.length} Prüfungen warten`} auf deine Bestätigung</strong></div>
         <Knopf onClick={() => oeffne(<BestaetigenFormular />)}>Ansehen</Knopf></div>}
       <div className="kacheln">

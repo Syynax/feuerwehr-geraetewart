@@ -266,6 +266,38 @@ Mängel, Fristen und auch alles Stornierte und Berichtigte.
   Seite unten steht.
 - Die Unterschrift ersetzt das Programm nicht. Was die zuständige Unfallkasse verlangt, bitte dort erfragen.
 
+## Aufbewahrung und Datenschutz
+
+Unter **Protokoll → Fristen und Auskunft**, nur für Administratoren.
+
+**Das Programm löscht Nachweise nie von selbst.** Hat ein Jahr lang niemand nachgesehen und ist etwas alt genug, steht auf der Übersicht
+ein Hinweis. Dann zeigt die Seite, was abgelaufen ist. Gelöscht wird nur, was ausgewählt und bestätigt ist, und das lässt sich nicht
+zurücknehmen.
+
+| Was | Vorschlag |
+| --- | --- |
+| Prüfungen, Mängel, Fristen, Bilder, Prüfberichte | 10 Jahre nach dem letzten Eintrag zu einem ausgemusterten Gerät. Geräte im Dienst sind nie dabei |
+| Ausgaben an Personen | 3 Jahre nach der Rückgabe |
+| Reservierungen, Materialbuchungen, Änderungen an Einstellungen und Rechten | 3 Jahre |
+| Beiseitegelegte Kopien im Add-on, etwa vom Beginn des Protokolls | wie Prüfungen, aber nicht, solange ein Gerät gesperrt ist |
+| Anmeldungen mit Passwort | 90 Tage, von selbst |
+
+Die Jahre lassen sich ändern. Es sind Vorschläge, keine Rechtsauskunft: Bitte mit Gemeinde und Unfallkasse abstimmen.
+
+- **Im Protokoll** wird nur der Inhalt gelöscht. Nummer, Zeit, Art, Kennung und Prüfsumme bleiben, „Protokoll prüfen“ geht also weiter auf.
+  Bei Einträgen zu Rechten ist die Kennung das Konto. Ein neuer Eintrag hält fest, wer wann was gelöscht hat. Ist das Protokoll nicht
+  unversehrt, wird nichts gelöscht.
+- **Bilder und Prüfberichte** verschwinden, sobald auch keine tägliche Sicherung im Add-on sie mehr nennt.
+- **Nach Unfall sperren** steht unten in der Akte. Zu diesem Gerät wird dann nichts gelöscht, auch keine Bilder. Setzen kann es, wer das
+  Gerät bearbeiten darf, aufheben nur ein Administrator. Benutzen lässt sich das Gerät weiter.
+- **Tritt jemand aus**, bleibt der Name an Prüfungen und Mängeln stehen, bis deren Frist abgelaufen ist.
+- **Auskunft zu einer Person** sucht einen Namen überall und zeigt die Treffer, auch als Textdatei. Andere Schreibweisen einzeln suchen
+  und das Ergebnis vor dem Weitergeben durchsehen. Im Protokoll steht danach nur, dass es eine Auskunft gab, nicht über wen.
+
+**Kopien an anderen Orten bleiben** und müssen von Hand gelöscht werden: die Ordner `Nachweise`, `Bilder` und `Pruefberichte` in
+SharePoint, der Papierkorb der Website, Sicherungen von Home Assistant und heruntergeladene Dateien. Wird eine alte Sicherung
+eingespielt, kommt Gelöschtes daraus zurück und steht bei der nächsten Durchsicht wieder zur Auswahl.
+
 ## Datensicherung
 
 Alles liegt im Add-on unter `/data/geraetewart.json`, die Bilder in `/data/bilder`, tägliche Kopien des Bestands ohne Bilder in

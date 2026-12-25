@@ -35,6 +35,7 @@ export const NAMEN: Record<string, string> = {
   storniert: 'Storniert', fassungen: 'Frühere Fassungen', bildSummen: 'Prüfsummen der Bilder', ausgeblendet: 'Ausgeblendete Bilder', behobenEingetragenVon: 'Behebung eingetragen von', am: 'Am', konto: 'Konto', bild: 'Bild', entfernt: 'Entfernt', alt: 'Davor',
   befaehigung: 'Befähigung am Prüftag', bestaetigt: 'Vom Prüfer bestätigt', berichte: 'Prüfberichte', datei: 'Datei', summe: 'Prüfsumme',
   qualifikation: 'Qualifikation', beauftragtVon: 'Beauftragt durch', urkunde: 'Urkunde liegt vor',
+  sperre: 'Nach Unfall gesperrt', nachweiseJahre: 'Jahre für Nachweise', ausgabenJahre: 'Jahre für Ausgaben', sonstigesJahre: 'Jahre für das Übrige',
   nummernZeigen: 'Nummern anzeigen', ausgabeZeigen: 'Ausgeben anzeigen',
 };
 
@@ -120,6 +121,7 @@ export function vergleiche(vorher: Daten, nachher: Daten): Aenderung[] {
   }
   const einzeln: [string, (d: Daten) => Eintrag][] = [
     ['Anzeige', d => ({ nummernZeigen: d.nummernZeigen, ausgabeZeigen: d.ausgabeZeigen })],
+    ['Aufbewahrung', ({ aufbewahrung: { zuletzt, ...jahre } }) => jahre],
     ['Rechtesystem', d => ({ aktiv: d.rechte.aktiv, ohneRolle: d.rechte.ohneRolle })],
   ];
   for (const [bezeichnung, lies] of einzeln) {
