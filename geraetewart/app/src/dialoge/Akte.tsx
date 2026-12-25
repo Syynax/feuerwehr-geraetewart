@@ -14,7 +14,7 @@ import { FristenFormular } from './pruefplan';
 
 /** Geräteakte: alles zu einem Artikel an einer Stelle. */
 export function Akte({ artikelId }: { artikelId: number }) {
-  const { stand, darf, sende, tue, oeffne, schliesse, oeffneAkte, meldung } = useApp();
+  const { stand, darf, sende, tue, oeffne, schliesse, oeffneAkte, meldung, gehe } = useApp();
   // Nächstes Gerät scannen, ohne die Akte erst zu schließen.
   useHandscanner(code => {
     const naechstes = findeCode(stand, code);
@@ -132,6 +132,7 @@ export function Akte({ artikelId }: { artikelId: number }) {
         </details>}
 
         <div className="knoepfe">
+          {darf('protokoll', 1) && <Knopf icon="clock-rotate-left" art="flach" onClick={() => { schliesse(); gehe(`protokoll/${a.id}`); }}>Protokoll</Knopf>}
           {darf('bestand', 3, a) && (aktiv
             ? <Knopf icon="box-archive" art="flach" onClick={() => oeffne(<AusmusternFormular artikel={[a]} />)}>Ausmustern</Knopf>
             : <Knopf icon="arrow-rotate-left" onClick={() => void tue('POST', `/artikel/${a.id}/reaktivieren`, {}, 'Wieder im Bestand')}>Wieder in Dienst nehmen</Knopf>)}
@@ -140,7 +141,7 @@ export function Akte({ artikelId }: { artikelId: number }) {
               await sende('DELETE', `/artikel/${a.id}`, undefined, `${artikelName(a)} gelöscht`);
               schliesse(); // auch die Akte darunter
             }}>
-              <p>Damit gehen auch alle Prüfungen, Mängel und der Verlauf verloren. Für ausgediente Geräte ist „Ausmustern“ der richtige Weg.</p>
+              <p>Damit gehen auch alle Prüfungen, Mängel und der Verlauf verloren, nur im Protokoll bleiben sie stehen. Für ausgediente Geräte ist „Ausmustern“ der richtige Weg.</p>
             </Formular>)}>Löschen</Knopf>}
         </div>
       </div>

@@ -98,8 +98,10 @@ export function verwerfeCache(filePath: string): void {
  * stillschweigend mit leerem Bestand weiterzulaufen: sonst würde die nächste
  * Buchung den leeren Stand über die noch reparierbare Datei schreiben und der
  * gesamte Bestand wäre weg.
+ *
+ * `beimLesen` bekommt den Text, sobald er wirklich von der Platte kommt.
  */
-export async function loadJsonFile<T>(filePath: string, fallback: T): Promise<T> {
+export async function loadJsonFile<T>(filePath: string, fallback: T, beimLesen?: (raw: string) => void): Promise<T> {
   let stand: { mtimeMs: number; size: number } | null = null;
   try {
     const info = await fs.stat(filePath);
@@ -123,6 +125,8 @@ export async function loadJsonFile<T>(filePath: string, fallback: T): Promise<T>
     if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return fallback;
     throw new DatenDefektError(filePath, err);
   }
+
+  beimLesen?.(raw);
 
   // Leere Datei: kann durch einen abgebrochenen Schreibvorgang entstehen.
   // Sie ist nicht "kein Bestand", sondern ein Defekt.
@@ -150,9 +154,12 @@ export async function loadJsonFile<T>(filePath: string, fallback: T): Promise<T>
  * mitten im Schreiben lässt damit immer die alte, vollständige Datei zurück –
  * nie eine halbe.
  */
-export async function saveJsonFile(filePath: string, data: unknown): Promise<void> {
+export const saveJsonFile = (filePath: string, data: unknown): Promise<void> => schreibeText(filePath, alsText(data));
+
+export const alsText = (data: unknown): string => JSON.stringify(data, null, 2);
+
+export async function schreibeText(filePath: string, inhalt: string): Promise<void> {
   const tmpPath = `${filePath}.tmp`;
-  const inhalt = JSON.stringify(data, null, 2);
 
   // Der alte Stand ist ab jetzt überholt – auch falls das Schreiben scheitert.
   verwerfeCache(filePath);

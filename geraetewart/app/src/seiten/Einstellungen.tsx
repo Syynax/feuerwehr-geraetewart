@@ -4,7 +4,7 @@ import { liesSicherung, schickeBilder, sicherungMitBildern } from '../bilder';
 import { AbstandWahl, abstandAus, type Abstand } from '../dialoge/pruefplan';
 import { abstandText, ladeHerunter, zeitDe, zuZahl } from '../hilfen';
 import { useApp } from '../kontext';
-import type { ArtikelArt, Kategorie } from '../typen';
+import type { ArtikelArt, Einspielvorschau, Kategorie } from '../typen';
 import { Dialog, Feld, Formular, Haken, Knopf, Leer, Schalter, Seite, Textfeld } from '../ui';
 import { Benachrichtigungen } from './Benachrichtigungen';
 import { Datenimport } from './Datenimport';
@@ -43,16 +43,17 @@ export function Einstellungen() {
       return meldung(err instanceof SyntaxError || err instanceof TypeError ? 'Das ist keine gültige Sicherungsdatei.' : (err as Error).message, true);
     }
     const { name, inhalt, bilder, fehlend } = s;
-    oeffne(
-      <Formular titel="Sicherung einspielen?" knopf="Einspielen" art="gefahr" absenden={async () => {
-        await sende('POST', '/sicherung', inhalt, 'Sicherung eingespielt');
-        const fehler = await schickeBilder(bilder);
-        if (fehler > 0) meldung(`Sicherung eingespielt, aber ${fehler} von ${bilder.size} Bildern kamen nicht an.`, true);
-      }}>
-        <p>Der jetzige Bestand ({stand.artikel.length} Artikel) wird durch „{name}“ ersetzt
-          ({Array.isArray(inhalt.artikel) ? inhalt.artikel.length : 0} Artikel{bilder.size > 0 && `, ${bilder.size} Bilder`}). Der alte Stand bleibt als Datei im Add-on liegen.</p>
-        {fehlend > 0 && !vomAddon && <p className="hinweis gelb">{fehlend} Bilder sind nicht dabei. Bei einer Sicherung aus SharePoint die Dateien aus dem Ordner „Bilder“ mit auswählen. Was im Add-on noch liegt, bleibt erhalten.</p>}
-      </Formular>);
+    let vorschau: Einspielvorschau;
+    try {
+      vorschau = await ruf<Einspielvorschau>('POST', '/sicherung/vorschau', { daten: inhalt });
+    } catch (err) {
+      return meldung(err instanceof Error ? err.message : String(err), true);
+    }
+    oeffne(<Einspielen name={name} vorschau={vorschau} bilder={bilder.size} fehlend={vomAddon ? 0 : fehlend} absenden={async grund => {
+      await sende('POST', '/sicherung', { daten: inhalt, grund }, 'Sicherung eingespielt');
+      const fehler = await schickeBilder(bilder);
+      if (fehler > 0) meldung(`Sicherung eingespielt, aber ${fehler} von ${bilder.size} Bildern kamen nicht an.`, true);
+    }} />);
   };
 
   return (
@@ -138,6 +139,24 @@ export function Einstellungen() {
         </section>
       )}
     </Seite>
+  );
+}
+
+function Einspielen({ name, vorschau: v, bilder, fehlend, absenden }: { name: string; vorschau: Einspielvorschau; bilder: number; fehlend: number; absenden: (grund: string) => Promise<void> }) {
+  const { stand } = useApp();
+  const [grund, setGrund] = useState('');
+  const bleibt = [v.pruefungen > 0 && `${v.pruefungen} ${v.pruefungen === 1 ? 'Prüfung' : 'Prüfungen'}`, v.maengel > 0 && `${v.maengel} ${v.maengel === 1 ? 'Mangel' : 'Mängel'}`].filter(Boolean).join(' und ');
+  return (
+    <Formular titel="Sicherung einspielen?" knopf="Einspielen" art="gefahr" absenden={() => absenden(grund)}>
+      <p>Geräte, Fahrzeuge, Material und Einstellungen kommen aus „{name}“ ({v.artikel} Artikel{bilder > 0 && `, ${bilder} Bilder`}). Jetzt sind es {stand.artikel.length} Artikel. Der alte Stand bleibt als Datei im Add-on liegen.</p>
+      {v.fremd
+        ? <p className="hinweis rot">Diese Sicherung gehört zu einem anderen Bestand. Der jetzige wird ganz ersetzt, auch alle Prüfungen und Mängel.</p>
+        : <p>Eingetragene Prüfungen und Mängel gehen dabei nicht verloren.{bleibt && ` Nicht in der Sicherung enthalten und trotzdem weiter da: ${bleibt}.`}</p>}
+      {v.geraete.length > 0 && <details open={v.geraete.length <= 6}><summary>Kommen als ausgemustert zurück ({v.geraete.length})</summary>
+        <p className="blass">Sie fehlen in der Sicherung, haben aber Prüfungen oder Mängel: {v.geraete.join(', ')}</p></details>}
+      {fehlend > 0 && <p className="hinweis gelb">{fehlend} Bilder sind nicht dabei. Bei einer Sicherung aus SharePoint die Dateien aus dem Ordner „Bilder“ mit auswählen. Was im Add-on noch liegt, bleibt erhalten.</p>}
+      <Feld label="Grund" required maxLength={500} wert={grund} setze={setGrund} hilfe="Steht danach im Protokoll" />
+    </Formular>
   );
 }
 

@@ -7,7 +7,7 @@ import { BEREICHE, BEREICH_NAMEN, type Geltung, type Ich, type Rolle, type Stufe
 export const OHNE_RECHTE = (): Rechte => ({ aktiv: false, rollen: [], personen: [], ohneRolle: null });
 
 const st = (bestand: number, ausgabe: number, pruefungen: number, maengel: number, pflege: number, standorte: number, material: number, kalender: number, einstellungen: number): Stufen =>
-  ({ bestand, ausgabe, pruefungen, maengel, pflege, standorte, material, kalender, einstellungen });
+  ({ bestand, ausgabe, pruefungen, maengel, pflege, standorte, material, kalender, einstellungen, protokoll: 0 });
 
 /**
  * Wer in einer Feuerwehr warum an das Programm muss. Endgültig löschen kann nur der Administrator:

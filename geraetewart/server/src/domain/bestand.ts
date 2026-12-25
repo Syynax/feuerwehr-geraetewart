@@ -269,11 +269,18 @@ export function aendereArtikel(d: Daten, artikelId: number, eingabe: unknown, we
   pruefeCodes(d, felder.nummer, barcodesVon(felder), artikel.id);
 
   const fristen = planAenderungen(artikel, felder, finde(d.kategorien, felder.kategorieId, 'Diese Kategorie'));
+  const zeige = (f: keyof typeof felder, w: unknown): string => {
+    if (f === 'standortId') return standortName(d, w as number | null);
+    if (f === 'kategorieId') return finde(d.kategorien, w as number, 'Diese Kategorie').name;
+    if (typeof w === 'boolean') return w ? 'ja' : 'nein';
+    const t = Array.isArray(w) ? w.join(', ') : f === 'ausmusternAm' && w ? tagDe(w as string) : String(w ?? '');
+    return t === '' ? 'leer' : `„${t}“`;
+  };
   const geaendert = (Object.keys(ARTIKEL_NAMEN) as (keyof typeof felder)[])
     .filter(f => !(PLAN as readonly string[]).includes(f) && JSON.stringify(felder[f]) !== JSON.stringify(artikel[f]))
-    .map(f => ARTIKEL_NAMEN[f]);
+    .map(f => `${ARTIKEL_NAMEN[f]} ${zeige(f, felder[f])} statt ${zeige(f, artikel[f])}`);
   mitFreigabe(d, [artikel], () => Object.assign(artikel, felder));
-  if (geaendert.length > 0) protokolliere(d, artikel.id, wer, `Geändert: ${geaendert.join(', ')}`);
+  if (geaendert.length > 0) protokolliere(d, artikel.id, wer, `Geändert: ${geaendert.join('; ')}`);
   if (fristen.length > 0) protokolliere(d, artikel.id, wer, `Fristen geändert: ${fristen.join('; ')}`);
   return artikel;
 }
@@ -314,7 +321,7 @@ export function lagereUm(d: Daten, eingabe: unknown, wer: string): void {
   const fach = text(roh.fach, 'Fach', { max: 60 });
   for (const aid of idListe(roh.ids)) {
     const a = findeArtikel(d, aid);
-    const von = standortName(d, a.standortId);
+    const von = `${standortName(d, a.standortId)}${a.fach ? `, ${a.fach}` : ''}`;
     a.standortId = standortId;
     a.fach = fach;
     protokolliere(d, a.id, wer, `Umgelagert: ${von} → ${standortName(d, standortId)}${fach ? `, ${fach}` : ''}`);
@@ -329,8 +336,8 @@ export function mustereAus(d: Daten, eingabe: unknown, wer: string): void {
     if (a.status === 'ausgemustert') continue;
     merkePflege(a);
     a.status = 'ausgemustert';
+    protokolliere(d, a.id, wer, `Ausgemustert${grund ? `: ${grund}` : ''}${a.ausgabe ? ` (war ausgegeben an ${a.ausgabe.an})` : ''}`);
     a.ausgabe = null;
-    protokolliere(d, a.id, wer, `Ausgemustert${grund ? `: ${grund}` : ''}`);
   }
 }
 
@@ -537,12 +544,13 @@ export function schlauchpflege(d: Daten, eingabe: unknown, wer: string): void {
   const ziel = roh.standortId === undefined ? undefined : pruefeStandort(d, roh.standortId);
   for (const a of schlaeuche) {
     erwarte(a, ['trocknet']);
+    const vorher = `${standortName(d, a.standortId)}${a.fach ? `, ${a.fach}` : ''}`;
     if (ziel !== undefined && ziel !== a.standortId) {
       a.standortId = ziel;
       a.fach = '';
     }
     a.status = 'einsatzbereit';
-    protokolliere(d, a.id, wer, `Trocken eingelagert: ${standortName(d, a.standortId)}`);
+    protokolliere(d, a.id, wer, `Trocken eingelagert: ${standortName(d, a.standortId)}${ziel !== undefined && ziel !== null && !vorher.startsWith(standortName(d, a.standortId)) ? ` (vorher ${vorher})` : ''}`);
   }
 }
 
@@ -700,7 +708,7 @@ function kategorieFelder(d: Daten, roh: Roh, bisher: Kategorie | null) {
   };
 }
 
-export function speichereKategorie(d: Daten, kategorieId: number | null, eingabe: unknown): Kategorie {
+export function speichereKategorie(d: Daten, kategorieId: number | null, eingabe: unknown, wer: string): Kategorie {
   const bisher = kategorieId === null ? null : finde(d.kategorien, kategorieId, 'Diese Kategorie');
   const roh = objekt(eingabe);
   let felder = kategorieFelder(d, roh, bisher);
@@ -710,7 +718,12 @@ export function speichereKategorie(d: Daten, kategorieId: number | null, eingabe
     if (bisher.art !== felder.art && d.artikel.some(a => a.kategorieId === bisher.id)) {
       throw new Eingabefehler('Die Art lässt sich nicht mehr ändern, solange es Artikel dazu gibt.', 409);
     }
-    mitFreigabe(d, d.artikel.filter(a => a.kategorieId === bisher.id), () => Object.assign(bisher, felder));
+    const betroffen = d.artikel.filter(a => a.kategorieId === bisher.id);
+    const vorher = new Map(betroffen.map(a => [a.id, a.status]));
+    mitFreigabe(d, betroffen, () => Object.assign(bisher, felder));
+    for (const a of betroffen.filter(x => x.status !== vorher.get(x.id))) {
+      protokolliere(d, a.id, wer, `Jetzt ${STATUS_TEXT[a.status]} statt ${STATUS_TEXT[vorher.get(a.id)!]}: In der Kategorie ${bisher.name} ist die Prüfung entfallen, auf die gewartet wurde`);
+    }
     return bisher;
   }
   const neu: Kategorie = { id: neueId(d), ...felder };

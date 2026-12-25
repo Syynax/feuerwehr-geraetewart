@@ -29,23 +29,25 @@ export function setzeToken(neu: string | null): void {
 
 export type Methode = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
-/** Bilder brauchen die Anmeldung im Kopf, ein einfaches <img src> schickt sie nicht mit. */
-export async function ladeBild(id: string): Promise<Blob> {
-  const antwort = await fetch(`${BASIS}/bilder/${id}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
-  if (!antwort.ok) throw new Error(`Fehler ${antwort.status}`);
+/** Dateien brauchen die Anmeldung im Kopf, ein einfacher Link oder <img src> schickt sie nicht mit. */
+export async function ladeDatei(pfad: string): Promise<Blob> {
+  const antwort = await fetch(BASIS + pfad, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!antwort.ok) throw new Error((await antwort.json().catch(() => null) as { error?: string } | null)?.error ?? `Fehler ${antwort.status}`);
   return antwort.blob();
 }
+export const ladeBild = (id: string): Promise<Blob> => ladeDatei(`/bilder/${id}`);
 
+/** Ein Blob geht unverändert mit seinem eigenen Typ hinaus, alles andere als JSON. */
 export async function ruf<T = unknown>(methode: Methode, pfad: string, body?: unknown): Promise<T> {
   let antwort: Response;
   try {
     antwort = await fetch(BASIS + pfad, {
       method: methode,
       headers: {
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(body === undefined ? {} : { 'Content-Type': body instanceof Blob ? body.type : 'application/json' }),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : body instanceof Blob ? body : JSON.stringify(body),
     });
   } catch {
     throw new Error('Keine Verbindung zum Add-on.');

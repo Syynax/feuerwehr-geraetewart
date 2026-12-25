@@ -59,7 +59,7 @@ test('Eine nachgetragene ältere Prüfung verschiebt die Frist nicht nach hinten
 
 test('Geändertes Intervall gilt sofort, auch wenn die Prüfung umbenannt wird', () => {
   const { d, kat, frist } = mitGurt();
-  speichereKategorie(d, kat.id, { ...kat, pruefarten: [{ ...kat.pruefarten[0], name: 'Neu', intervallMonate: 6 }] });
+  speichereKategorie(d, kat.id, { ...kat, pruefarten: [{ ...kat.pruefarten[0], name: 'Neu', intervallMonate: 6 }] }, 'Test');
   assert.equal(frist('2025-04-01').naechste, '2025-09-01');
 });
 

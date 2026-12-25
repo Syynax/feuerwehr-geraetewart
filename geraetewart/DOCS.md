@@ -216,6 +216,24 @@ actions:
       message: "{{ states('sensor.geraetewart_pruefungen_ueberfaellig') }} Prüfung(en) überfällig"
 ```
 
+## Protokoll
+
+Unter **Protokoll** steht jede Änderung: wer, wann, was, mit altem und neuem Wert. Das gilt auch für Gelöschtes, eingespielte
+Sicherungen und geänderte Rechte. Sehen können es Administratoren und wer das Recht „Protokoll“ hat.
+
+- Jeder Eintrag enthält eine Prüfsumme des vorigen. **Protokoll prüfen** rechnet alle nach und nennt die erste Stelle, an der etwas
+  geändert, entfernt oder vertauscht wurde.
+- Lässt sich das Protokoll nicht schreiben, wird auch die Änderung nicht gespeichert.
+- Wird die Datendatei am Programm vorbei geändert, steht auch das im Protokoll.
+- Es beginnt mit Version 1.13.0. Was davor war, ist damit nicht nachgewiesen.
+
+**Was es nicht kann:** Wer vollen Zugriff auf den Server von Home Assistant hat, könnte alle Dateien samt Prüfsummen neu schreiben.
+Dagegen hilft eine Kopie an einem Ort, auf den diese Person keinen Zugriff hat. Mit SharePoint liegt neben jeder Sicherung auch das
+Protokoll. Solange das Rechtesystem aus ist oder mehrere dasselbe Konto benutzen, zeigt es nur das Konto, nicht die Person.
+
+Es liegt unter `/data/protokoll`, eine Datei je Jahr. Nach einer Neuinstallation lässt es sich unter **Protokoll → Aus Sicherung
+übernehmen** zurückholen. Anmeldungen mit Passwort stehen getrennt davon und werden nach 90 Tagen gelöscht.
+
 ## Datensicherung
 
 Alles liegt im Add-on unter `/data/geraetewart.json`, die Bilder in `/data/bilder`, tägliche Kopien des Bestands ohne Bilder in
@@ -225,7 +243,12 @@ und Einspielen bereit. **Beim Deinstallieren kann alles gelöscht werden** – v
 
 Bilder gelöschter Geräte verschwinden von selbst, sobald auch keine der täglichen Kopien sie mehr nennt.
 
-Ist die Datei beschädigt, startet das Add-on absichtlich nicht, damit nichts überschrieben wird. Der Grund steht im Protokoll.
+Ist die Datei beschädigt, startet das Add-on absichtlich nicht, damit nichts überschrieben wird. Der Grund steht im Log des Add-ons.
+
+**Eine Sicherung einspielen** nimmt keine Nachweise weg: Geräte, Fahrzeuge, Material und Einstellungen kommen aus der Sicherung,
+Prüfungen und Mängel von heute bleiben zusätzlich erhalten. Fehlt ein Gerät in der Sicherung, hat aber Prüfungen oder Mängel,
+kommt es ausgemustert zurück. Vorher steht da, was das betrifft, und ein Grund ist Pflicht. Nur wenn die Sicherung zu einem ganz
+anderen Bestand gehört, ersetzt sie alles.
 
 ### Sicherung nach SharePoint
 
@@ -243,11 +266,19 @@ denn sie enthalten Namen. Dann in Home Assistant beim Add-on unter **Konfigurati
 | `sharepoint_ordner` | Ordner in den Dokumenten der Website, sonst `Geraetewart`. Wird bei Bedarf angelegt |
 
 Nach dem Speichern und Neustarten unter **Einstellungen → Datensicherung** auf **Jetzt hochladen** tippen. Danach geschieht es
-jeden Tag von selbst. Jede Datei hat Datum und Uhrzeit im Namen; das Add-on überschreibt und löscht in SharePoint nichts, alte
-Dateien also gelegentlich selbst entfernen. Zurück geht es mit Herunterladen aus SharePoint und **Sicherung einspielen**.
+jeden Tag von selbst.
 
-Bilder von Mängeln liegen dort im Unterordner `Bilder`, jedes wird nur einmal hochgeladen. Beim Einspielen die Sicherungsdatei
-und die Bilder zusammen auswählen. Wer ein Bild im Add-on löscht, muss es in SharePoint selbst entfernen.
+Dort liegen immer **zwei Sicherungen**: die aktuelle und die vom letzten Tag davor. Das Add-on liest die neue nach dem Hochladen
+zurück und vergleicht sie. Erst wenn sie vollständig da ist, löscht es die älteren. Geht etwas schief, bleiben die vorhandenen
+liegen. Wer von Hand hochlädt, ersetzt die Sicherung von heute, nicht die von gestern. Gelöschtes landet im Papierkorb der Website.
+
+Gelöscht werden nur Dateien, die so heißen wie die des Add-ons (`geraetewart-JJJJ-MM-TT-hhmm.json` und
+`…-protokoll.jsonl`), und nur in diesem Ordner. Laden **mehrere Installationen** auf dieselbe Website hoch, braucht jede ihren
+eigenen Ordner.
+
+Zurück geht es mit Herunterladen aus SharePoint und **Sicherung einspielen**. Bilder von Mängeln liegen dort im Unterordner
+`Bilder`, jedes wird nur einmal hochgeladen. Beim Einspielen die Sicherungsdatei und die Bilder zusammen auswählen. Wer ein Bild im
+Add-on löscht, muss es in SharePoint selbst entfernen.
 
 Klappt es mehrmals nicht, kommt tagsüber eine Nachricht: an alle, bei denen das unter **Benachrichtigungen** angekreuzt ist,
 sonst an die Glocke in Home Assistant. Der Schlüssel läuft nach höchstens 24 Monaten ab. Rechtzeitig einen neuen anlegen und

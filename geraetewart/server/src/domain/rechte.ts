@@ -16,6 +16,7 @@ export const BEREICHE = {
   material: { name: 'Material', jeArtikel: false, stufen: ['Nicht sichtbar', 'Ansehen', 'Entnehmen und auffüllen', 'Anlegen und ändern'] },
   kalender: { name: 'Fahrzeugkalender', jeArtikel: false, stufen: ['Nicht sichtbar', 'Ansehen', 'Reservieren', 'Auch fremde Reservierungen löschen'] },
   einstellungen: { name: 'Einstellungen', jeArtikel: false, stufen: ['Nicht sichtbar', 'Kategorien, Fristen und Benachrichtigungen ändern'] },
+  protokoll: { name: 'Protokoll', jeArtikel: false, stufen: ['Nicht sichtbar', 'Alles ansehen, auch Namen'] },
 } as const;
 
 export type Bereich = keyof typeof BEREICHE;

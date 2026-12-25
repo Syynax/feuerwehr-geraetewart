@@ -39,7 +39,7 @@ test('Ohne Nummer vergibt das Programm die nächste freie, auch bei Serien', () 
   assert.equal(b.legeArtikelAn(d, { kategorieId: c, nummer: 'C-007' }, 'T').nummer, 'C-007');
   b.legeArtikelAn(d, { kategorieId: kat(d, 'Sonstiges').id, nummer: 'X-1', barcode: 'c-009' }, 'T');
   assert.deepEqual(b.legeSerieAn(d, { kategorieId: c, anzahl: 3 }, 'T').map(a => a.nummer), ['C-008', 'C-010', 'C-011']);
-  const ohneKuerzel = b.speichereKategorie(d, null, { name: 'Zelt', art: 'geraet', praefix: '', pruefarten: [] }).id;
+  const ohneKuerzel = b.speichereKategorie(d, null, { name: 'Zelt', art: 'geraet', praefix: '', pruefarten: [] }, 'Test').id;
   assert.equal(b.legeArtikelAn(d, { kategorieId: ohneKuerzel, nummer: '' }, 'T').nummer, 'ZEL-001');
 });
 
@@ -147,7 +147,7 @@ test('Fällt die Prüfung ganz weg, bleibt nichts für immer defekt', () => {
   const { d, k, a, pruefe, behebe } = mitGeraet();
   pruefe(false);
   behebe();
-  b.speichereKategorie(d, k.id, { ...k, pruefarten: [] });
+  b.speichereKategorie(d, k.id, { ...k, pruefarten: [] }, 'Test');
   assert.equal(a.status, 'einsatzbereit');
 });
 
@@ -190,8 +190,8 @@ test('Zwei bearbeiten dasselbe: Unberührtes bleibt, echte Überschneidung wird 
   assert.equal(a.standortId, zwei);
 
   const alt = structuredClone(k);
-  b.speichereKategorie(d, k.id, { ...alt, maxAlterJahre: 10, vorher: alt });
-  b.speichereKategorie(d, k.id, { ...alt, name: 'Rohre', vorher: alt });
+  b.speichereKategorie(d, k.id, { ...alt, maxAlterJahre: 10, vorher: alt }, 'Test');
+  b.speichereKategorie(d, k.id, { ...alt, name: 'Rohre', vorher: alt }, 'Test');
   assert.deepEqual([k.name, k.maxAlterJahre], ['Rohre', 10]);
 });
 
@@ -247,7 +247,7 @@ test('Schlauchpflege: Schritte lassen sich nicht überspringen', () => {
 test('Durchgefallener Schlauch wird auch ohne passende Prüfart defekt', () => {
   const { d, ids, status } = mitSchlaeuchen(1);
   const k = kat(d, 'C-Druckschlauch');
-  b.speichereKategorie(d, k.id, { ...k, pruefarten: [] });
+  b.speichereKategorie(d, k.id, { ...k, pruefarten: [] }, 'Test');
   b.schlauchpflege(d, { schritt: 'schmutzig', ids }, 'T');
   b.schlauchpflege(d, { schritt: 'gewaschen', ids, durchgefallen: ids, datum: heute() }, 'T');
   assert.deepEqual(status(), ['defekt']);

@@ -5,6 +5,7 @@ import path from 'path';
 import type { Request, Response, NextFunction } from 'express';
 import { ANMELDE_MODUS, BENUTZER, DATA_FILE, HA_ANMELDUNG, SITZUNGSDAUER_MS } from './config';
 import { haKonto, type HaBenutzer } from './haBenutzer';
+import type { Urheber } from './typen';
 import { erzeugeBremse } from './utils/bremse';
 
 /**
@@ -167,6 +168,8 @@ export function requireAuth(req: Request, res: Response, next: NextFunction): vo
     }
     res.locals.wer = person.name || 'Unbekannt';
     res.locals.schluessel = person.schluessel;
+    const weg: Urheber['weg'] = person.schluessel.startsWith('login:') || req.headers.authorization ? 'Anmeldung' : istSupervisor(req.socket.remoteAddress) ? 'Seitenleiste' : 'Ohne Anmeldung';
+    res.locals.weg = weg;
     next();
   }).catch(next);
 }

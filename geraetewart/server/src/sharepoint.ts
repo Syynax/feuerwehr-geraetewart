@@ -4,6 +4,7 @@ import { DATA_FILE, GRAPH_API, LOGIN_API, SHAREPOINT, type SharepointAngaben } f
 import { Eingabefehler } from './domain/eingabe';
 import { heute } from './domain/fristen';
 import { meldeUploadFehler } from './haNachrichten';
+import { protokoll } from './protokoll';
 import { lade } from './speicher';
 import type { Daten, SharepointStatus } from './typen';
 import { loadJsonFile, saveJsonFile } from './utils/fileStore';
@@ -11,8 +12,8 @@ import { loadJsonFile, saveJsonFile } from './utils/fileStore';
 /**
  * Lädt die Sicherung täglich nach SharePoint, angemeldet als App-Registrierung (Sites.Selected).
  *
- * Jede Datei trägt Datum und Uhrzeit im Namen: Es wird nie etwas überschrieben oder gelöscht, ein
- * kaputter Stand kann also keine gute Sicherung verdrängen.
+ * Dort liegen immer zwei Sicherungen: die aktuelle und die vom letzten Tag davor. Eine alte wird erst gelöscht, wenn die neue
+ * vollständig angekommen ist – sie wird dafür zurückgelesen und verglichen. Zu jeder gehört das Protokoll als zweite Datei.
  */
 
 const TAKT_MS = 60 * 60 * 1000;
@@ -28,8 +29,10 @@ interface Ablauf {
   /** Bilder, die schon dort liegen, und wo „dort“ war. Jedes wird nur einmal hochgeladen. */
   bilder: string[];
   bilderZiel: string;
+  dateien: string[];
+  aufraeumen: string | null;
 }
-const ANFANG: Ablauf = { zuletzt: null, fehler: null, fehlversuche: 0, gemeldetAm: null, bilder: [], bilderZiel: '' };
+const ANFANG: Ablauf = { zuletzt: null, fehler: null, fehlversuche: 0, gemeldetAm: null, bilder: [], bilderZiel: '', dateien: [], aufraeumen: null };
 
 const NAMEN: [feld: keyof SharepointAngaben, name: string][] = [
   ['website', 'Website'], ['mandant', 'Mandanten-ID'], ['anwendung', 'Anwendungs-ID'], ['schluessel', 'Schlüssel'],
@@ -99,7 +102,10 @@ function graphFehler(status: number): Eingabefehler {
   return new Eingabefehler(text, 502);
 }
 
-/** Meldet sich an und liefert die Funktion zum Hochladen. */
+interface Datei { id: string; name: string }
+type Inhalt = string | Buffer;
+
+/** Meldet sich an und liefert, was es zum Hochladen und Aufräumen braucht. */
 async function verbinde(a: SharepointAngaben) {
   const basis = ordnerTeile(a.ordner);
   const pfad = websitePfad(a.website);
@@ -107,15 +113,15 @@ async function verbinde(a: SharepointAngaben) {
 
   const site = await hole(`${GRAPH_API}/sites/${pfad}`, { headers: kopf }, 30);
   if (!site.ok) throw graphFehler(site.status);
-  const wurzel = `${GRAPH_API}/sites/${((await site.json()) as { id: string }).id}/drive/root`;
-  const adresse = (teile: string[]) => (teile.length > 0 ? `${wurzel}:/${teile.map(encodeURIComponent).join('/')}:` : wurzel);
+  const laufwerk = `${GRAPH_API}/sites/${((await site.json()) as { id: string }).id}/drive`;
+  const adresse = (teile: string[]) => (teile.length > 0 ? `${laufwerk}/root:/${teile.map(encodeURIComponent).join('/')}:` : `${laufwerk}/root`);
+  const art = (inhalt: Inhalt) => (typeof inhalt === 'string' ? 'text/plain' : 'image/jpeg');
 
-  return async (unterordner: string[], name: string, inhalt: string | Buffer): Promise<string> => {
+  const ladeHoch = async (unterordner: string[], name: string, inhalt: Inhalt): Promise<Datei & { link: string }> => {
     const ordner = [...basis, ...unterordner];
     const sende = () => hole(`${adresse([...ordner, name])}/content`, {
-      method: 'PUT', headers: { ...kopf, 'Content-Type': typeof inhalt === 'string' ? 'text/plain' : 'image/jpeg' },
-      body: typeof inhalt === 'string' ? inhalt : new Uint8Array(inhalt),
-    }, 120);
+      method: 'PUT', headers: { ...kopf, 'Content-Type': art(inhalt) }, body: typeof inhalt === 'string' ? inhalt : new Uint8Array(inhalt),
+    }, 300);
     let r = await sende();
     if (r.status === 404 && ordner.length > 0) {
       // Den Ordner gibt es noch nicht.
@@ -129,8 +135,59 @@ async function verbinde(a: SharepointAngaben) {
       r = await sende();
     }
     if (!r.ok) throw graphFehler(r.status);
-    return ((await r.json().catch(() => null)) as { webUrl?: string } | null)?.webUrl ?? '';
+    const datei = (await r.json().catch(() => null)) as { id?: string; webUrl?: string } | null;
+    return { id: datei?.id ?? '', name, link: datei?.webUrl ?? '' };
   };
+
+  return {
+    ladeHoch,
+    /** Liest die Datei zurück. Nur wenn sie Zeichen für Zeichen stimmt, ist sie sicher angekommen. */
+    async istAngekommen(unterordner: string[], name: string, inhalt: Inhalt): Promise<boolean> {
+      const r = await hole(`${adresse([...basis, ...unterordner, name])}/content`, { headers: kopf }, 300);
+      if (!r.ok) throw graphFehler(r.status);
+      return Buffer.from(await r.arrayBuffer()).equals(Buffer.from(inhalt as string));
+    },
+    async liste(unterordner: string[] = []): Promise<Datei[]> {
+      const alle: Datei[] = [];
+      let url: string | undefined = `${adresse([...basis, ...unterordner])}/children?$select=id,name,file&$top=200`;
+      while (url) {
+        const r: Response = await hole(url, { headers: kopf }, 60);
+        if (!r.ok) throw graphFehler(r.status);
+        const seite = await r.json() as { value: (Datei & { file?: object })[]; '@odata.nextLink'?: string };
+        alle.push(...seite.value.filter(d => d.file).map(({ id, name }) => ({ id, name })));
+        url = seite['@odata.nextLink'];
+      }
+      return alle;
+    },
+    /** Landet im Papierkorb der Website. */
+    async loesche(id: string): Promise<void> {
+      const r = await hole(`${laufwerk}/items/${encodeURIComponent(id)}`, { method: 'DELETE', headers: kopf }, 60);
+      if (!r.ok && r.status !== 404) throw graphFehler(r.status);
+    },
+  };
+}
+type Verbindung = Awaited<ReturnType<typeof verbinde>>;
+
+/** Nur Dateien, die dieses Programm so angelegt hat. Alles andere im Ordner bleibt unberührt. */
+const SICHERUNG = /^(geraetewart-(\d{4}-\d{2}-\d{2})-\d{4})(\.json|-protokoll\.jsonl)$/;
+
+/** Welche Sicherungen bleiben: die eben hochgeladene und die jüngste von einem anderen Tag. Von heute gibt es also nur eine. */
+export function teileAuf(namen: string[], neu: string): { bleibt: string[]; weg: string[] } {
+  const teile = namen.flatMap(name => { const t = SICHERUNG.exec(name); return t ? [{ name, stamm: t[1], tag: t[2], bestand: t[3] === '.json' }] : []; });
+  const tag = teile.find(t => t.stamm === neu)?.tag;
+  const vorige = teile.filter(t => t.bestand && t.tag !== tag).map(t => t.stamm).sort().at(-1);
+  const bleibt = (stamm: string) => stamm === neu || stamm === vorige;
+  return { bleibt: teile.filter(t => t.bestand && bleibt(t.stamm)).map(t => t.name).sort().reverse(), weg: teile.filter(t => !bleibt(t.stamm)).map(t => t.name) };
+}
+
+async function raeumeAuf(v: Verbindung, neu: string): Promise<string[]> {
+  const dateien = await v.liste();
+  const { bleibt, weg } = teileAuf(dateien.map(d => d.name), neu);
+  // Fehlt die neue in der Liste, stimmt etwas nicht. Dann lieber alles liegen lassen.
+  if (!bleibt.includes(`${neu}.json`)) throw new Error('Die neue Sicherung steht noch nicht in der Liste.');
+  for (const d of dateien.filter(x => weg.includes(x.name))) await v.loesche(d.id);
+  if (weg.length > 0) console.log(`SharePoint: ${weg.length} alte Dateien gelöscht`);
+  return bleibt;
 }
 
 const zwei = (n: number) => String(n).padStart(2, '0');
@@ -142,9 +199,10 @@ interface Umgebung {
   /** Liefert, ob die Nachricht angekommen ist. */
   melde: (d: Daten, text: string) => Promise<boolean>;
   bild: (id: string) => Promise<Buffer | null>;
+  protokoll: () => Promise<string>;
 }
 
-export function erzeugeSharepoint({ angaben, statusDatei, lade: ladeDaten, melde, bild }: Umgebung) {
+export function erzeugeSharepoint({ angaben, statusDatei, lade: ladeDaten, melde, bild, protokoll: liesProtokoll }: Umgebung) {
   const fehlt = NAMEN.filter(([feld]) => !angaben[feld]).map(([, name]) => name);
   let laeuft = false;
 
@@ -161,22 +219,42 @@ export function erzeugeSharepoint({ angaben, statusDatei, lade: ladeDaten, melde
     const bilderZiel = `${angaben.website}|${angaben.ordner}`;
     const bilder = alt.bilderZiel === bilderZiel ? [...alt.bilder] : [];
     let neu: Ablauf;
+    let v: Verbindung | null = null;
+    const hochgeladen: Datei[] = [];
     try {
-      const datei = `geraetewart-${heute(jetzt)}-${zwei(jetzt.getHours())}${zwei(jetzt.getMinutes())}.json`;
-      const ladeHoch = await verbinde(angaben);
+      const stamm = `geraetewart-${heute(jetzt)}-${zwei(jetzt.getHours())}${zwei(jetzt.getMinutes())}`;
+      const datei = `${stamm}.json`;
+      v = await verbinde(angaben);
       // Zuerst die Bilder: Liegt die Sicherung dort, sind auch alle da, die sie nennt.
       for (const id of d.maengel.flatMap(m => m.bilder)) {
         const inhalt = bilder.includes(id) ? null : await bild(id);
         if (!inhalt) continue;
-        await ladeHoch(['Bilder'], `${id}.jpg`, inhalt);
+        await v.ladeHoch(['Bilder'], `${id}.jpg`, inhalt);
         bilder.push(id);
       }
-      const link = await ladeHoch([], datei, JSON.stringify(d, null, 2));
+      let link = '';
+      for (const [name, inhalt] of [[`${stamm}-protokoll.jsonl`, await liesProtokoll()], [datei, JSON.stringify(d, null, 2)]] as const) {
+        if (inhalt === '') continue;
+        const abgelegt = await v.ladeHoch([], name, inhalt);
+        // Zweimal in derselben Minute trifft es dieselbe Datei. Die gehört dann nicht zu den missglückten.
+        if (!alt.dateien.includes(datei)) hochgeladen.push(abgelegt);
+        if (!await v.istAngekommen([], name, inhalt)) throw new Eingabefehler('Die Sicherung ist nicht vollständig in SharePoint angekommen. Die vorigen liegen dort noch.', 502);
+        link = abgelegt.link;
+      }
       neu = { ...ANFANG, zuletzt: { zeit: jetzt.toISOString(), datei, link } };
       console.log(`Sicherung nach SharePoint hochgeladen: ${datei}`);
+      try {
+        neu.dateien = await raeumeAuf(v, stamm);
+      } catch (err) {
+        console.warn('SharePoint: Alte Sicherungen nicht gelöscht:', err instanceof Error ? err.message : err);
+        neu.dateien = [datei, ...alt.dateien.filter(n => n !== datei)];
+        neu.aufraeumen = 'Die Sicherung ist angekommen, aber alte ließen sich nicht löschen. Beim nächsten Mal wird es wieder versucht.';
+      }
     } catch (err) {
       const text = err instanceof Eingabefehler ? err.message : 'Unerwarteter Fehler beim Hochladen.';
       console.warn('Sicherung nicht nach SharePoint hochgeladen:', err instanceof Error ? err.message : err);
+      // Halb Angekommenes wieder weg, sonst läge mit jedem Versuch eine weitere Datei dort.
+      for (const h of hochgeladen) if (h.id) await v?.loesche(h.id).catch(() => {});
       neu = { ...alt, fehler: { zeit: jetzt.toISOString(), text }, fehlversuche: alt.fehlversuche + (automatisch ? 1 : 0) };
     }
     neu = { ...neu, bilder, bilderZiel };
@@ -185,8 +263,8 @@ export function erzeugeSharepoint({ angaben, statusDatei, lade: ladeDaten, melde
   };
 
   const status = async (): Promise<SharepointStatus> => {
-    const { zuletzt, fehler } = await lies();
-    return { eingerichtet: fehlt.length === 0, fehlt: fehlt.length === NAMEN.length ? [] : fehlt, ordner: angaben.ordner, zuletzt, fehler };
+    const { zuletzt, fehler, dateien, aufraeumen } = await lies();
+    return { eingerichtet: fehlt.length === 0, fehlt: fehlt.length === NAMEN.length ? [] : fehlt, ordner: angaben.ordner, zuletzt, fehler, dateien, aufraeumen };
   };
 
   return {
@@ -232,7 +310,7 @@ export function erzeugeSharepoint({ angaben, statusDatei, lade: ladeDaten, melde
 }
 
 export const sharepoint = erzeugeSharepoint({
-  angaben: SHAREPOINT, statusDatei: path.join(path.dirname(DATA_FILE), 'sharepoint.json'), lade, melde: meldeUploadFehler, bild: liesBild,
+  angaben: SHAREPOINT, statusDatei: path.join(path.dirname(DATA_FILE), 'sharepoint.json'), lade, melde: meldeUploadFehler, bild: liesBild, protokoll: protokoll.text,
 });
 
 export function starteSharepoint(): void {

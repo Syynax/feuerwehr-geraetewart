@@ -92,3 +92,12 @@ function leseBenutzer(wert: unknown): Benutzer[] {
 
 export const BENUTZER = leseBenutzer(optionen.benutzer);
 export const SITZUNGSDAUER_MS = ganz(optionen.sitzungsdauer_tage, 30, 1, 365) * 24 * 60 * 60 * 1000;
+
+/** Aus package.json, gleich mit der Version des Add-ons. */
+export const VERSION = ((): string => {
+  try {
+    return (JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf-8')) as { version: string }).version;
+  } catch {
+    return 'unbekannt';
+  }
+})();

@@ -42,7 +42,7 @@ test('Zweiter Import ändert nichts am Bestand', () => {
 test('Vorhandene Artikel und ihre Fristen bleiben, abweichende Kategorie wird getrennt angelegt', () => {
   const quelle = leererBestand();
   const fremd = kat(quelle, 'Motorsäge');
-  b.speichereKategorie(quelle, fremd.id, { ...fremd, pruefarten: [{ name: 'Sichtprüfung', intervallMonate: 3, checkliste: [] }] });
+  b.speichereKategorie(quelle, fremd.id, { ...fremd, pruefarten: [{ name: 'Sichtprüfung', intervallMonate: 3, checkliste: [] }] }, 'Test');
   b.legeArtikelAn(quelle, { kategorieId: fremd.id, nummer: 'MS-1', bezeichnung: 'Fremd' }, 'T');
   b.legeArtikelAn(quelle, { kategorieId: fremd.id, nummer: 'MS-2', startPruefungen: { [kat(quelle, 'Motorsäge').pruefarten[0].id]: '2026-01-15' } }, 'T');
 
@@ -60,7 +60,7 @@ test('Vorhandene Artikel und ihre Fristen bleiben, abweichende Kategorie wird ge
 test('Unbenutzte Vorlage übernimmt die Prüfungen aus der Datei', () => {
   const quelle = leererBestand();
   const k = kat(quelle, 'Feuerlöscher');
-  b.speichereKategorie(quelle, k.id, { ...k, pruefarten: [{ name: 'Sichtprüfung', intervallMonate: 12, checkliste: [] }] });
+  b.speichereKategorie(quelle, k.id, { ...k, pruefarten: [{ name: 'Sichtprüfung', intervallMonate: 12, checkliste: [] }] }, 'Test');
   b.legeArtikelAn(quelle, { kategorieId: k.id, nummer: 'F-1' }, 'T');
   const d = leererBestand();
   assert.deepEqual(importiere(d, quelle, 'T').kategorienAngepasst, ['Feuerlöscher']);

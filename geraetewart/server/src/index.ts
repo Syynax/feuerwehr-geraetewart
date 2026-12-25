@@ -1,12 +1,14 @@
 import fs from 'fs/promises';
 import path from 'path';
+import { raeumeAnmeldungen } from './anmeldungen';
 import { app } from './app';
 import { starteBilderAufraeumen } from './bilder';
 import { ANMELDE_MODUS, AUTOMATISCHE_SICHERUNG, BENUTZER, DATA_FILE, PORT, SICHERUNGEN_BEHALTEN } from './config';
 import { starteNachrichten } from './haNachrichten';
 import { starteSensoren } from './haSensoren';
 import { starteSharepoint } from './sharepoint';
-import { aendere, beiAenderung, lade } from './speicher';
+import { aendere, beiAenderung, lade, starteProtokoll } from './speicher';
+import { merkeEinstellungen } from './optionenProtokoll';
 import { DatenDefektError, laufendeSchreibvorgaenge, raeumeAbbruchReste } from './utils/fileStore';
 import { raeumeImportSicherungen, sicherungsOrdner, starteSicherungsTakt } from './utils/sicherung';
 
@@ -17,6 +19,12 @@ async function start() {
 
   const daten = await lade();
   console.log(`Bestand: ${daten.artikel.length} Artikel, ${daten.pruefungen.length} Prüfungen`);
+
+  await starteProtokoll();
+  await merkeEinstellungen().catch(err => console.warn('Protokoll:', err instanceof Error ? err.message : err));
+  const raeume = () => void raeumeAnmeldungen().catch(err => console.warn('Anmeldungen nicht aufgeräumt:', err instanceof Error ? err.message : err));
+  raeume();
+  setInterval(raeume, 24 * 60 * 60 * 1000).unref();
 
   if (AUTOMATISCHE_SICHERUNG) {
     starteSicherungsTakt(DATA_FILE, SICHERUNGEN_BEHALTEN);

@@ -98,13 +98,13 @@ test('Gleichzeitige Änderungen gehen nicht verloren', async () => {
 test('Beispieldaten nur in leeren Bestand; kaputte Sicherung ändert nichts', async () => {
   assert.equal((await ruf('POST', '/beispieldaten')).status, 409);
   const vorher = fs.readFileSync(datei, 'utf-8');
-  assert.equal((await ruf('POST', '/sicherung', { version: 1 })).status, 400);
+  assert.equal((await ruf('POST', '/sicherung', { daten: { version: 1 }, grund: 'Test' })).status, 400);
   assert.equal(fs.readFileSync(datei, 'utf-8'), vorher);
 });
 
 test('Sicherung einspielen legt den alten Stand daneben', async () => {
   const sicherung = (await ruf('GET', '/sicherung')).daten;
-  assert.equal((await ruf('POST', '/sicherung', sicherung)).status, 200);
+  assert.equal((await ruf('POST', '/sicherung', { daten: sicherung, grund: 'Test' })).status, 200);
   assert.ok(fs.readdirSync(ordner).some(n => n.startsWith('geraetewart.json.backup-')));
 });
 

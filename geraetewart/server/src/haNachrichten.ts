@@ -2,6 +2,8 @@ import { HA_API, SUPERVISOR_TOKEN } from './config';
 import { bericht, geraete, istDran, mangelText } from './domain/benachrichtigung';
 import { Eingabefehler } from './domain/eingabe';
 import { heute } from './domain/fristen';
+import { PROGRAMM } from './protokoll';
+import type { Vorgang } from './speicher';
 import type { Daten, Nachrichtenziel } from './typen';
 
 /** Verschickt Nachrichten über die notify-Dienste von Home Assistant, etwa an die Handy-App. */
@@ -76,7 +78,7 @@ export async function sendeNachricht(dienst: string, message: string): Promise<v
   await rufeHa(`/services/notify/${dienst}`, { title: TITEL, message });
 }
 
-type Aendere = (aktion: (d: Daten) => void) => Promise<void>;
+type Aendere = (aktion: (d: Daten) => void, vorgang: Vorgang) => Promise<void>;
 
 /** Schickt an alle zugleich und nennt die Geräte, bei denen es nicht geklappt hat. */
 async function sendeAnAlle(dienste: string[], message: string): Promise<string[]> {
@@ -127,7 +129,7 @@ export function erzeugeVersand(lade: () => Promise<Daten>, aendere: Aendere): (j
             await aendere(x => {
               const eintrag = x.benachrichtigungen.find(b => b.id === n.id);
               if (eintrag) eintrag.zuletzt = tag;
-            });
+            }, { aktion: 'Nachricht verschickt', wer: PROGRAMM });
           }
         } catch (err) {
           pause.set(n.id, jetzt.getTime() + PAUSE_MS);

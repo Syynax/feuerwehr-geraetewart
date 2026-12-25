@@ -1,5 +1,16 @@
 # Änderungen
 
+## 1.13.0
+
+- **Protokoll**: Jede Änderung steht dort mit Konto, Zeit, altem und neuem Wert, auch Gelöschtes. Prüfsummen zeigen, ob später jemand
+  etwas daran geändert hat. Sichtbar für Administratoren und mit dem neuen Recht „Protokoll“.
+- **SharePoint**: Dort liegen jetzt immer zwei Sicherungen, die aktuelle und die vom letzten Tag davor. **Ältere löscht das Add-on**, aber
+  erst, wenn die neue vollständig angekommen ist. Das Protokoll liegt als eigene Datei daneben. Laden mehrere Installationen
+  auf dieselbe Website hoch, braucht jede ihren eigenen Ordner.
+- **Sicherung einspielen** nimmt keine Prüfungen und Mängel mehr weg. Was in der Sicherung fehlt, bleibt erhalten; ein Grund ist Pflicht.
+- **Verlauf** nennt bei Änderungen den alten und den neuen Wert. Er zeigt auch, wenn ein Gerät einsatzbereit wird, weil eine Prüfung in
+  der Kategorie entfallen ist.
+
 ## 1.12.0
 
 - **Kurze Einführung**: Wer das Programm zum ersten Mal öffnet, bekommt auf der Übersicht eine Einführung angeboten. Sie zeigt in etwa einer Minute die wichtigsten Knöpfe, passend zu den eigenen Rechten, und speichert dabei nichts.

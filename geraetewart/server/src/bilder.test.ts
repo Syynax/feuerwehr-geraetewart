@@ -87,10 +87,10 @@ test('Über die ID kommt man an keine andere Datei', async () => {
   for (const id of ['..%2F..%2Foptions', '..%2Fgeraetewart.json', 'x', '0'.repeat(32)]) assert.ok([403, 404].includes((await hole('Chefin', 'GET', `/bilder/${id}`)).status), id);
   const boese = daten() as any;
   boese.maengel[0].bilder = ['../../options'];
-  assert.equal((await ruf('Chefin', 'POST', '/sicherung', boese)).status, 400);
+  assert.equal((await ruf('Chefin', 'POST', '/sicherung', { daten: boese, grund: 'Test' })).status, 400);
   const doppelt = daten();
   doppelt.maengel[0].bilder = ['a'.repeat(32), 'a'.repeat(32)];
-  assert.equal((await ruf('Chefin', 'POST', '/sicherung', doppelt)).status, 400);
+  assert.equal((await ruf('Chefin', 'POST', '/sicherung', { daten: doppelt, grund: 'Test' })).status, 400);
 });
 
 test('Sicherung einspielen: Bilder kommen einzeln zurück', async () => {
@@ -98,7 +98,7 @@ test('Sicherung einspielen: Bilder kommen einzeln zurück', async () => {
   const [bild] = mangel(id).bilder;
   fs.unlinkSync(path.join(ordner, 'bilder', `${bild}.jpg`));
   assert.equal((await hole('Chefin', 'GET', `/bilder/${bild}`)).status, 404);
-  assert.equal((await ruf('Chefin', 'POST', '/sicherung', daten())).status, 200);
+  assert.equal((await ruf('Chefin', 'POST', '/sicherung', { daten: daten(), grund: 'Test' })).status, 200);
   assert.equal((await ruf('Chefin', 'PUT', `/bilder/${bild}`, { inhalt: Buffer.from('nein!').toString('base64') })).status, 400);
   assert.equal((await ruf('Chefin', 'PUT', `/bilder/${bild}`, { inhalt: JPEG('weg') })).status, 200);
   assert.equal((await ruf('Chefin', 'PUT', `/bilder/${bild}`, { inhalt: JPEG('anders') })).status, 200);

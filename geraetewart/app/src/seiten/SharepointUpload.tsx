@@ -40,7 +40,9 @@ export function SharepointUpload() {
         )}
         <p>Lädt jeden Tag eine Sicherung {status.ordner ? <>in den Ordner <strong>{status.ordner}</strong></> : 'in die Dokumente der Website'} hoch.{' '}
           {status.zuletzt ? <>Zuletzt am {zeitDe(status.zuletzt.zeit)} Uhr{status.zuletzt.link && <> (<a href={status.zuletzt.link} target="_blank" rel="noreferrer">öffnen</a>)</>}.</>
-            : 'Bisher wurde noch nichts hochgeladen.'}</p>
+            : 'Bisher wurde noch nichts hochgeladen.'} Dort bleiben immer zwei: die aktuelle und die vom letzten Tag davor.</p>
+        {status.dateien.length > 0 && <p className="blass">Liegt gerade dort: {status.dateien.join(', ')}</p>}
+        {status.aufraeumen && <p className="hinweis gelb">{status.aufraeumen}</p>}
         <Knopf icon="cloud-arrow-up" disabled={laeuft} onClick={() => void hoch()}>{laeuft ? 'Wird hochgeladen …' : 'Jetzt hochladen'}</Knopf>
       </>}
     </>

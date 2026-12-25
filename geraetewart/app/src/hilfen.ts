@@ -101,7 +101,7 @@ export function findeCode(stand: Stand, code: string): ArtikelAnsicht | undefine
   return c ? stand.artikel.find(a => [a.nummer, ...barcodesVon(a)].some(x => x.toLowerCase() === c)) : undefined;
 }
 
-export function ladeHerunter(name: string, inhalt: string | string[], typ: string): void {
+export function ladeHerunter(name: string, inhalt: BlobPart | BlobPart[], typ: string): void {
   const url = URL.createObjectURL(new Blob([inhalt].flat(), { type: typ }));
   const a = document.createElement('a');
   a.href = url;

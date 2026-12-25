@@ -229,6 +229,72 @@ export interface Daten {
   rechte: Rechte;
 }
 
+// --- Protokoll ---------------------------------------------------------
+
+/** Wer eine Änderung ausgelöst hat. */
+export interface Urheber {
+  /** Schlüssel des Kontos, siehe `Person`. Leer ohne Anmeldung. */
+  konto: string;
+  name: string;
+  weg: 'Seitenleiste' | 'Anmeldung' | 'Ohne Anmeldung' | 'Automatisch';
+}
+
+/** Der Teil eines Eintrags, der Namen enthalten kann. */
+export interface ProtokollInhalt extends Urheber {
+  /** War das Rechtesystem eingeschaltet? Sonst durfte jeder alles. */
+  rechtesystem: boolean;
+  bezeichnung: string;
+  felder: { feld: string; alt: unknown; neu: unknown }[];
+  grund: string;
+}
+
+export interface ProtokollEintrag {
+  nr: number;
+  zeit: string;
+  aktion: string;
+  art: string;
+  id: number | string | null;
+  artikelId: number | null;
+  /** Nummer des ersten Eintrags derselben Aktion. */
+  vorgang: number;
+  inhaltHash: string;
+  vorgaenger: string;
+  hash: string;
+  /** Beides null, wenn der Inhalt nach Ablauf der Aufbewahrung gelöscht ist. */
+  salz: string | null;
+  inhalt: ProtokollInhalt | null;
+}
+
+export interface ProtokollPruefung {
+  eintraege: number;
+  seit: string | null;
+  letzter: { nr: number; hash: string } | null;
+  /** Erster Eintrag, der nicht passt; null, wenn alles stimmt. */
+  fehler: { nr: number; grund: string } | null;
+  /** Dateien mit Zeilen, die ein Absturz halb geschrieben hat. */
+  reste: number;
+}
+
+export interface Anmeldung {
+  zeit: string;
+  /** Leer bei einer Sperre. */
+  name: string;
+  konto: string;
+  /** gesperrt: zu viele Fehlversuche. */
+  ergebnis: 'angemeldet' | 'gesperrt';
+}
+
+/** Was beim Einspielen einer Sicherung aus dem jetzigen Bestand erhalten bleibt. */
+export interface Einspielvorschau {
+  artikel: number;
+  /** Die Sicherung gehört zu einem anderen Bestand und ersetzt den jetzigen ganz. */
+  fremd: boolean;
+  pruefungen: number;
+  maengel: number;
+  /** Geräte mit Prüfungen oder Mängeln, die in der Sicherung fehlen. Sie kommen ausgemustert zurück. */
+  geraete: string[];
+}
+
 /** Notify-Dienst in Home Assistant, der Nachrichten annimmt. */
 export interface Nachrichtenziel { dienst: string; name: string }
 
@@ -238,6 +304,10 @@ export interface SharepointStatus {
   fehlt: string[];
   ordner: string;
   zuletzt: { zeit: string; datei: string; link: string } | null;
+  /** Sicherungen, die dort gerade liegen, neueste zuerst. */
+  dateien: string[];
+  /** Alte Sicherungen ließen sich nicht löschen. */
+  aufraeumen: string | null;
   /** Letzter Fehlschlag; null, sobald es wieder geklappt hat. */
   fehler: { zeit: string; text: string } | null;
 }

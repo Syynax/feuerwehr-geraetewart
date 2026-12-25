@@ -55,10 +55,12 @@ export async function liesBild(id: string): Promise<Buffer | null> {
   }
 }
 
-/** Nach dem Einspielen einer Sicherung. Vorhandene Bilder bleiben, wie sie sind. */
-export async function stelleBildWiederHer(id: string, wert: unknown): Promise<void> {
+/** Nach dem Einspielen einer Sicherung. Vorhandene Bilder bleiben, wie sie sind. Liefert, ob es gefehlt hat. */
+export async function stelleBildWiederHer(id: string, wert: unknown): Promise<boolean> {
   const inhalt = entschluessle(wert);
-  if (!(await liesBild(id))) await schreibe(id, inhalt);
+  if (await liesBild(id)) return false;
+  await schreibe(id, inhalt);
+  return true;
 }
 
 export async function loescheBilder(ids: string[]): Promise<void> {

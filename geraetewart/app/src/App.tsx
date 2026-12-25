@@ -12,6 +12,7 @@ import { Inventar } from './seiten/Inventar';
 import { Kalender } from './seiten/Kalender';
 import { Maengel } from './seiten/Maengel';
 import { Material } from './seiten/Material';
+import { Protokoll } from './seiten/Protokoll';
 import { Pruefungen } from './seiten/Pruefungen';
 import { Rechte } from './seiten/Rechte';
 import { Schlauchpflege } from './seiten/Schlauchpflege';
@@ -94,6 +95,7 @@ const MENUE: [ziel: string, name: string, icon: string][] = [
   ['material', 'Material', 'boxes-stacked'],
   ['kalender', 'Kalender', 'calendar-days'],
   ['anlernen', 'Barcodes anlernen', 'barcode'],
+  ['protokoll', 'Protokoll', 'clock-rotate-left'],
   ['rechte', 'Personen & Rechte', 'user-shield'],
   ['einstellungen', 'Einstellungen', 'gear'],
 ];
@@ -108,6 +110,7 @@ const SICHTBAR: Record<string, (darf: Darf, admin: boolean) => boolean> = {
   material: darf => darf('material', 1),
   kalender: darf => darf('kalender', 1),
   anlernen: darf => darf.irgendwo('bestand', 3),
+  protokoll: darf => darf('protokoll', 1),
   rechte: (_darf, admin) => admin,
 };
 /** Auf dem Handy unten sichtbar, in dieser Reihenfolge; der Rest steht im Menü. */
@@ -160,6 +163,7 @@ function seite([bereich, zusatz]: string[]): ReactNode {
     case 'material': return <Material />;
     case 'kalender': return <Kalender />;
     case 'anlernen': return <Anlernen key={zusatz} start={zusatz} />;
+    case 'protokoll': return <Protokoll key={zusatz} artikelId={Number(zusatz) || null} />;
     case 'rechte': return <Rechte />;
     case 'einstellungen': return <Einstellungen />;
     default: return <Uebersicht />;
