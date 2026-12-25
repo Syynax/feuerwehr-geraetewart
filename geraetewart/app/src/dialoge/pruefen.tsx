@@ -162,7 +162,7 @@ export function MangelFormular({ artikel }: { artikel: ArtikelAnsicht }) {
       <Textfeld label="Was ist kaputt?" required autoFocus wert={beschreibung} setze={setBeschreibung} maxLength={2000} />
       <BildWahl bilder={bilder} setze={setBilder} />
       <Feld label="Gemeldet von" required wert={von} setze={setVon} maxLength={80} />
-      <Haken label="Kleinigkeit – bleibt trotzdem einsatzbereit" wert={imDienst} setze={setImDienst} />
+      <Haken label="Weiter einsatzbereit" wert={imDienst} setze={setImDienst} />
     </Formular>
   );
 }

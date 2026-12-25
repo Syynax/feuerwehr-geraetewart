@@ -360,6 +360,7 @@ api.post('/import', mitRecht(nurAdmin, async (req, res) => {
 }));
 
 api.put('/nummern', aktion(ab('einstellungen', 1), (d, b) => { d.nummernZeigen = janein(objekt(b).zeigen, 'Nummern anzeigen'); }));
+api.put('/ausgabe', aktion(ab('einstellungen', 1), (d, b) => { d.ausgabeZeigen = janein(objekt(b).zeigen, 'Ausgeben anzeigen'); }));
 api.get('/benachrichtigungen/ziele', mitRecht(ab('einstellungen', 1), async (_req, res) => {
   res.json({ moeglich: nachrichtenMoeglich(), ziele: nachrichtenMoeglich() ? await ladeZiele() : [] });
 }));

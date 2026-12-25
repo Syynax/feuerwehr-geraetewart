@@ -41,6 +41,7 @@ export function sichtbarerStand(d: Daten, ich: Ich, schluessel: string, stichtag
     ich,
     heute: stichtag,
     nummernZeigen: d.nummernZeigen,
+    ausgabeZeigen: d.ausgabeZeigen,
     kategorien: d.kategorien.filter(k => hat('einstellungen', 1) || stufe(ich, 'bestand', k) >= 1),
     standorte: d.standorte.filter(s => allePlaetze || plaetze.has(s.id)),
     artikel,

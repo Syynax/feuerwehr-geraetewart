@@ -49,6 +49,7 @@ export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; ar
     bemerkung: artikel?.bemerkung ?? '',
   }));
   const [barcodes, setBarcodes] = useState(() => [...(artikel ? barcodesVon(artikel) : []), ...(barcode ? [barcode] : [])]);
+  const [barcodeMoeglich, setBarcodeMoeglich] = useState(artikel?.barcodeMoeglich ?? true);
   const [plan, setPlan] = useState(() => planVon(artikel));
   /** Unveränderte Fristen gehen gar nicht erst mit, damit sie nichts überschreiben. */
   const [planVorher] = useState(() => (artikel && kategorien.find(k => k.id === artikel.kategorieId) ? JSON.stringify(planDaten(plan, kategorien.find(k => k.id === artikel.kategorieId)!)) : ''));
@@ -58,6 +59,7 @@ export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; ar
   const kategorie = kategorien.find(k => k.id === Number(f.kategorieId));
   // Ein Scan kommt dazu, in das erste leere Feld.
   useHandscanner(code => {
+    if (!barcodeMoeglich) return meldung('Hier ist „Kann einen Barcode haben“ aus.', true);
     if (barcodes.some(b => b.trim().toLowerCase() === code.toLowerCase())) return meldung(`Barcode ${code} steht schon da`);
     setBarcodes(alt => [...alt.filter(b => b.trim()), code]);
     meldung(`Barcode ${code} übernommen`);
@@ -75,8 +77,9 @@ export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; ar
     const pruefplan = planDaten(plan, kategorie);
     const daten = {
       ...f,
-      barcode: barcodes[0] ?? '',
-      weitereBarcodes: barcodes.slice(1),
+      barcodeMoeglich,
+      barcode: barcodeMoeglich ? barcodes[0] ?? '' : '',
+      weitereBarcodes: barcodeMoeglich ? barcodes.slice(1) : [],
       // Ausgeblendet: Neue Nummern vergibt der Server, vorhandene bleiben.
       nummer: nummern ? f.nummer : artikel?.nummer ?? '',
       kategorieId: kategorie.id,
@@ -113,6 +116,10 @@ export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; ar
         <FachWahl standortId={f.standortId} wert={f.fach} setze={setze('fach')} />
       </div>
 
+      <Haken label={<><strong>Kann einen Barcode haben</strong><small>Aus, wenn kein Aufkleber darauf hält. Dann fehlt es unter „Barcodes anlernen“.</small></>}
+        wert={barcodeMoeglich} setze={setBarcodeMoeglich} />
+      {!barcodeMoeglich && artikel?.barcode && <p className="hinweis gelb">Beim Speichern wird der Barcode {barcodesVon(artikel).join(', ')} entfernt.</p>}
+
       {!artikel && !barcode && (
         <div className="kasten">
           <Haken label={`Gleich mehrere ${nummern ? 'mit fortlaufender Nummer ' : ''}anlegen`} wert={serie} setze={setSerie} />
@@ -129,12 +136,12 @@ export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; ar
       <details open={Boolean(artikel || barcode)}>
         <summary>Weitere Angaben</summary>
         <div className="felder">
-          {!serie && (barcodes.length > 0 ? barcodes : ['']).map((b, i) => (
+          {!serie && barcodeMoeglich && (barcodes.length > 0 ? barcodes : ['']).map((b, i) => (
             <Feld key={i} label={i === 0 ? 'Barcode' : `Barcode ${i + 1}`} wert={b} maxLength={100}
               setze={w => setBarcodes(alt => (alt.length > 0 ? alt.map((x, j) => (j === i ? w : x)) : [w]))}
               hilfe={i === 0 ? 'Nur nötig, wenn schon ein Etikett klebt. Viele auf einmal: „Barcodes anlernen“' : 'Zum Entfernen leeren'} />
           ))}
-          {!serie && barcodes.length > 0 && barcodes.every(b => b.trim()) && (
+          {!serie && barcodeMoeglich && barcodes.length > 0 && barcodes.every(b => b.trim()) && (
             <div className="feld-knopf"><Knopf icon="plus" onClick={() => setBarcodes(alt => [...alt, ''])}>Weiterer Barcode</Knopf></div>
           )}
           {!serie && <Feld label="Seriennummer" wert={f.seriennummer} setze={setze('seriennummer')} maxLength={200} />}

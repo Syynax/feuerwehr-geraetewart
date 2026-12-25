@@ -301,6 +301,10 @@ test('Gerätewart richtet ein, kommt aber nicht an Sicherung und Rechte', async 
   assert.equal((await ruf('Geraet', 'PUT', '/nummern', { zeigen: 'ja' })).status, 400);
   assert.equal((await ruf('Geraet', 'PUT', '/nummern', { zeigen: true })).status, 200);
   assert.equal((await stand('Schlauch')).nummernZeigen, true);
+  assert.equal((await ruf('Schlauch', 'PUT', '/ausgabe', { zeigen: false })).status, 403);
+  assert.equal((await ruf('Geraet', 'PUT', '/ausgabe', { zeigen: false })).status, 200);
+  assert.equal((await stand('Schlauch')).ausgabeZeigen, false);
+  assert.equal((await ruf('Geraet', 'PUT', '/ausgabe', { zeigen: true })).status, 200);
   for (const [m, p] of [['GET', '/sicherung'], ['POST', '/sicherung'], ['POST', '/import'], ['GET', '/rechte'], ['PUT', '/rechte'], ['PUT', '/rechte/personen'], ['GET', '/sharepoint']]) {
     assert.equal((await ruf('Geraet', m, p, m === 'GET' ? undefined : {})).status, 403, `${m} ${p}`);
   }

@@ -48,6 +48,8 @@ export interface Artikel {
   barcode: string;
   /** Für Artikel aus mehreren Stücken („2x …“). Leer, solange `barcode` leer ist. */
   weitereBarcodes: string[];
+  /** Aus bei allem, worauf kein Aufkleber hält. Dann hat der Artikel auch keinen und fehlt beim Anlernen. */
+  barcodeMoeglich: boolean;
   hersteller: string;
   seriennummer: string;
   baujahr: number | null;
@@ -222,6 +224,8 @@ export interface Daten {
   benachrichtigungen: Benachrichtigung[];
   /** Sind die Nummern (C-001) sichtbar? Vergeben werden sie immer. */
   nummernZeigen: boolean;
+  /** Gibt es „Ausgeben“? Was schon ausgegeben ist, bleibt auch sonst sichtbar, bis es zurück ist. */
+  ausgabeZeigen: boolean;
   rechte: Rechte;
 }
 
@@ -299,6 +303,7 @@ export interface Stand {
   ich: Ich;
   rechteAktiv: boolean;
   nummernZeigen: boolean;
+  ausgabeZeigen: boolean;
   heute: string;
   kategorien: Kategorie[];
   standorte: Standort[];

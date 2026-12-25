@@ -154,7 +154,7 @@ function BenachrichtigungFormular({ ziele, alt }: { ziele: Nachrichtenziel[]; al
       <TestKnopf dienste={alle} />
       <h3>Worüber</h3>
       <div>
-        {THEMEN.map(([t, text]) => <Haken key={t} label={text} wert={themen.includes(t)} setze={() => setThemen(l => schalte(l, t))} />)}
+        {THEMEN.filter(([t]) => t !== 'rueckgabe' || stand.ausgabeZeigen || alt?.themen.includes(t)).map(([t, text]) => <Haken key={t} label={text} wert={themen.includes(t)} setze={() => setThemen(l => schalte(l, t))} />)}
       </div>
       {themen.includes('bald') && <Feld label="Bald fällig: Tage im Voraus" type="number" min={1} max={365} required wert={vorlauf} setze={setVorlauf} />}
       <h3>Wann</h3>

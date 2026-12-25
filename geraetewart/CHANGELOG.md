@@ -1,5 +1,13 @@
 # Änderungen
 
+## 1.11.4
+
+- **Ausgeben ausblenden**: Wer nichts verleiht, schaltet die Funktion unter Einstellungen → Ausgeben an Personen ab. Was noch
+  ausgegeben ist, bleibt sichtbar, bis es zurückgenommen ist.
+- **Kann einen Barcode haben**: neues Häkchen beim Anlegen und Bearbeiten. Ist es aus, fehlt das Gerät unter „Barcodes anlernen“ und
+  bekommt keinen Barcode und kein Etikett. Bei allem Vorhandenen ist es an.
+- **Mangel melden**: Die Auswahl heißt nur noch „Weiter einsatzbereit“.
+
 ## 1.11.3
 
 - **A-Saugschläuche prüft der Gerätewart**: Wer nur eine Rolle für Schläuche hat, sieht dort die Fristen, kann aber keine Prüfung

@@ -35,6 +35,14 @@ bestandenen Prüfung. Ändern darf das, wer auch das Gerät ändern darf; es ste
   Ein eigenes Datum beim Gerät („Auszumustern am“) geht vor.
 - Haupt- und UVV-Untersuchung: das Fahrzeug zusätzlich als Gerät der Kategorie „Fahrzeug“ anlegen.
 
+## Ausgeben
+
+**Ausgeben** hält fest, wer ein Gerät oder einen Schlauch gerade hat, auf Wunsch mit Rückgabedatum. Der Platz bleibt eingetragen,
+dorthin kommt es mit **Zurücknehmen** wieder. Wechselt etwas seinen festen Platz, ist **Umlagern** richtig.
+
+Wer nichts verleiht, blendet die Funktion unter **Einstellungen → Ausgeben an Personen** aus. Was dann noch ausgegeben ist, bleibt
+sichtbar und lässt sich zurücknehmen. Der Verlauf bleibt erhalten.
+
 ## Daten importieren
 
 Unter **Einstellungen → Daten importieren** kommen Artikel aus einer Datei zum Bestand dazu, etwa aus einem anderen Programm.
@@ -91,6 +99,9 @@ Unter **Barcodes anlernen** bekommen Geräte und Schläuche ihre vorhandenen Auf
 
 Ein Gerät darf mehrere Barcodes haben, jeder öffnet dieselbe Akte. Beginnt der Name mit „2x“ (bis „10x“), bleibt das Gerät dran, bis
 so viele Aufkleber gescannt sind. Ein neuer Barcode kommt immer dazu; entfernen geht in der Akte unter **Bearbeiten**.
+
+Hält auf etwas kein Aufkleber, beim Anlegen oder unter **Bearbeiten** das Häkchen **Kann einen Barcode haben** entfernen. Dann steht es
+hier nicht mehr in der Liste. Ein vorhandener Barcode wird dabei entfernt.
 
 Ein Barcode gehört immer nur zu einem Gerät, doppelte lehnt das Programm ab. Ein Fehlgriff lässt sich unter „Gerade angelernt“
 zurücknehmen. Anlernen darf, wer den jeweiligen Artikel auch ändern darf.

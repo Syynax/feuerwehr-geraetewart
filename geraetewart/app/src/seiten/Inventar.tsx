@@ -9,13 +9,14 @@ import type { ArtikelAnsicht, ArtikelArt, Stand } from '../typen';
 import { Knopf, Leer, NaechsterTermin, Seite, StatusMarke, TabellenKennung, WahlFeld, nummerKlasse, useAuswahl } from '../ui';
 
 export function exportiere(stand: Stand, artikel: ArtikelAnsicht[], name: string): void {
+  const mitAusgabe = stand.ausgabeZeigen || artikel.some(a => a.ausgabe);
   ladeCsv(`${name}-${stand.heute}.csv`,
-    ['Name', ...(stand.nummernZeigen ? ['Nummer'] : []), 'Kategorie', 'Status', 'Standort', 'Fach', 'Ausgegeben an', 'Länge (m)', 'Hersteller', 'Seriennummer',
+    ['Name', ...(stand.nummernZeigen ? ['Nummer'] : []), 'Kategorie', 'Status', 'Standort', 'Fach', ...(mitAusgabe ? ['Ausgegeben an'] : []), 'Länge (m)', 'Hersteller', 'Seriennummer',
       'Baujahr', 'Barcode', 'Nächster Termin', 'Termin am', 'Bemerkung'],
     artikel.map(a => {
       const t = termine(a).at(0);
       return [a.bezeichnung, ...(stand.nummernZeigen ? [a.nummer] : []), stand.kategorien.find(k => k.id === a.kategorieId)!.name, STATUS_NAME[a.status],
-        standortName(stand, a.standortId), a.fach, a.ausgabe ? a.ausgabe.an || 'ja' : '', a.laenge, a.hersteller, a.seriennummer, a.baujahr, barcodesVon(a).join(', '),
+        standortName(stand, a.standortId), a.fach, ...(mitAusgabe ? [a.ausgabe ? a.ausgabe.an || 'ja' : ''] : []), a.laenge, a.hersteller, a.seriennummer, a.baujahr, barcodesVon(a).join(', '),
         t?.name ?? '', t ? (t.datum ? datumDe(t.datum) : 'nie geprüft') : '', a.bemerkung];
     }));
 }
@@ -25,7 +26,9 @@ export function Inventar({ art }: { art: ArtikelArt }) {
   const { stand, darf, oeffne, oeffneAkte, tue, gehe } = useApp();
   const schlauch = art === 'schlauch';
   const mitTermin = darf.irgendwo('pruefungen', 1, art);
-  const waehlbar = darf.irgendwo('bestand', 2, art) || darf.irgendwo('ausgabe', 2, art) || darf.irgendwo('pruefungen', 3, art)
+  // Ausgegebenes bleibt auffindbar, auch wenn das Ausgeben inzwischen abgeschaltet ist.
+  const mitAusgabe = stand.ausgabeZeigen || stand.artikel.some(a => a.art === art && a.ausgabe);
+  const waehlbar = darf.irgendwo('bestand', 2, art) || (stand.ausgabeZeigen && darf.irgendwo('ausgabe', 2, art)) || darf.irgendwo('pruefungen', 3, art)
     || (schlauch && darf.irgendwo('pflege', 2, art));
   const [suche, setSuche] = useState('');
   const [kategorie, setKategorie] = useState('');
@@ -70,7 +73,7 @@ export function Inventar({ art }: { art: ArtikelArt }) {
           <option value="einsatzbereit">Einsatzbereit</option>
           {schlauch && <><option value="schmutzig">Schmutzig</option><option value="trocknet">Trocknet</option></>}
           <option value="defekt">Defekt</option>
-          <option value="ausgegeben">Ausgegeben</option>
+          {(mitAusgabe || status === 'ausgegeben') && <option value="ausgegeben">Ausgegeben</option>}
           <option value="ausgemustert">Ausgemustert</option>
         </select>
       </div>
@@ -84,10 +87,10 @@ export function Inventar({ art }: { art: ArtikelArt }) {
             }}><span className="nur-breit">Zum Waschen</span><span className="nur-schmal">Waschen</span></Knopf>}
             {darf('pruefungen', 3, ...gewaehlt) && <Knopf icon="clipboard-check" onClick={() => oeffne(<PruefFormular artikel={gewaehlt} fertig={fertig} />)}>Prüfen</Knopf>}
             {darf('bestand', 2, ...gewaehlt) && <Knopf icon="right-left" onClick={() => oeffne(<UmlagernFormular artikel={gewaehlt} fertig={fertig} />)}>Umlagern</Knopf>}
-            {darf('ausgabe', 2, ...gewaehlt) && <Knopf icon="user" onClick={() => oeffne(<AusgebenFormular artikel={gewaehlt} fertig={fertig} />)}>Ausgeben</Knopf>}
+            {stand.ausgabeZeigen && darf('ausgabe', 2, ...gewaehlt) && <Knopf icon="user" onClick={() => oeffne(<AusgebenFormular artikel={gewaehlt} fertig={fertig} />)}>Ausgeben</Knopf>}
             {darf('bestand', 3, ...gewaehlt) && <Knopf icon="box-archive" onClick={() => oeffne(<AusmusternFormular artikel={gewaehlt} fertig={fertig} />)}>Ausmustern</Knopf>}
           </>}
-          {darf('bestand', 3, ...gewaehlt) && <Knopf icon="qrcode" onClick={() => oeffne(<Etiketten artikel={gewaehlt} />)}>Etiketten</Knopf>}
+          {darf('bestand', 3, ...gewaehlt) && gewaehlt.some(a => a.barcodeMoeglich) && <Knopf icon="qrcode" onClick={() => oeffne(<Etiketten artikel={gewaehlt.filter(a => a.barcodeMoeglich)} />)}>Etiketten</Knopf>}
           <Knopf icon="xmark" art="flach" aria-label="Auswahl aufheben" onClick={fertig} />
         </div>
       )}

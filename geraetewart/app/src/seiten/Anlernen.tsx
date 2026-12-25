@@ -39,7 +39,9 @@ export function Anlernen({ start }: { start?: string }) {
   // Ein zweiter Scan, solange der erste noch speichert, träfe sonst dasselbe Gerät.
   const laeuft = useRef(false);
 
-  const alle = stand.artikel.filter(a => a.status !== 'ausgemustert' && darf('bestand', 3, a));
+  const bearbeitbar = stand.artikel.filter(a => a.status !== 'ausgemustert' && darf('bestand', 3, a));
+  const alle = bearbeitbar.filter(a => a.barcodeMoeglich);
+  const ohne = bearbeitbar.length - alle.length;
   const liste = alle.filter(a => (auchFertige || fehlt(a)) && (!standort || a.standortId === (standort === 'ohne' ? null : Number(standort))) && passt(stand, a, suche))
     .sort((a, b) => ort(stand, a).localeCompare(ort(stand, b), 'de', { numeric: true }) || nachName(a, b));
   const aktuell = alle.find(a => a.id === aktuellId);
@@ -137,7 +139,7 @@ export function Anlernen({ start }: { start?: string }) {
 
       <section className="karte">
         <h2>{auchFertige ? 'Alle' : 'Noch anzulernen'} <small>{liste.length}</small></h2>
-        <p className="blass">{fertige} von {alle.length} sind fertig. Geräte mit „2x“ vor dem Namen brauchen zwei Barcodes.</p>
+        <p className="blass">{fertige} von {alle.length} sind fertig. Geräte mit „2x“ vor dem Namen brauchen zwei Barcodes.{ohne > 0 && ` Nicht dabei: ${ohne}, die keinen Barcode haben können.`}</p>
         <div className="filter offen">
           <input type="search" placeholder="Suchen …" aria-label="Liste durchsuchen" value={suche} onChange={e => setSuche(e.target.value)} />
           <select aria-label="Standort" value={standort} onChange={e => setStandort(e.target.value)}>

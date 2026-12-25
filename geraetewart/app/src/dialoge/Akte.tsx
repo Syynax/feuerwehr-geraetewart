@@ -58,10 +58,10 @@ export function Akte({ artikelId }: { artikelId: number }) {
             {darf('bestand', 2, a) && <Knopf icon="right-left" onClick={() => oeffne(<UmlagernFormular artikel={[a]} />)}>Umlagern</Knopf>}
             {darf('ausgabe', 2, a) && (a.ausgabe
               ? <Knopf icon="arrow-rotate-left" onClick={() => void tue('POST', '/rueckgabe', { ids: [a.id] }, 'Zurückgenommen')}>Zurücknehmen</Knopf>
-              : a.status === 'einsatzbereit' && <Knopf icon="user" onClick={() => oeffne(<AusgebenFormular artikel={[a]} />)}>Ausgeben</Knopf>)}
+              : stand.ausgabeZeigen && a.status === 'einsatzbereit' && <Knopf icon="user" onClick={() => oeffne(<AusgebenFormular artikel={[a]} />)}>Ausgeben</Knopf>)}
           </>}
           {darf('bestand', 3, a) && <><Knopf icon="pen" onClick={() => oeffne(<ArtikelFormular art={a.art} artikel={a} />)}>Bearbeiten</Knopf>
-          <Knopf icon="qrcode" onClick={() => oeffne(<Etiketten artikel={[a]} />)}>Etikett</Knopf></>}
+          {a.barcodeMoeglich && <Knopf icon="qrcode" onClick={() => oeffne(<Etiketten artikel={[a]} />)}>Etikett</Knopf>}</>}
         </div>
 
         {maengel.map(m => (

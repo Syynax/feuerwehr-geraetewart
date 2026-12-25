@@ -118,7 +118,7 @@ function pruefartFelder(d: Daten, p: Roh, bekannt: Pruefart[]): Pruefart {
 }
 
 const ARTIKEL_NAMEN: Partial<Record<keyof Artikel, string>> = {
-  kategorieId: 'Kategorie', nummer: 'Nummer', bezeichnung: 'Name', barcode: 'Barcode', weitereBarcodes: 'Weitere Barcodes', hersteller: 'Hersteller',
+  kategorieId: 'Kategorie', nummer: 'Nummer', bezeichnung: 'Name', barcode: 'Barcode', weitereBarcodes: 'Weitere Barcodes', barcodeMoeglich: 'Kann einen Barcode haben', hersteller: 'Hersteller',
   seriennummer: 'Seriennummer', baujahr: 'Baujahr', laenge: 'Länge', standortId: 'Standort', fach: 'Fach',
   bemerkung: 'Bemerkung', ausmusternAm: 'Ausmustern am', startPruefungen: 'Fristen', eigenePruefarten: 'Fristen', fristen: 'Fristen',
 };
@@ -188,6 +188,7 @@ export function aendereFristen(d: Daten, artikelId: number, eingabe: unknown, we
 
 function artikelFelder(d: Daten, roh: Roh, bisher: Artikel | null) {
   const kategorie = finde(d.kategorien, id(roh.kategorieId, 'Kategorie'), 'Diese Kategorie');
+  const barcodeMoeglich = janein(roh.barcodeMoeglich ?? bisher?.barcodeMoeglich ?? true, 'Kann einen Barcode haben');
   const startRoh = objekt(roh.startPruefungen ?? bisher?.startPruefungen ?? {}, 'Letzte Prüfungen');
   // Ohne Prüfplan (Beispieldaten, noch offene Seite von vor dem Update) bleiben Abweichungen unberührt.
   const plan: Pruefplan = roh.pruefplan !== undefined ? liesPruefplan(d, roh.pruefplan, kategorie, bisher) : {
@@ -202,7 +203,8 @@ function artikelFelder(d: Daten, roh: Roh, bisher: Artikel | null) {
     kategorieId: kategorie.id,
     nummer: text(roh.nummer, 'Nummer', { pflicht: true, max: 40 }),
     bezeichnung: text(roh.bezeichnung, 'Name') || kategorie.name,
-    ...liesBarcodes(roh),
+    barcodeMoeglich,
+    ...(barcodeMoeglich ? liesBarcodes(roh) : barcodeFelder([])),
     hersteller: text(roh.hersteller, 'Hersteller'),
     seriennummer: text(roh.seriennummer, 'Seriennummer'),
     baujahr: oderNull(roh.baujahr, w => ganzzahl(w, 'Baujahr', 1900, new Date().getFullYear() + 1)),
@@ -259,7 +261,7 @@ export function aendereArtikel(d: Daten, artikelId: number, eingabe: unknown, we
   const roh = objekt(eingabe);
   const neu = artikelFelder(d, { weitereBarcodes: artikel.weitereBarcodes, ...roh }, artikel);
   const jetzt = Object.fromEntries(Object.keys(neu).map(f => [f, artikel[f as keyof Artikel]])) as typeof neu;
-  const felder = fuehreZusammen(jetzt, neu, roh.vorher, ARTIKEL_NAMEN, [['standortId', 'fach'], ['barcode', 'weitereBarcodes'], ['kategorieId', ...PLAN]]);
+  const felder = fuehreZusammen(jetzt, neu, roh.vorher, ARTIKEL_NAMEN, [['standortId', 'fach'], ['barcode', 'weitereBarcodes', 'barcodeMoeglich'], ['kategorieId', ...PLAN]]);
   const alteArt = kategorieVon(d, artikel).art;
   if (finde(d.kategorien, felder.kategorieId, 'Diese Kategorie').art !== alteArt) {
     throw new Eingabefehler('Ein Schlauch kann nicht zum Gerät werden und umgekehrt.');
@@ -279,6 +281,7 @@ export function aendereArtikel(d: Daten, artikelId: number, eingabe: unknown, we
 /** Vorhandenen Aufkleber zuordnen. Er kommt immer dazu, ersetzt wird nie etwas. */
 export function lerneBarcodeAn(d: Daten, artikelId: number, eingabe: unknown, wer: string): void {
   const a = aktiv(d, findeArtikel(d, artikelId));
+  if (!a.barcodeMoeglich) throw new Eingabefehler(`${artikelName(d, a)} kann keinen Barcode haben. Das lässt sich in der Akte unter „Bearbeiten“ ändern.`, 409);
   const barcode = text(objekt(eingabe).barcode, 'Barcode', { pflicht: true, max: 100 });
   const bisher = barcodesVon(a);
   if (bisher.some(b => code(b) === code(barcode))) return;
@@ -343,6 +346,7 @@ export function reaktiviere(d: Daten, artikelId: number, wer: string): void {
 // --- Ausgabe an Personen -----------------------------------------------
 
 export function gebeAus(d: Daten, eingabe: unknown, wer: string): void {
+  if (!d.ausgabeZeigen) throw new Eingabefehler('Das Ausgeben ist in den Einstellungen abgeschaltet.', 409);
   const roh = objekt(eingabe);
   const an = text(roh.an, 'Ausgegeben an', { pflicht: true, max: 80 });
   const rueckgabeBis = oderNull(roh.rueckgabeBis, w => datum(w, 'Rückgabe bis'));
@@ -884,6 +888,8 @@ export function pruefeDaten(eingabe: unknown): Daten {
       eigenePruefarten: liste(a.eigenePruefarten ?? [], 'Prüfungen').map(pruefart), fristen,
       id: eindeutig(a.id), kategorieId, nummer, ...barcodes, standortId, startPruefungen,
       bezeichnung: text(a.bezeichnung, 'Name'),
+      // Fehlt bis Version 1.11.3.
+      barcodeMoeglich: a.barcodeMoeglich !== false,
       hersteller: text(a.hersteller, 'Hersteller'),
       seriennummer: text(a.seriennummer, 'Seriennummer'),
       baujahr: oderNull(a.baujahr, x => ganzzahl(x, 'Baujahr', 1900, 2200)),
@@ -995,5 +1001,5 @@ export function pruefeDaten(eingabe: unknown): Daten {
   let naechsteId = ganzzahl(roh.naechsteId, 'Nächste ID', 1, Number.MAX_SAFE_INTEGER);
   for (const n of ids) if (n >= naechsteId) naechsteId = n + 1;
 
-  return { version: 1, naechsteId, kategorien, standorte, artikel, pruefungen, maengel, material, reservierungen, verlauf, gruppen, benachrichtigungen, nummernZeigen: roh.nummernZeigen === true, rechte: pruefeRechte(roh.rechte, kategorien) };
+  return { version: 1, naechsteId, kategorien, standorte, artikel, pruefungen, maengel, material, reservierungen, verlauf, gruppen, benachrichtigungen, nummernZeigen: roh.nummernZeigen === true, ausgabeZeigen: roh.ausgabeZeigen !== false, rechte: pruefeRechte(roh.rechte, kategorien) };
 }

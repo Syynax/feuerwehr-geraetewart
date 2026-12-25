@@ -20,6 +20,7 @@ export function wendeSchemaAn(s: Schema = liesSchema()): void {
 
 export function Einstellungen() {
   const { stand, darf, sitzung, oeffne, sende, tue, meldung } = useApp();
+  const ausgegeben = stand.artikel.filter(a => a.ausgabe).length;
   const { admin, rollen } = stand.ich;
   const datei = useRef<HTMLInputElement>(null);
   const [schema, setSchema] = useState(liesSchema);
@@ -84,6 +85,14 @@ export function Einstellungen() {
         <Schalter label="Nummern" wert={stand.nummernZeigen ? 'an' : 'aus'} setze={w => void tue('PUT', '/nummern', { zeigen: w === 'an' }, w === 'an' ? 'Nummern werden angezeigt' : 'Nummern sind ausgeblendet')}
           optionen={[{ wert: 'aus', text: 'Ausgeblendet' }, { wert: 'an', text: 'Angezeigt' }]} />
         <p className="blass">Gilt für alle, auch in Listen, Ausdrucken und Benachrichtigungen. Ausgeblendete Nummern bleiben gespeichert. Heißen mehrere gleich, steht dann ihr Barcode dahinter.</p>
+      </section>
+
+      <section className="karte">
+        <h2>Ausgeben an Personen</h2>
+        <Schalter label="Ausgeben" wert={stand.ausgabeZeigen ? 'an' : 'aus'} setze={w => void tue('PUT', '/ausgabe', { zeigen: w === 'an' }, w === 'an' ? 'Ausgeben wird angezeigt' : 'Ausgeben ist ausgeblendet')}
+          optionen={[{ wert: 'aus', text: 'Ausgeblendet' }, { wert: 'an', text: 'Angezeigt' }]} />
+        <p className="blass">Damit hält man fest, wer etwas ausgeliehen hat. Gilt für alle.{!stand.ausgabeZeigen && ausgegeben > 0
+          && ` Noch ${ausgegeben} ausgegeben: Das bleibt sichtbar, bis es zurückgenommen ist.`}</p>
       </section>
       </>}
 

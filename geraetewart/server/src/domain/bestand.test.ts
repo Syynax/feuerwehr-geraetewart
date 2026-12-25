@@ -203,6 +203,41 @@ test('Daten von vor dem Update: Saugschläuche prüft der Gerätewart, eine eige
   assert.ok(b.pruefeDaten(d).kategorien.every(k => !k.pruefungGeraetewart));
 });
 
+test('Kann keinen Barcode haben: vorhandener fällt weg, neuer wird abgelehnt, alte Daten dürfen weiter', () => {
+  const d = leererBestand();
+  const kategorieId = kat(d, 'Sonstiges').id;
+  const a = b.legeArtikelAn(d, { kategorieId, bezeichnung: 'Seil', barcode: '4711' }, 'T');
+  assert.equal(a.barcodeMoeglich, true);
+  const vorher = structuredClone(a);
+  b.aendereArtikel(d, a.id, { ...vorher, barcodeMoeglich: false, vorher }, 'T');
+  assert.deepEqual([a.barcode, a.weitereBarcodes, a.barcodeMoeglich], ['', [], false]);
+  assert.match(d.verlauf.at(-1)!.text, /Barcode/);
+  assert.throws(() => b.lerneBarcodeAn(d, a.id, { barcode: '4712' }, 'T'), /kann keinen Barcode/);
+  // Zwei gleichzeitig: Wer noch einen Barcode einträgt, erfährt davon.
+  assert.throws(() => b.aendereArtikel(d, a.id, { ...vorher, barcode: '4712', vorher }, 'T'), /inzwischen/);
+  // Eine Seite von vor dem Update schickt das Häkchen nicht mit und ändert es nicht.
+  const { barcodeMoeglich: _, ...alteSeite } = structuredClone(a);
+  b.aendereArtikel(d, a.id, { ...alteSeite, fach: 'G1' }, 'T');
+  assert.equal(a.barcodeMoeglich, false);
+  assert.equal(b.legeSerieAn(d, { kategorieId, anzahl: 2, barcodeMoeglich: false }, 'T').every(x => !x.barcodeMoeglich), true);
+  const e = JSON.parse(JSON.stringify(d));
+  assert.deepEqual(b.pruefeDaten(e), d);
+  delete e.artikel[0].barcodeMoeglich;
+  assert.equal(b.pruefeDaten(e).artikel[0].barcodeMoeglich, true);
+});
+
+test('Ausgeben abgeschaltet: nichts Neues, Ausgegebenes kommt zurück, alte Daten behalten die Funktion', () => {
+  const d = leererBestand();
+  const [eins, zwei] = [1, 2].map(() => b.legeArtikelAn(d, { kategorieId: kat(d, 'Sonstiges').id }, 'T').id);
+  b.gebeAus(d, { ids: [eins], an: 'Max' }, 'T');
+  d.ausgabeZeigen = false;
+  assert.throws(() => b.gebeAus(d, { ids: [zwei], an: 'Max' }, 'T'), /abgeschaltet/);
+  const { ausgabeZeigen: _, ...alt } = JSON.parse(JSON.stringify(d));
+  assert.deepEqual([b.pruefeDaten(JSON.parse(JSON.stringify(d))).ausgabeZeigen, b.pruefeDaten(alt).ausgabeZeigen], [false, true]);
+  b.nimmZurueck(d, { ids: [eins] }, 'T');
+  assert.equal(d.artikel[0].ausgabe, null);
+});
+
 test('Schlauchpflege: Schritte lassen sich nicht überspringen', () => {
   const { d, ids } = mitSchlaeuchen(1);
   assert.throws(() => b.schlauchpflege(d, { schritt: 'einlagern', ids }, 'T'), /passt nicht/);
