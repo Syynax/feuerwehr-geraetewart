@@ -4,6 +4,7 @@ import { app } from './app';
 import { ANMELDE_MODUS, AUTOMATISCHE_SICHERUNG, BENUTZER, DATA_FILE, PORT, SICHERUNGEN_BEHALTEN } from './config';
 import { starteNachrichten } from './haNachrichten';
 import { starteSensoren } from './haSensoren';
+import { starteSharepoint } from './sharepoint';
 import { aendere, beiAenderung, lade } from './speicher';
 import { DatenDefektError, laufendeSchreibvorgaenge, raeumeAbbruchReste } from './utils/fileStore';
 import { raeumeImportSicherungen, sicherungsOrdner, starteSicherungsTakt } from './utils/sicherung';
@@ -20,6 +21,7 @@ async function start() {
     starteSicherungsTakt(DATA_FILE, SICHERUNGEN_BEHALTEN);
     await raeumeImportSicherungen(DATA_FILE, SICHERUNGEN_BEHALTEN);
   }
+  starteSharepoint();
   const sensoren = starteSensoren(lade);
   const nachrichten = starteNachrichten(daten, lade, aendere);
   beiAenderung(d => { sensoren(d); nachrichten(d); });

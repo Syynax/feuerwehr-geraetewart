@@ -1,0 +1,16 @@
+configuration:
+  sharepoint_website:
+    name: "SharePoint: Website"
+    description: Adresse der Website, z. B. https://firma.sharepoint.com/sites/Sicherungen. Leer lassen, wenn nichts hochgeladen werden soll.
+  sharepoint_mandant_id:
+    name: "SharePoint: Mandanten-ID"
+    description: „Verzeichnis-ID (Mandant)“ von der Übersicht der App-Registrierung.
+  sharepoint_anwendungs_id:
+    name: "SharePoint: Anwendungs-ID"
+    description: „Anwendungs-ID (Client)“ von der Übersicht der App-Registrierung.
+  sharepoint_schluessel:
+    name: "SharePoint: Schlüssel"
+    description: Der „Wert“ des geheimen Clientschlüssels, nicht die „Geheime ID“. Er läuft nach höchstens 24 Monaten ab.
+  sharepoint_ordner:
+    name: "SharePoint: Ordner"
+    description: Ordner in den Dokumenten der Website. Ohne Angabe „Geraetewart“.

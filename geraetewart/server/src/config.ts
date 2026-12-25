@@ -45,6 +45,21 @@ export const HA_SENSOREN = optionen.ha_sensoren !== false;
 export const SUPERVISOR_TOKEN = process.env.SUPERVISOR_TOKEN ?? '';
 export const HA_API = process.env.HA_API ?? 'http://supervisor/core/api';
 
+// --- SharePoint --------------------------------------------------------
+
+export interface SharepointAngaben { website: string; mandant: string; anwendung: string; schluessel: string; ordner: string }
+
+export const SHAREPOINT: SharepointAngaben = {
+  website: text(optionen.sharepoint_website) ?? '',
+  mandant: text(optionen.sharepoint_mandant_id) ?? '',
+  anwendung: text(optionen.sharepoint_anwendungs_id) ?? '',
+  schluessel: text(optionen.sharepoint_schluessel) ?? '',
+  ordner: text(optionen.sharepoint_ordner) ?? 'Geraetewart',
+};
+/** Nur für Tests umstellbar. */
+export const LOGIN_API = process.env.LOGIN_API ?? 'https://login.microsoftonline.com';
+export const GRAPH_API = process.env.GRAPH_API ?? 'https://graph.microsoft.com/v1.0';
+
 // --- Anmeldung ---------------------------------------------------------
 
 export type AnmeldeModus = 'immer' | 'nur_direktzugriff' | 'aus';

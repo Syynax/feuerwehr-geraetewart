@@ -6,6 +6,7 @@ import type { ArtikelArt, Kategorie } from '../typen';
 import { Feld, Formular, Knopf, Schalter, Seite, Textfeld, Wahl } from '../ui';
 import { Benachrichtigungen } from './Benachrichtigungen';
 import { Datenimport } from './Datenimport';
+import { SharepointUpload } from './SharepointUpload';
 
 const FARBSCHEMA = 'geraetewart.farbschema';
 type Schema = 'auto' | 'hell' | 'dunkel';
@@ -78,6 +79,7 @@ export function Einstellungen() {
             e.target.value = '';
           }} />
         </div>
+        <SharepointUpload />
       </section>
 
       <section className="karte">

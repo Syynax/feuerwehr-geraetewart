@@ -1,0 +1,48 @@
+import { useEffect, useState } from 'react';
+import { ruf } from '../api';
+import { zeitDe } from '../hilfen';
+import { useApp } from '../kontext';
+import type { SharepointStatus } from '../typen';
+import { Knopf } from '../ui';
+
+/** Teil der Karte „Datensicherung“. Eingerichtet wird es in Home Assistant, damit der Schlüssel nie im Browser landet. */
+export function SharepointUpload() {
+  const { meldung } = useApp();
+  const [status, setStatus] = useState<SharepointStatus | null>(null);
+  const [laeuft, setLaeuft] = useState(false);
+  useEffect(() => { ruf<SharepointStatus>('GET', '/sharepoint').then(setStatus, () => undefined); }, []);
+  if (!status) return null;
+
+  const hoch = async () => {
+    setLaeuft(true);
+    try {
+      setStatus(await ruf<SharepointStatus>('POST', '/sharepoint/hochladen'));
+      meldung('Sicherung nach SharePoint hochgeladen');
+    } catch (err) {
+      const text = err instanceof Error ? err.message : String(err);
+      const neu = await ruf<SharepointStatus>('GET', '/sharepoint').catch(() => null);
+      if (neu) setStatus(neu);
+      // Den Grund nennt schon der Kasten.
+      meldung(neu?.fehler?.text === text ? 'Hochladen hat nicht geklappt' : text, true);
+    } finally {
+      setLaeuft(false);
+    }
+  };
+
+  return (
+    <>
+      <h3>SharePoint</h3>
+      {!status.eingerichtet && <p className="blass">Auf Wunsch lädt das Add-on die Sicherung jeden Tag nach SharePoint hoch. Eingerichtet wird das in Home Assistant in der Konfiguration des Add-ons.</p>}
+      {status.fehlt.length > 0 && <p className="hinweis gelb">In der Konfiguration des Add-ons fehlt noch: {status.fehlt.join(', ')}.</p>}
+      {status.eingerichtet && <>
+        {status.fehler && (
+          <div className="hinweis rot"><div><strong>Hat zuletzt nicht geklappt</strong> ({zeitDe(status.fehler.zeit)})<br />{status.fehler.text}</div></div>
+        )}
+        <p>Lädt jeden Tag eine Sicherung {status.ordner ? <>in den Ordner <strong>{status.ordner}</strong></> : 'in die Dokumente der Website'} hoch.{' '}
+          {status.zuletzt ? <>Zuletzt am {zeitDe(status.zuletzt.zeit)} Uhr{status.zuletzt.link && <> (<a href={status.zuletzt.link} target="_blank" rel="noreferrer">öffnen</a>)</>}.</>
+            : 'Bisher wurde noch nichts hochgeladen.'}</p>
+        <Knopf icon="cloud-arrow-up" disabled={laeuft} onClick={() => void hoch()}>{laeuft ? 'Wird hochgeladen …' : 'Jetzt hochladen'}</Knopf>
+      </>}
+    </>
+  );
+}

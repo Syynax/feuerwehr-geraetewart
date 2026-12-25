@@ -73,13 +73,15 @@ export function benachrichtigungFelder(eingabe: unknown, gruppen: Gruppe[]): Omi
     themen: [...new Set(liste(roh.themen, 'Themen').map(w => auswahl(w, 'Thema', THEMEN)))],
     vorlaufTage: ganzzahl(roh.vorlaufTage, 'Vorlauf (Tage)', 1, 365),
     mangelSofort: janein(roh.mangelSofort, 'Mangel sofort melden'),
+    // Fehlt bis Version 1.3.0.
+    uploadFehler: janein(roh.uploadFehler ?? false, 'SharePoint-Fehler melden'),
     zuletzt: oderNull(roh.zuletzt, w => datum(w, 'Zuletzt gesendet')),
   };
 }
 
 export function speichereBenachrichtigung(d: Daten, nid: number | null, eingabe: unknown, jetzt = new Date()): Benachrichtigung {
   const felder = benachrichtigungFelder(eingabe, d.gruppen);
-  if (!felder.mangelSofort && (felder.themen.length === 0 || felder.wochentage.length === 0)) {
+  if (!felder.mangelSofort && !felder.uploadFehler && (felder.themen.length === 0 || felder.wochentage.length === 0)) {
     throw new Eingabefehler('Bitte mindestens ein Thema und einen Wochentag wählen.');
   }
   // Ist die Uhrzeit heute schon vorbei, geht es erst beim nächsten Mal los.

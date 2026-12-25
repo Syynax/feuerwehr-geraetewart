@@ -63,6 +63,7 @@ Die Datei hat dasselbe Format wie eine Sicherung. Vor dem Übernehmen zeigt eine
 | `sitzungsdauer_tage` | So lange bleibt man angemeldet |
 | `ha_sensoren` | Kennzahlen als Sensoren melden |
 | `automatische_sicherung`, `sicherungen_behalten` | Tägliche Kopie der Daten und wie viele davon bleiben |
+| `sharepoint_…` | Sicherung täglich nach SharePoint hochladen, siehe unten |
 
 Der Punkt in der Seitenleiste ist für **alle Benutzer** von Home Assistant sichtbar. Wer ihn öffnet, darf alles: auch löschen,
 Einstellungen ändern und Sicherungen einspielen. Soll das nicht jeder, `anmeldung` auf `immer` stellen und nur den gewünschten
@@ -116,3 +117,27 @@ Sicherungen von Home Assistant enthalten, wenn das Add-on mit gesichert wird. **
 vorher unter **Einstellungen → Sicherung herunterladen**.
 
 Ist die Datei beschädigt, startet das Add-on absichtlich nicht, damit nichts überschrieben wird. Der Grund steht im Protokoll.
+
+### Sicherung nach SharePoint
+
+Nötig ist eine App-Registrierung in Entra ID mit der Anwendungsberechtigung `Sites.Selected` (Microsoft Graph) samt
+Administratorzustimmung und dem Schreibrecht (`write`) für genau eine Website. Am besten eine eigene Website nur für Sicherungen,
+denn sie enthalten Namen. Dann in Home Assistant beim Add-on unter **Konfiguration** die leeren Felder einblenden
+(„Nicht verwendete optionale Konfigurationsoptionen anzeigen“) und eintragen:
+
+| Option | Inhalt |
+| --- | --- |
+| `sharepoint_website` | Adresse der Website, z. B. `https://firma.sharepoint.com/sites/Sicherungen`, oder ihre Site-ID |
+| `sharepoint_mandant_id` | „Verzeichnis-ID (Mandant)“ |
+| `sharepoint_anwendungs_id` | „Anwendungs-ID (Client)“ |
+| `sharepoint_schluessel` | Der „Wert“ des geheimen Clientschlüssels, nicht die „Geheime ID“ |
+| `sharepoint_ordner` | Ordner in den Dokumenten der Website, sonst `Geraetewart`. Wird bei Bedarf angelegt |
+
+Nach dem Speichern und Neustarten unter **Einstellungen → Datensicherung** auf **Jetzt hochladen** tippen. Danach geschieht es
+jeden Tag von selbst. Jede Datei hat Datum und Uhrzeit im Namen; das Add-on überschreibt und löscht in SharePoint nichts, alte
+Dateien also gelegentlich selbst entfernen. Zurück geht es mit Herunterladen aus SharePoint und **Sicherung einspielen**.
+
+Klappt es mehrmals nicht, kommt tagsüber eine Nachricht: an alle, bei denen das unter **Benachrichtigungen** angekreuzt ist,
+sonst an die Glocke in Home Assistant. Der Schlüssel läuft nach höchstens 24 Monaten ab. Rechtzeitig einen neuen anlegen und
+eintragen, am besten mit Termin im Kalender. Er steht wie alle Optionen auch in den Sicherungen von Home Assistant, aber nie in
+den Dateien, die nach SharePoint gehen.

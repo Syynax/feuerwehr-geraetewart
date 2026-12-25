@@ -154,6 +154,14 @@ export function erzeugeMangelMelder(start: Daten): (d: Daten) => Promise<void> {
   };
 }
 
+/** An alle, die das angekreuzt haben, sonst an die Glocke. Liefert, ob es wenigstens einer bekommen hat. */
+export async function meldeUploadFehler(d: Daten, text: string): Promise<boolean> {
+  if (!nachrichtenMoeglich()) return false;
+  const ziele = [...new Set(d.benachrichtigungen.filter(b => b.aktiv && b.uploadFehler).flatMap(n => geraete(d, n)))];
+  if (ziele.length === 0) ziele.push('persistent_notification');
+  return (await sendeAnAlle(ziele, text)).length < ziele.length;
+}
+
 export function starteNachrichten(start: Daten, lade: () => Promise<Daten>, aendere: Aendere): (d: Daten) => void {
   if (!nachrichtenMoeglich()) return () => {};
   const versand = erzeugeVersand(lade, aendere);

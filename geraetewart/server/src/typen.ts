@@ -156,6 +156,8 @@ export interface Benachrichtigung {
   vorlaufTage: number;
   /** Neue Mängel zusätzlich sofort melden. */
   mangelSofort: boolean;
+  /** Melden, wenn die Sicherung nicht nach SharePoint kommt. */
+  uploadFehler: boolean;
   /** Tag der letzten planmässigen Nachricht, damit ein Neustart keine zweite auslöst. */
   zuletzt: string | null;
 }
@@ -177,6 +179,16 @@ export interface Daten {
 
 /** Notify-Dienst in Home Assistant, der Nachrichten annimmt. */
 export interface Nachrichtenziel { dienst: string; name: string }
+
+export interface SharepointStatus {
+  eingerichtet: boolean;
+  /** Was in der Konfiguration noch fehlt; leer, wenn gar nichts eingetragen ist. */
+  fehlt: string[];
+  ordner: string;
+  zuletzt: { zeit: string; datei: string; link: string } | null;
+  /** Letzter Fehlschlag; null, sobald es wieder geklappt hat. */
+  fehler: { zeit: string; text: string } | null;
+}
 
 /** Was ein Import dazubringt (bzw. in der Vorschau: bringen würde). */
 export interface Importergebnis {

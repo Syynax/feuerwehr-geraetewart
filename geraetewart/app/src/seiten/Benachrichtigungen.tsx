@@ -18,7 +18,7 @@ function wann(n: Benachrichtigung): string {
   const tage = n.wochentage.length === 7 ? 'Täglich' : TAGE.filter(([t]) => n.wochentage.includes(t)).map(([, name]) => name).join(', ');
   const planmaessig = n.themen.length > 0 && tage
     ? `${tage} um ${n.uhrzeit} Uhr: ${THEMEN.filter(([t]) => n.themen.includes(t)).map(([, name]) => name).join(', ')}` : '';
-  return [planmaessig, n.mangelSofort && 'Neue Mängel sofort'].filter(Boolean).join(' · ');
+  return [planmaessig, n.mangelSofort && 'Neue Mängel sofort', n.uploadFehler && 'SharePoint-Fehler'].filter(Boolean).join(' · ');
 }
 
 const einzelne = (n: Benachrichtigung) => [n.dienst, ...n.weitereDienste].filter(Boolean);
@@ -129,6 +129,7 @@ function BenachrichtigungFormular({ ziele, alt }: { ziele: Nachrichtenziel[]; al
   const [themen, setThemen] = useState<Thema[]>(alt?.themen ?? ['ueberfaellig', 'bald']);
   const [vorlauf, setVorlauf] = useState(String(alt?.vorlaufTage ?? 30));
   const [mangelSofort, setMangelSofort] = useState(alt?.mangelSofort ?? false);
+  const [uploadFehler, setUploadFehler] = useState(alt?.uploadFehler ?? false);
 
   // Wie auf dem Server: Wer in mehreren Gruppen ist, zählt einmal.
   const alle = [...new Set([...stand.gruppen.filter(g => gruppenIds.includes(g.id)).flatMap(g => g.dienste), ...dienste])];
@@ -139,7 +140,7 @@ function BenachrichtigungFormular({ ziele, alt }: { ziele: Nachrichtenziel[]; al
       const [dienst = '', ...weitereDienste] = dienste;
       if (alle.length === 0) throw new Error('Bitte mindestens eine Gruppe oder einen Nutzer ankreuzen.');
       return sende(alt ? 'PUT' : 'POST', alt ? `/benachrichtigungen/${alt.id}` : '/benachrichtigungen',
-        { name, gruppenIds, dienst, weitereDienste, aktiv, wochentage, uhrzeit, themen, vorlaufTage: zuZahl(vorlauf), mangelSofort }, `${name} gespeichert`);
+        { name, gruppenIds, dienst, weitereDienste, aktiv, wochentage, uhrzeit, themen, vorlaufTage: zuZahl(vorlauf), mangelSofort, uploadFehler }, `${name} gespeichert`);
     }}>
       <Feld label="Name" required maxLength={60} wert={name} setze={setName} placeholder="z. B. Wochenübersicht" />
       <h3>An wen</h3>
@@ -162,6 +163,7 @@ function BenachrichtigungFormular({ ziele, alt }: { ziele: Nachrichtenziel[]; al
       </div>
       <Feld label="Uhrzeit" type="time" required wert={uhrzeit} setze={setUhrzeit} hilfe="Gibt es nichts zu melden, kommt keine Nachricht." />
       <Haken label="Neue Mängel zusätzlich sofort melden" wert={mangelSofort} setze={setMangelSofort} />
+      {(stand.sharepoint || uploadFehler) && <Haken label="Melden, wenn die Sicherung nicht nach SharePoint kommt" wert={uploadFehler} setze={setUploadFehler} />}
       <Haken label="Eingeschaltet" wert={aktiv} setze={setAktiv} />
       {alt && <Knopf icon="trash" art="flach" onClick={() => oeffne(
         <Formular titel={`${alt.name} löschen?`} knopf="Löschen" art="gefahr" absenden={async () => {

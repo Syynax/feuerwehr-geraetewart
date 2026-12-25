@@ -10,6 +10,7 @@ import { Eingabefehler, id, liste, objekt } from './domain/eingabe';
 import { artikelAnsichten, heute, kennzahlen } from './domain/fristen';
 import { importiere } from './domain/importieren';
 import { ladeZiele, nachrichtenMoeglich, sendeTest } from './haNachrichten';
+import { sharepoint } from './sharepoint';
 import { aendere, ersetze, lade } from './speicher';
 import type { Daten } from './typen';
 import { asyncHandler } from './utils/asyncHandler';
@@ -98,6 +99,7 @@ api.get('/stand', asyncHandler(async (_req, res) => {
     reservierungen: d.reservierungen,
     gruppen: d.gruppen,
     benachrichtigungen: d.benachrichtigungen,
+    sharepoint: sharepoint.eingerichtet,
     kennzahlen: kennzahlen(artikel, d.material, heute()),
   });
 }));
@@ -151,6 +153,13 @@ api.post('/sicherung', asyncHandler(async (req, res) => {
   await ersetze(neu);
   console.log(`Sicherung eingespielt: ${neu.artikel.length} Artikel`);
   res.json({ artikel: neu.artikel.length });
+}));
+
+api.get('/sharepoint', asyncHandler(async (_req, res) => {
+  res.json(await sharepoint.status());
+}));
+api.post('/sharepoint/hochladen', asyncHandler(async (_req, res) => {
+  res.json(await sharepoint.jetzt());
 }));
 
 /** Zeigt, was ein Import täte, ohne etwas zu speichern. */

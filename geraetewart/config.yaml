@@ -1,5 +1,5 @@
 name: Gerätewart
-version: "1.3.0"
+version: "1.4.0"
 slug: geraetewart
 description: Schläuche, Geräte, Prüffristen und Mängel der Feuerwehr verwalten
 url: https://github.com/Syynax/feuerwehr-geraetewart/tree/main/geraetewart
@@ -37,3 +37,9 @@ schema:
   ha_sensoren: bool
   automatische_sicherung: bool
   sicherungen_behalten: int(1,365)
+  # Ohne Vorgabe, damit vorhandene Konfigurationen gültig bleiben.
+  sharepoint_website: str?
+  sharepoint_mandant_id: str?
+  sharepoint_anwendungs_id: str?
+  sharepoint_schluessel: password?
+  sharepoint_ordner: str?

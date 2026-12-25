@@ -1,5 +1,12 @@
 # Änderungen
 
+## 1.4.0
+
+- **Sicherung nach SharePoint:** Das Add-on lädt jeden Tag eine Sicherung auf eine SharePoint-Website hoch, angemeldet über eine
+  App-Registrierung in Entra ID. Einrichten in der Konfiguration des Add-ons, siehe Dokumentation.
+- Knopf **Jetzt hochladen** und Stand der letzten Sicherung unter Einstellungen → Datensicherung.
+- Klappt es mehrmals nicht, kommt eine Nachricht. Wer sie bekommt, lässt sich bei den Benachrichtigungen ankreuzen.
+
 ## 1.3.0
 
 - **Gruppen für Benachrichtigungen** (Einstellungen): Nutzer einmal zu einer Gruppe zusammenfassen, zum Beispiel „Gerätewarte“,

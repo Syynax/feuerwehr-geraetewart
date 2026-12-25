@@ -13,6 +13,8 @@ export interface Stand {
   reservierungen: Reservierung[];
   gruppen: Gruppe[];
   benachrichtigungen: Benachrichtigung[];
+  /** Ist der Upload nach SharePoint eingerichtet? */
+  sharepoint: boolean;
   kennzahlen: {
     ueberfaellig: number; bald: number; maengel: number; schlaeucheInPflege: number; material: number; rueckgabe: number;
   };
