@@ -7,7 +7,7 @@ Verwaltet Schläuche, Geräte und Prüffristen einer Feuerwehr. Läuft als Add-o
 | Bereich | Inhalt |
 | --- | --- |
 | **Übersicht** | Was ist überfällig, bald fällig, kaputt oder nachzubestellen? |
-| **Schläuche / Geräte** | Bestand mit Suche, Filter, Serienanlage, Sammelaktionen, Excel-Liste und QR-Etiketten |
+| **Schläuche / Geräte** | Bestand mit Suche, Filter, Serienanlage, Sammelaktionen, Excel-Liste, QR-Etiketten und Anlernen vorhandener Barcodes |
 | **Schlauchpflege** | Gebraucht → waschen & prüfen → trocknen → einlagern, auch per Scanner |
 | **Prüfungen** | Fristen je Kategorie, Prüfberichte mit Checkliste, Sammelprüfung, druckbares Prüfbuch |
 | **Mängel** | Melden, beheben, Verlauf |

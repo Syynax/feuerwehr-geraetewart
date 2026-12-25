@@ -12,7 +12,7 @@ function useStandortOptionen(): [string | number, string][] {
 }
 
 /** Anlegen (einzeln oder als Serie) und Bearbeiten. */
-export function ArtikelFormular({ art, artikel }: { art: ArtikelArt; artikel?: ArtikelAnsicht }) {
+export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; artikel?: ArtikelAnsicht; barcode?: string }) {
   const { stand, darf, sende } = useApp();
   const kategorien = stand.kategorien.filter(k => k.art === art && darf('bestand', 3, { kategorieId: k.id }));
   const standortOptionen = useStandortOptionen();
@@ -24,7 +24,7 @@ export function ArtikelFormular({ art, artikel }: { art: ArtikelArt; artikel?: A
     kategorieId: String(artikel?.kategorieId ?? ersteKategorie?.id ?? ''),
     nummer: artikel?.nummer ?? vorschlag(ersteKategorie?.praefix ?? ''),
     bezeichnung: artikel?.bezeichnung ?? '',
-    barcode: artikel?.barcode ?? '',
+    barcode: artikel?.barcode ?? barcode ?? '',
     hersteller: artikel?.hersteller ?? '',
     seriennummer: artikel?.seriennummer ?? '',
     baujahr: text(artikel?.baujahr),
@@ -83,7 +83,7 @@ export function ArtikelFormular({ art, artikel }: { art: ArtikelArt; artikel?: A
         <Feld label="Geräteraum / Fach" wert={f.fach} setze={setze('fach')} placeholder="z. B. G3" maxLength={60} />
       </div>
 
-      {!artikel && (
+      {!artikel && !barcode && (
         <div className="kasten">
           <Haken label="Gleich mehrere mit fortlaufender Nummer anlegen" wert={serie} setze={setSerie} />
           {serie && <Feld label="Anzahl" type="number" min={1} max={300} required wert={anzahl} setze={setAnzahl} />}
@@ -103,10 +103,10 @@ export function ArtikelFormular({ art, artikel }: { art: ArtikelArt; artikel?: A
         </fieldset>
       )}
 
-      <details open={Boolean(artikel)}>
+      <details open={Boolean(artikel || barcode)}>
         <summary>Weitere Angaben</summary>
         <div className="felder">
-          {!serie && <Feld label="Barcode" wert={f.barcode} setze={setze('barcode')} hilfe="Nur nötig, wenn schon ein Etikett klebt" maxLength={100} />}
+          {!serie && <Feld label="Barcode" wert={f.barcode} setze={setze('barcode')} hilfe="Nur nötig, wenn schon ein Etikett klebt. Viele auf einmal: „Barcodes anlernen“" maxLength={100} />}
           {!serie && <Feld label="Seriennummer" wert={f.seriennummer} setze={setze('seriennummer')} maxLength={200} />}
           <Feld label="Hersteller" wert={f.hersteller} setze={setze('hersteller')} maxLength={200} />
           <Feld label="Baujahr" inputMode="numeric" wert={f.baujahr} setze={setze('baujahr')}

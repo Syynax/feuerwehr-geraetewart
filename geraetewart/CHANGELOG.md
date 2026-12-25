@@ -1,5 +1,13 @@
 # Änderungen
 
+## 1.6.0
+
+- **Barcodes anlernen** (neuer Menüpunkt): vorhandene Barcode-Aufkleber zügig den Geräten und Schläuchen zuordnen, mit
+  Handscanner oder Kamera. Entweder erst den Aufkleber scannen und dann das Gerät antippen, oder eine Liste der Reihe nach
+  durchgehen.
+- Scannt die Kamera neben dem Suchfeld einen unbekannten Code, lässt er sich direkt anlernen.
+- Die Kamera nimmt Strichcodes schärfer auf und übernimmt einen Code erst, wenn zwei Bilder dasselbe ergeben.
+
 ## 1.5.0
 
 - **Rechtesystem** (neuer Menüpunkt „Personen & Rechte“): Jeder sieht nur noch, wofür er eine Rolle hat. Fertige Rollen gibt es

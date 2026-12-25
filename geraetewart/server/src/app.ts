@@ -187,6 +187,7 @@ api.post('/artikel', aktion(inKategorie(3), (d, b, w) => bestand.legeArtikelAn(d
 api.post('/artikel/serie', aktion(inKategorie(3), (d, b, w) => { bestand.legeSerieAn(d, b, w); }));
 // Beim Wechsel der Kategorie zählt die alte wie die neue.
 api.put('/artikel/:id', aktion(a => abBei('bestand', 3, ausPfad)(a) && inKategorie(3)(a), (d, b, w, i) => bestand.aendereArtikel(d, i, b, w)));
+api.put('/artikel/:id/barcode', aktion(abBei('bestand', 3, ausPfad), (d, b, w, i) => bestand.lerneBarcodeAn(d, i, b, w)));
 api.delete('/artikel/:id', aktion(abBei('bestand', 4, ausPfad), (d, _b, _w, i) => bestand.loescheArtikel(d, i)));
 api.post('/artikel/:id/reaktivieren', aktion(abBei('bestand', 3, ausPfad), (d, _b, w, i) => bestand.reaktiviere(d, i, w)));
 api.post('/ausgeben', aktion(abBei('ausgabe', 2, ausListe), (d, b, w) => bestand.gebeAus(d, b, w)));

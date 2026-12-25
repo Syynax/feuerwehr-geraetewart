@@ -51,7 +51,19 @@ Die Datei hat dasselbe Format wie eine Sicherung. Vor dem Übernehmen zeigt eine
 - **Handscanner** (USB/Bluetooth): in das Suchfeld klicken und scannen.
 - **Kamera**: Symbol neben dem Suchfeld. Browser geben die Kamera nur über **https** frei; über
   `http://homeassistant.local:8123` geht sie nicht. In der Home-Assistant-App muss sie die Kameraberechtigung haben.
-- Vorhandene Etiketten lassen sich weiter nutzen: den Code beim Artikel unter „Barcode“ eintragen.
+- Mit dem Code vom Aufkleber findet man das Gerät danach überall: in der Suche, bei der Schlauchpflege, mit Scanner und Kamera.
+
+### Eigene Barcode-Aufkleber anlernen
+
+Unter **Barcodes anlernen** bekommen Geräte und Schläuche ihre vorhandenen Aufkleber zugeordnet. Zwei Wege:
+
+- **Aufkleber zuerst:** Aufkleber scannen, dann das Gerät in der Liste antippen. Gibt es das Gerät noch nicht, mit
+  **Neues Gerät** oder **Neuer Schlauch** gleich anlegen.
+- **Der Reihe nach:** Standort wählen, erstes Gerät antippen, Aufkleber scannen. Danach ist sofort das nächste Gerät der Liste
+  dran. **Vor jedem Scan prüfen, welches Gerät angezeigt wird.** Fehlt eines, auf **Überspringen** tippen.
+
+Ein Barcode gehört immer nur zu einem Gerät, doppelte lehnt das Programm ab. Ein Fehlgriff lässt sich unter „Gerade angelernt“
+zurücknehmen. Anlernen darf, wer den jeweiligen Artikel auch ändern darf.
 
 ## Konfiguration
 

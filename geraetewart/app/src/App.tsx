@@ -4,6 +4,7 @@ import { Akte } from './dialoge/Akte';
 import { findeCode, nachName, ort, passt } from './hilfen';
 import { Kontext, erzeugeDarf, useApp, type AppKontext, type Darf } from './kontext';
 import { Scanner } from './Scanner';
+import { Anlernen } from './seiten/Anlernen';
 import { Einstellungen, wendeSchemaAn } from './seiten/Einstellungen';
 import { Inventar } from './seiten/Inventar';
 import { Kalender } from './seiten/Kalender';
@@ -15,7 +16,7 @@ import { Schlauchpflege } from './seiten/Schlauchpflege';
 import { Standorte } from './seiten/Standorte';
 import { Uebersicht } from './seiten/Uebersicht';
 import type { Sitzung, Stand } from './typen';
-import { ArtikelName, Feld, Icon, Knopf, Leer, Seite, StatusMarke } from './ui';
+import { ArtikelName, Feld, Formular, Icon, Knopf, Leer, Seite, StatusMarke } from './ui';
 
 wendeSchemaAn();
 
@@ -80,6 +81,7 @@ const MENUE: [ziel: string, name: string, icon: string][] = [
   ['standorte', 'Fahrzeuge & Lager', 'truck'],
   ['material', 'Material', 'boxes-stacked'],
   ['kalender', 'Kalender', 'calendar-days'],
+  ['anlernen', 'Barcodes anlernen', 'barcode'],
   ['rechte', 'Personen & Rechte', 'user-shield'],
   ['einstellungen', 'Einstellungen', 'gear'],
 ];
@@ -93,6 +95,7 @@ const SICHTBAR: Record<string, (darf: Darf, admin: boolean) => boolean> = {
   standorte: darf => darf('standorte', 1),
   material: darf => darf('material', 1),
   kalender: darf => darf('kalender', 1),
+  anlernen: darf => darf.irgendwo('bestand', 3),
   rechte: (_darf, admin) => admin,
 };
 /** Auf dem Handy unten sichtbar, der Rest steht im Menü. */
@@ -141,6 +144,7 @@ function seite([bereich, zusatz]: string[]): ReactNode {
     case 'standorte': return <Standorte gewaehlt={zusatz} />;
     case 'material': return <Material />;
     case 'kalender': return <Kalender />;
+    case 'anlernen': return <Anlernen key={zusatz} start={zusatz} />;
     case 'rechte': return <Rechte />;
     case 'einstellungen': return <Einstellungen />;
     default: return <Uebersicht />;
@@ -252,7 +256,7 @@ function Hinweis({ text, fehler, weg }: { text: string; fehler: boolean; weg: ()
 
 /** Immer sichtbar: Nummer tippen oder scannen, Akte öffnen. */
 function Schnellsuche() {
-  const { stand, oeffne, oeffneAkte, meldung } = useApp();
+  const { stand, darf, oeffne, oeffneAkte, meldung, gehe } = useApp();
   const [text, setText] = useState('');
   const treffer = text.trim().length > 1
     ? stand.artikel.filter(a => passt(stand, a, text.trim())).sort((a, b) => Number(a.status === 'ausgemustert') - Number(b.status === 'ausgemustert') || nachName(a, b)).slice(0, 8)
@@ -266,12 +270,20 @@ function Schnellsuche() {
       meldung(`„${code.trim()}“ ist nicht bekannt.`, true);
     }
   };
+  // Von der Kamera kommt nie ein Tippfehler – ein unbekannter Code ist dann ein neuer Aufkleber.
+  const gescannt = (code: string) => {
+    if (findeCode(stand, code) || !darf.irgendwo('bestand', 3)) return oeffneCode(code);
+    oeffne(
+      <Formular titel="Neuer Aufkleber" knopf="Anlernen" absenden={async () => gehe(`anlernen/${encodeURIComponent(code.trim())}`)}>
+        <p>„{code.trim()}“ gehört noch zu keinem Gerät. Jetzt eines zuordnen?</p>
+      </Formular>);
+  };
   return (
     <form className="schnellsuche" role="search" onSubmit={e => { e.preventDefault(); if (text.trim()) oeffneCode(text); }}>
       <Icon name="magnifying-glass" />
       <input value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setText(''); }}
         placeholder="Suchen oder scannen" aria-label="Suchen oder scannen" autoComplete="off" />
-      <button type="button" className="knopf flach" aria-label="Mit der Kamera scannen" onClick={() => oeffne(<Scanner treffer={oeffneCode} />)}><Icon name="qrcode" /></button>
+      <button type="button" className="knopf flach" aria-label="Mit der Kamera scannen" onClick={() => oeffne(<Scanner treffer={gescannt} />)}><Icon name="qrcode" /></button>
       {treffer.length > 0 && (
         <ul className="liste klickbar">
           {treffer.map(a => (

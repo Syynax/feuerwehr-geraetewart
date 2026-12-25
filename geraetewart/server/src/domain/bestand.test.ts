@@ -28,7 +28,7 @@ test('Nummer und Barcode sind gegenseitig eindeutig', () => {
   const kategorieId = kat(d, 'Sonstiges').id;
   b.legeArtikelAn(d, { kategorieId, nummer: 'G-1', barcode: '4711' }, 'T');
   assert.throws(() => b.legeArtikelAn(d, { kategorieId, nummer: '4711' }, 'T'), /vergeben/);
-  assert.throws(() => b.legeArtikelAn(d, { kategorieId, nummer: 'G-2', barcode: 'g-1' }, 'T'), /gehört schon zu/);
+  assert.throws(() => b.legeArtikelAn(d, { kategorieId, nummer: 'G-2', barcode: 'g-1' }, 'T'), /ist schon vergeben/);
 });
 
 test('Schlauchpflege: kompletter Kreislauf mit Druckprüfung', () => {

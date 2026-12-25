@@ -64,9 +64,8 @@ function pruefeCodes(d: Daten, nummer: string, barcode: string, eigeneId: number
     if (a.id === eigeneId) continue;
     const vergeben = [code(a.nummer), code(a.barcode)].filter(Boolean);
     if (vergeben.includes(code(nummer))) throw new Eingabefehler(`Die Nummer ${nummer} ist schon vergeben.`, 409);
-    if (barcode && vergeben.includes(code(barcode))) {
-      throw new Eingabefehler(`Der Barcode ${barcode} gehört schon zu ${artikelName(a)}.`, 409);
-    }
+    // Ohne zu sagen, bei wem: Den Artikel darf vielleicht nicht jeder sehen.
+    if (barcode && vergeben.includes(code(barcode))) throw new Eingabefehler(`Der Barcode ${barcode} ist schon vergeben.`, 409);
   }
 }
 
@@ -142,6 +141,18 @@ export function aendereArtikel(d: Daten, artikelId: number, eingabe: unknown, we
 }
 
 /** Löscht samt Historie – gedacht für Tippfehler. Für Altes gibt es "Ausmustern". */
+/** Vorhandenen Aufkleber zuordnen. `bisher` ist, was die Oberfläche kennt – so überschreibt niemand, was gerade ein anderer angelernt hat. */
+export function lerneBarcodeAn(d: Daten, artikelId: number, eingabe: unknown, wer: string): void {
+  const roh = objekt(eingabe);
+  const a = aktiv(findeArtikel(d, artikelId));
+  const barcode = text(roh.barcode, 'Barcode', { max: 100 });
+  if (text(roh.bisher ?? '', 'Bisheriger Barcode') !== a.barcode) throw new Eingabefehler(`${artikelName(a)} hat inzwischen einen anderen Barcode. Bitte neu laden.`, 409);
+  if (barcode === a.barcode) return;
+  pruefeCodes(d, a.nummer, barcode, a.id);
+  a.barcode = barcode;
+  protokolliere(d, a.id, wer, barcode ? `Barcode angelernt: ${barcode}` : 'Barcode entfernt');
+}
+
 export function loescheArtikel(d: Daten, artikelId: number): void {
   findeArtikel(d, artikelId);
   d.artikel = d.artikel.filter(a => a.id !== artikelId);

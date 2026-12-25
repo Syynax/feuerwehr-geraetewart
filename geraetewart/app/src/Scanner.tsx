@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useApp } from './kontext';
 import { Dialog, Icon } from './ui';
 
@@ -17,7 +17,9 @@ async function ladeErkenner(): Promise<Erkenner> {
 }
 
 /** Kamera-Scan. Schliesst nach dem ersten Treffer, mit `serie` bleibt er offen. */
-export function Scanner({ titel = 'Code scannen', serie, treffer }: { titel?: string; serie?: boolean; treffer: (code: string) => void }) {
+export function Scanner({ titel = 'Code scannen', serie, treffer, children }: {
+  titel?: string; serie?: boolean; treffer: (code: string) => void; children?: ReactNode;
+}) {
   const { schliesse } = useApp();
   const video = useRef<HTMLVideoElement>(null);
   const [fehler, setFehler] = useState('');
@@ -36,7 +38,7 @@ export function Scanner({ titel = 'Code scannen', serie, treffer }: { titel?: st
       }
       const [erkenner, kamera] = await Promise.all([
         ladeErkenner(),
-        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }),
+        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } }),
       ]);
       strom = kamera;
       if (!aktiv) return kamera.getTracks().forEach(t => t.stop());
@@ -45,12 +47,16 @@ export function Scanner({ titel = 'Code scannen', serie, treffer }: { titel?: st
 
       // Derselbe Code zählt erst wieder, wenn er kurz aus dem Bild war.
       let zuletzt = '';
+      let gesehen = '';
       let zeit = 0;
       const suche = async () => {
         if (!aktiv) return;
         const [fund] = await erkenner.detect(video.current!).catch(() => []);
         if (!aktiv) return;
-        if (fund?.rawValue) {
+        // Erst wenn zwei Bilder dasselbe ergeben: Strichcodes werden schräg gehalten gern falsch gelesen.
+        const sicher = fund?.rawValue === gesehen;
+        gesehen = fund?.rawValue ?? '';
+        if (fund?.rawValue && sicher) {
           if (fund.rawValue !== zuletzt || Date.now() - zeit > 2000) {
             navigator.vibrate?.(60);
             setLetzter(fund.rawValue);
@@ -88,14 +94,14 @@ export function Scanner({ titel = 'Code scannen', serie, treffer }: { titel?: st
         {fehler
           ? <p className="hinweis rot"><Icon name="triangle-exclamation" /> {fehler}</p>
           : <video ref={video} className="kamera" muted playsInline />}
-        {serie && <p className="blass" aria-live="polite">{letzter ? `Zuletzt: ${letzter}` : 'Ein Code nach dem anderen vor die Kamera halten.'}</p>}
+        {children ?? (serie && <p className="blass" aria-live="polite">{letzter ? `Zuletzt: ${letzter}` : 'Ein Code nach dem anderen vor die Kamera halten.'}</p>)}
       </div>
     </Dialog>
   );
 }
 
 /** Eingabefeld für Handscanner (tippt + Enter), Tastatur und Kamera. */
-export function ScanFeld({ platzhalter, treffer }: { platzhalter: string; treffer: (code: string) => void }) {
+export function ScanFeld({ platzhalter, treffer, kamera }: { platzhalter: string; treffer: (code: string) => void; kamera?: () => void }) {
   const { oeffne } = useApp();
   const [text, setText] = useState('');
   // Der Kamera-Dialog bleibt für viele Scans offen und braucht stets den neuesten Stand.
@@ -109,7 +115,7 @@ export function ScanFeld({ platzhalter, treffer }: { platzhalter: string; treffe
     }}>
       <Icon name="barcode" />
       <input value={text} onChange={e => setText(e.target.value)} placeholder={platzhalter} aria-label={platzhalter} autoComplete="off" />
-      <button type="button" className="knopf flach" aria-label="Mit der Kamera scannen" onClick={() => oeffne(<Scanner serie treffer={code => neueste.current(code)} />)}>
+      <button type="button" className="knopf flach" aria-label="Mit der Kamera scannen" onClick={kamera ?? (() => oeffne(<Scanner serie treffer={code => neueste.current(code)} />))}>
         <Icon name="camera" />
       </button>
     </form>

@@ -160,6 +160,25 @@ test('Schlauchwart sieht und ändert nur Schläuche', async () => {
   assert.deepEqual(await ruf('Schlauch', 'POST', '/umlagern', { ids: [999999] }), await ruf('Schlauch', 'POST', '/umlagern', { ids: [geraet.id] }));
 });
 
+test('Barcodes anlernen: nur beim eigenen Bereich, nie doppelt, nie versehentlich ersetzt', async () => {
+  const d = daten();
+  const schlauchKat = new Set(d.kategorien.filter(k => k.art === 'schlauch').map(k => k.id));
+  const [a, b] = d.artikel.filter(x => schlauchKat.has(x.kategorieId) && !x.barcode);
+  const geraet = d.artikel.find(x => !schlauchKat.has(x.kategorieId) && !x.barcode)!;
+  const lerne = (id: number, barcode: string, bisher = '') => ruf('Schlauch', 'PUT', `/artikel/${id}/barcode`, { barcode, bisher });
+  assert.equal((await lerne(a.id, '4711')).status, 200);
+  assert.equal(daten().artikel.find(x => x.id === a.id)!.barcode, '4711');
+  assert.equal((await lerne(b.id, '4711')).status, 409);
+  assert.equal((await lerne(b.id, a.nummer.toLowerCase())).status, 409);
+  assert.equal((await lerne(a.id, '4712')).status, 409); // hat schon einen, die Oberfläche wusste es nicht
+  assert.equal((await lerne(geraet.id, '4713')).status, 403);
+  const { status, daten: antwort } = await lerne(b.id, geraet.nummer);
+  assert.equal(status, 409);
+  assert.ok(!antwort.error.includes(geraet.bezeichnung));
+  assert.equal((await lerne(a.id, '', '4711')).status, 200);
+  assert.deepEqual(daten().verlauf.slice(-2).map(v => v.text), ['Barcode angelernt: 4711', 'Barcode entfernt']);
+});
+
 test('Mehrere Rollen ergänzen sich, vermischen sich aber nicht', async () => {
   await teileZu('Schlauch', 'Schlauchwart', 'Kamerad');
   const d = daten();

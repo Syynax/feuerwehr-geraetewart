@@ -172,6 +172,10 @@ section.karte > .knopf { align-self: flex-start; }
 .liste.klickbar > li > button:first-child {
   flex: 1; min-width: 0; min-height: 52px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 6px; text-align: left; border: 0; background: none; border-radius: 6px;
 }
+.liste button[aria-current] { background: var(--flaeche-2); box-shadow: inset 4px 0 var(--marke); }
+.anlernen { display: flex; flex-direction: column; gap: 12px; }
+.gross { font-size: 1.25rem; }
+.gross small { display: block; font-size: .9rem; }
 /* Wie eine Zeile zum Antippen, nur ohne Ziel. */
 .liste.klickbar > li > .zeile { flex-direction: row; align-items: center; gap: 10px; padding: 8px 0; }
 .zeile > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
