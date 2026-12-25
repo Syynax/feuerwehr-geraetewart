@@ -110,9 +110,19 @@ export function Haken({ label, wert, setze }: { label: ReactNode; wert: boolean;
   return <label className="haken"><input type="checkbox" checked={wert} onChange={e => setze(e.target.checked)} /><span>{label}</span></label>;
 }
 
+/** Auswahlkästchen in Tabellen: Die ganze Zelle ist antippbar. `text` steht nur am Handy daneben. */
+export function WahlFeld({ label, wert, setze, text }: { label: string; wert: boolean; setze: () => void; text?: string }) {
+  return (
+    <label className="wahlfeld">
+      <input type="checkbox" aria-label={label} checked={wert} onChange={setze} />
+      {text && <span className="nur-schmal">{text}</span>}
+    </label>
+  );
+}
+
 /** Umschalter mit zwei bis vier Möglichkeiten. */
 export function Schalter<T extends string>({ label, wert, setze, optionen }: {
-  label: string; wert: T | null; setze: (w: T) => void; optionen: { wert: T; text: string; farbe?: 'gruen' | 'rot' }[];
+  label: string; wert: T | null; setze: (w: T) => void; optionen: { wert: T; text: ReactNode; farbe?: 'gruen' | 'rot' }[];
 }) {
   return (
     <div className="schalter" role="group" aria-label={label}>
@@ -142,9 +152,12 @@ export function Frist({ datum, dringlichkeit }: { datum: string | null; dringlic
   return <span className={`marke ${FARBE[dringlichkeit]}`}><Icon name={icon} /> {text}{dringlichkeit === 'ueberfaellig' && datum && ' überfällig'}</span>;
 }
 
-/** Name fett, Nummer dezent dahinter. */
-export function ArtikelName({ a }: { a: Pick<ArtikelAnsicht, 'bezeichnung' | 'nummer'> }) {
-  return <span className="artikelname"><strong>{a.bezeichnung}</strong> <span>{a.nummer}</span></span>;
+/** Schläuche heissen fast alle gleich, erst die Nummer unterscheidet sie – dort ist sie so kräftig wie der Name. */
+export const nummerKlasse = (a: Pick<ArtikelAnsicht, 'art'>): string => (a.art === 'schlauch' ? 'nr kraeftig' : 'nr');
+
+/** Name fett, Nummer dahinter. */
+export function ArtikelName({ a }: { a: Pick<ArtikelAnsicht, 'bezeichnung' | 'nummer' | 'art'> }) {
+  return <span className="artikelname"><strong>{a.bezeichnung}</strong> <span className={nummerKlasse(a)}>{a.nummer}</span></span>;
 }
 
 export function NaechsterTermin({ a }: { a: ArtikelAnsicht }) {

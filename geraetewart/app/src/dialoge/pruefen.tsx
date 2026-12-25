@@ -134,7 +134,7 @@ export function MangelFormular({ artikel }: { artikel: ArtikelAnsicht }) {
   const [von, setVon] = usePruefer();
   const [imDienst, setImDienst] = useState(false);
   return (
-    <Formular titel={`Mangel melden: ${artikel.bezeichnung}`} knopf="Mangel melden" art="gefahr" absenden={() =>
+    <Formular titel={`Mangel melden: ${artikel.bezeichnung}`} knopf="Mangel melden" absenden={() =>
       sende('POST', '/maengel', { artikelId: artikel.id, beschreibung, gemeldetVon: von, einsatzbereit: imDienst }, 'Mangel gemeldet')}>
       <p>Nummer {artikel.nummer}</p>
       <Textfeld label="Was ist kaputt?" required autoFocus wert={beschreibung} setze={setBeschreibung} maxLength={2000} />

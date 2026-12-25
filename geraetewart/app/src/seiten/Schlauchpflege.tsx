@@ -50,7 +50,7 @@ export function Schlauchpflege() {
 
   return (
     <Seite titel="Schlauchpflege">
-      <ScanFeld platzhalter="Schlauch scannen oder Nummer eingeben" treffer={gescannt} />
+      <ScanFeld platzhalter="Scannen oder Nummer eingeben" treffer={gescannt} />
       <div className="schritte">
         <section className="karte">
           <h2><b>1</b> Gebraucht</h2>

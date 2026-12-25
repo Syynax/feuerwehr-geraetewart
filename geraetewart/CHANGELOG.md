@@ -1,5 +1,19 @@
 # Änderungen
 
+## 1.2.0
+
+Überarbeitete Bedienung, vor allem am Handy:
+
+- **Listen** für Schläuche, Geräte, Prüfungen und Prüfbuch sind fest geordnet: Name und Einzelheiten links, Knopf rechts.
+  „Alle wählen“ gibt es jetzt auch am Handy, und beim Auswählen reagiert der ganze Rand statt nur das kleine Kästchen.
+- **Filter** liegen am Handy hinter einem Knopf, die Knöpfe für die Auswahl unten. So ist mehr von der Liste zu sehen.
+- **Schlauchpflege** steht in der unteren Leiste. Alles Weitere öffnet ☰; ein gelber Punkt zeigt, dass dort etwas offen ist.
+- **Material**: Die Knöpfe stehen am Handy unter dem Namen, der jetzt lesbar ist.
+- **Löschen und Ausmustern** sind rot umrandet und nicht mehr mit „Speichern“ zu verwechseln.
+- Bei Schläuchen ist die **Nummer** so kräftig wie der Name.
+- **Einstellungen**: Benachrichtigungen stehen oben, die Kategorien sind eingeklappt.
+- Fahrzeugsymbole sind im dunklen Modus besser zu erkennen, die Schrift der unteren Leiste ist größer.
+
 ## 1.1.4
 
 - Der Punkt in der Seitenleiste ist jetzt für **alle Benutzer** von Home Assistant sichtbar, nicht mehr nur für Administratoren.

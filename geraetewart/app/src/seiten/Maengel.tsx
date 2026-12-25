@@ -30,7 +30,7 @@ export function Maengel() {
                     {m.behobenAm && <small>Behoben {datumDe(m.behobenAm)} von {m.behobenVon}{m.massnahme && `: ${m.massnahme}`}</small>}
                   </div>
                 </button>
-                {!m.behobenAm && <Knopf icon="check" onClick={() => oeffne(<BehebenFormular mangel={m} name={artikelName(a)} />)}>Behoben</Knopf>}
+                {!m.behobenAm && <Knopf icon="check" onClick={() => oeffne(<BehebenFormular mangel={m} name={artikelName(a)} />)}>Beheben</Knopf>}
               </li>
             );
           })}

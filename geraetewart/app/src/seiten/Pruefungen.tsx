@@ -4,7 +4,7 @@ import { PruefFormular } from '../dialoge/pruefen';
 import { Druck } from '../druck';
 import { artikelName, datumDe, ladeCsv, nachDringlichkeit, ort, passt, termine, zahlDe, type Termin } from '../hilfen';
 import { useApp } from '../kontext';
-import { Frist, Knopf, Leer, Schalter, Seite, useAuswahl } from '../ui';
+import { Frist, Knopf, Leer, Schalter, Seite, WahlFeld, nummerKlasse, useAuswahl } from '../ui';
 
 type Ansicht = 'ueberfaellig' | 'bald' | 'alle' | 'buch';
 
@@ -14,7 +14,7 @@ export function Pruefungen({ start }: { start?: string }) {
   return (
     <Seite titel="Prüfungen">
       <Schalter label="Ansicht" wert={ansicht} setze={a => gehe(`pruefungen/${a}`)} optionen={[
-        { wert: 'alle', text: 'Alle Fristen' }, { wert: 'ueberfaellig', text: 'Überfällig' }, { wert: 'bald', text: 'Nächste 30 Tage' }, { wert: 'buch', text: 'Prüfbuch' },
+        { wert: 'alle', text: <>Alle<span className="nur-breit"> Fristen</span></> }, { wert: 'ueberfaellig', text: 'Überfällig' }, { wert: 'bald', text: <><span className="nur-breit">Nächste </span>30 Tage</> }, { wert: 'buch', text: 'Prüfbuch' },
       ]} />
       {ansicht === 'buch' ? <Pruefbuch /> : <Fristen key={ansicht} ansicht={ansicht} />}
     </Seite>
@@ -51,22 +51,25 @@ function Fristen({ ansicht }: { ansicht: 'ueberfaellig' | 'bald' | 'alle' }) {
       <div className="karte tabelle">
         <table>
           <thead><tr>
-            <th className="wahl"><input type="checkbox" aria-label="Alle wählen" checked={auswahl.alle} onChange={auswahl.schalteAlle} /></th>
+            <th className="wahl"><WahlFeld label="Alle wählen" text="Alle wählen" wert={auswahl.alle} setze={auswahl.schalteAlle} /></th>
             <th>Fällig</th><th>Name</th><th>Nummer</th><th>Prüfung</th><th>Standort</th><th />
           </tr></thead>
           <tbody>
             {liste.map(t => (
               <tr key={schluessel(t)} className={auswahl.hat(schluessel(t)) ? 'gewaehlt' : ''} onClick={() => oeffneAkte(t.artikel.id)}>
                 <td className="wahl" onClick={e => e.stopPropagation()}>
-                  {t.pruefartId !== null && <input type="checkbox" aria-label={`${artikelName(t.artikel)} ${t.name} wählen`}
-                    checked={auswahl.hat(schluessel(t))} onChange={() => auswahl.schalte(schluessel(t))} />}
+                  {t.pruefartId !== null && <WahlFeld label={`${artikelName(t.artikel)} ${t.name} wählen`}
+                    wert={auswahl.hat(schluessel(t))} setze={() => auswahl.schalte(schluessel(t))} />}
                 </td>
                 <td><Frist datum={t.datum} dringlichkeit={t.dringlichkeit} /></td>
-                <td><button type="button" className="textknopf">{t.artikel.bezeichnung}</button></td>
-                <td className="nr">{t.artikel.nummer}</td>
-                <td>{t.name}</td>
-                <td>{ort(stand, t.artikel)}</td>
-                <td className="rechts" onClick={e => e.stopPropagation()}>
+                <td className="name">
+                  <button type="button" className="textknopf">{t.artikel.bezeichnung}</button> <span className={`nur-schmal ${nummerKlasse(t.artikel)}`}>{t.artikel.nummer}</span>
+                  <small className="nur-schmal">{t.name} · {ort(stand, t.artikel)}</small>
+                </td>
+                <td className={`nur-breit ${nummerKlasse(t.artikel)}`}>{t.artikel.nummer}</td>
+                <td className="nur-breit">{t.name}</td>
+                <td className="nur-breit">{ort(stand, t.artikel)}</td>
+                <td className="aktion rechts" onClick={e => e.stopPropagation()}>
                   {t.pruefartId === null
                     ? <Knopf onClick={() => oeffne(<AusmusternFormular artikel={[t.artikel]} />)}>Ausmustern</Knopf>
                     : <Knopf onClick={() => pruefe([t])}>Prüfen</Knopf>}
@@ -101,9 +104,14 @@ function Pruefbuch() {
           const a = artikel.get(p.artikelId)!;
           return (
             <tr key={p.id} onClick={() => oeffneAkte(a.id)}>
-              <td>{datumDe(p.datum)}</td><td><strong>{a.bezeichnung}</strong></td><td className="nr">{a.nummer}</td><td>{p.pruefart}</td>
-              <td><span className={`marke ${p.bestanden ? 'gruen' : 'rot'}`}>{p.bestanden ? 'Bestanden' : 'Durchgefallen'}</span></td>
-              <td>{p.pruefer}</td><td>{p.druck === null ? '' : `${zahlDe(p.druck)} bar`}</td><td>{p.bemerkung}</td>
+              <td className="nur-breit">{datumDe(p.datum)}</td>
+              <td className="name">
+                <strong>{a.bezeichnung}</strong> <span className={`nur-schmal ${nummerKlasse(a)}`}>{a.nummer}</span>
+                <small className="nur-schmal">{[datumDe(p.datum), p.pruefart, p.pruefer, p.druck !== null && `${zahlDe(p.druck)} bar`, p.bemerkung].filter(Boolean).join(' · ')}</small>
+              </td>
+              <td className={`nur-breit ${nummerKlasse(a)}`}>{a.nummer}</td><td className="nur-breit">{p.pruefart}</td>
+              <td className="aktion"><span className={`marke ${p.bestanden ? 'gruen' : 'rot'}`}>{p.bestanden ? 'Bestanden' : 'Durchgefallen'}</span></td>
+              <td className="nur-breit">{p.pruefer}</td><td className="nur-breit">{p.druck === null ? '' : `${zahlDe(p.druck)} bar`}</td><td className="nur-breit">{p.bemerkung}</td>
             </tr>
           );
         })}
@@ -115,13 +123,13 @@ function Pruefbuch() {
     <div className="filter">
       <select aria-label="Jahr" value={jahr} onChange={e => setJahr(e.target.value)}>{jahre.map(j => <option key={j}>{j}</option>)}</select>
       <input type="search" placeholder="Suchen, z. B. Prüfer oder Name" aria-label="Suchen" value={suche} onChange={e => setSuche(e.target.value)} />
-      <Knopf icon="print" disabled={liste.length === 0} onClick={() => setDrucken(true)}>Drucken</Knopf>
-      <Knopf icon="file-csv" disabled={liste.length === 0} onClick={() => ladeCsv(`pruefbuch-${jahr}.csv`,
+      <Knopf icon="print" aria-label="Drucken" disabled={liste.length === 0} onClick={() => setDrucken(true)}><span className="nur-breit">Drucken</span></Knopf>
+      <Knopf icon="file-csv" aria-label="Excel-Liste" disabled={liste.length === 0} onClick={() => ladeCsv(`pruefbuch-${jahr}.csv`,
         ['Datum', 'Name', 'Nummer', 'Prüfung', 'Ergebnis', 'Prüfer', 'Druck (bar)', 'Bemerkung'],
         liste.map(p => {
           const a = artikel.get(p.artikelId)!;
           return [datumDe(p.datum), a.bezeichnung, a.nummer, p.pruefart, p.bestanden ? 'bestanden' : 'nicht bestanden', p.pruefer, p.druck, p.bemerkung];
-        }))}>Excel-Liste</Knopf>
+        }))}><span className="nur-breit">Excel-Liste</span></Knopf>
     </div>
     {liste.length === 0 ? <Leer icon="book">Für {jahr} ist nichts eingetragen.</Leer> : <div className="karte tabelle">{tabelle}</div>}
     {drucken && <Druck fertig={() => setDrucken(false)}><h1>{sitzung.feuerwehr} – Prüfbuch {jahr}</h1><p>Stand {datumDe(stand.heute)}</p>{tabelle}</Druck>}

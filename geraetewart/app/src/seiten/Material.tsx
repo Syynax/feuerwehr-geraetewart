@@ -8,7 +8,7 @@ export function Material() {
   const { stand, oeffne } = useApp();
   const liste = [...stand.material].sort((a, b) => a.name.localeCompare(b.name, 'de'));
   return (
-    <Seite titel="Verbrauchsmaterial" aktionen={<Knopf icon="plus" art="haupt" onClick={() => oeffne(<MaterialFormular />)}>Material anlegen</Knopf>}>
+    <Seite titel="Verbrauchsmaterial" aktionen={<Knopf icon="plus" art="haupt" onClick={() => oeffne(<MaterialFormular />)}>Anlegen</Knopf>}>
       {liste.length === 0 ? <Leer icon="box-open">Noch nichts angelegt – zum Beispiel Ölbindemittel, Schaummittel oder Handschuhe.</Leer> : (
         <section className="karte"><ul className="liste klickbar">
           {liste.map(m => (

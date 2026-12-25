@@ -44,23 +44,27 @@ export function Einstellungen() {
 
   return (
     <Seite titel="Einstellungen">
+      <Benachrichtigungen />
+
       <section className="karte">
         <h2>Kategorien und Prüffristen</h2>
         <p className="hinweis gelb">Die mitgelieferten Fristen sind Vorschläge. Bitte einmal mit dem aktuellen DGUV Grundsatz 305-002 und den Herstellerangaben abgleichen.</p>
-        <ul className="liste klickbar">
-          {stand.kategorien.map(k => (
-            <li key={k.id}><button type="button" onClick={() => oeffne(<KategorieFormular kategorie={k} />)}>
-              <div><strong>{k.name}</strong><small>{[
-                ...k.pruefarten.map(p => `${p.name} (${abstandText(p.intervallMonate)})`),
-                k.maxAlterJahre && `max. ${k.maxAlterJahre} Jahre`].filter(Boolean).join(' · ') || 'Keine Prüfung'}</small></div>
-              <span className="blass">{k.art === 'schlauch' ? 'Schlauch' : 'Gerät'}</span>
-            </button></li>
-          ))}
-        </ul>
+        <details>
+          <summary>{stand.kategorien.length} Kategorien ansehen und ändern</summary>
+          <ul className="liste klickbar">
+            {stand.kategorien.map(k => (
+              <li key={k.id}><button type="button" onClick={() => oeffne(<KategorieFormular kategorie={k} />)}>
+                <div><strong>{k.name}</strong><small>{[
+                  ...k.pruefarten.map(p => `${p.name} (${abstandText(p.intervallMonate)})`),
+                  k.maxAlterJahre && `max. ${k.maxAlterJahre} Jahre`].filter(Boolean).join(' · ') || 'Keine Prüfung'}</small></div>
+                <span className="blass">{k.art === 'schlauch' ? 'Schlauch' : 'Gerät'}</span>
+              </button></li>
+            ))}
+          </ul>
+        </details>
         <Knopf icon="plus" onClick={() => oeffne(<KategorieFormular />)}>Kategorie anlegen</Knopf>
       </section>
 
-      <Benachrichtigungen />
       <Datenimport />
 
       <section className="karte">

@@ -82,7 +82,7 @@ const MENUE: [ziel: string, name: string, icon: string][] = [
   ['einstellungen', 'Einstellungen', 'gear'],
 ];
 /** Auf dem Handy unten sichtbar, der Rest steht im Menü. */
-const UNTEN = ['', 'schlaeuche', 'geraete', 'pruefungen'];
+const UNTEN: Record<string, string> = { '': 'Übersicht', schlaeuche: 'Schläuche', pflege: 'Pflege', geraete: 'Geräte', pruefungen: 'Prüfungen' };
 
 const MENUE_ZU = 'geraetewart.menueZu';
 /** Handy und Tablet, auch quer: Das Menü liegt über dem Inhalt. Gleiche Grenze wie in index.css. */
@@ -193,21 +193,23 @@ function Verwaltung({ sitzung }: { sitzung: Sitzung }) {
       <Icon name={icon} /><span>{name}</span>{zaehler[pfad] > 0 && <b>{zaehler[pfad]}</b>}
     </a>
   );
+  // Im eingeklappten Menü sieht man die Zähler nicht, deshalb ein Punkt am Knopf.
+  const offenes = offen ? [] : MENUE.filter(([p]) => zaehler[p] > 0);
+  const punkt = offenes.length > 0 && <b className={offenes.some(([p]) => !(p in UNTEN)) ? '' : 'nur-breit'} />;
 
   return (
     <Kontext.Provider value={kontext}>
       <header className="kopf">
-        <button type="button" className="menueknopf" aria-label={offen ? 'Menü einklappen' : 'Menü ausklappen'} aria-expanded={offen}
-          aria-controls="hauptmenue" onClick={schalte}><Icon name={ueber ? 'xmark' : 'bars'} /></button>
-        <a className="marke-kopf" href="#/"><Icon name="fire-extinguisher" /><span>Gerätewart<small>{sitzung.feuerwehr}</small></span></a>
+        <button type="button" className="menueknopf" aria-label={offen ? 'Menü einklappen' : ['Menü ausklappen', ...offenes.map(([p, name]) => `${name}: ${zaehler[p]}`)].join(', ')} aria-expanded={offen}
+          aria-controls="hauptmenue" onClick={schalte}><Icon name={ueber ? 'xmark' : 'bars'} />{punkt}</button>
+        <a className="marke-kopf" href="#/" aria-label="Gerätewart, zur Übersicht"><Icon name="fire-extinguisher" /><span>Gerätewart<small>{sitzung.feuerwehr}</small></span></a>
         <Schnellsuche />
       </header>
       {ueber && <div className="abdunkeln" onClick={menueZu} />}
       <nav id="hauptmenue" className={`seitenleiste ${offen ? '' : 'zu'}`} aria-label="Hauptmenü">{MENUE.map(eintrag)}</nav>
       <main>{seite(ziel)}</main>
-      <nav className="fussleiste" aria-label="Menü">
-        {MENUE.filter(([p]) => UNTEN.includes(p)).map(eintrag)}
-        <button type="button" aria-expanded={offen} aria-controls="hauptmenue" onClick={schalte}><Icon name="bars" /><span>Mehr</span></button>
+      <nav className="fussleiste" aria-label="Schnellzugriff">
+        {MENUE.filter(([p]) => p in UNTEN).map(([p, , icon]) => eintrag([p, UNTEN[p], icon]))}
       </nav>
       {dialoge.map(d => <Fragment key={d.id}>{d.inhalt}</Fragment>)}
       {hinweis && <Hinweis key={hinweis.nr} {...hinweis} weg={() => setHinweis(null)} />}
@@ -251,7 +253,7 @@ function Schnellsuche() {
     <form className="schnellsuche" role="search" onSubmit={e => { e.preventDefault(); if (text.trim()) oeffneCode(text); }}>
       <Icon name="magnifying-glass" />
       <input value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setText(''); }}
-        placeholder="Name, Nummer oder Barcode" aria-label="Suchen oder scannen" autoComplete="off" />
+        placeholder="Suchen oder scannen" aria-label="Suchen oder scannen" autoComplete="off" />
       <button type="button" className="knopf flach" aria-label="Mit der Kamera scannen" onClick={() => oeffne(<Scanner treffer={oeffneCode} />)}><Icon name="qrcode" /></button>
       {treffer.length > 0 && (
         <ul className="liste klickbar">

@@ -15,7 +15,7 @@ export function Kalender() {
   const tage = [...new Set(liste.map(r => r.von.slice(0, 10)))];
   return (
     <Seite titel="Fahrzeugkalender" aktionen={
-      <Knopf icon="plus" art="haupt" disabled={fahrzeuge.length === 0} onClick={() => oeffne(<ReservierenFormular />)}>Fahrzeug reservieren</Knopf>}>
+      <Knopf icon="plus" art="haupt" disabled={fahrzeuge.length === 0} onClick={() => oeffne(<ReservierenFormular />)}>Reservieren</Knopf>}>
       <Schalter label="Zeitraum" wert={ansicht} setze={setAnsicht} optionen={[{ wert: 'kommend', text: 'Kommende' }, { wert: 'vergangen', text: 'Vergangene' }]} />
       {liste.length === 0 && <Leer icon="calendar">{fahrzeuge.length === 0 ? 'Bitte zuerst ein Fahrzeug anlegen.' : 'Keine Reservierungen.'}</Leer>}
       {tage.map(t => (
