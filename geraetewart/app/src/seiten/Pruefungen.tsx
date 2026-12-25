@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { barcodesVon } from '../../../server/src/domain/nummern';
 import { AusmusternFormular } from '../dialoge/artikel';
+import { NachweisFormular } from '../dialoge/nachweis';
 import { PruefFormular } from '../dialoge/pruefen';
 import { Druck } from '../druck';
 import { artikelName, datumDe, ladeCsv, nachDringlichkeit, ort, passt, termine, zahlDe, zeitDe, type Termin } from '../hilfen';
@@ -95,7 +96,7 @@ const bemerkung = (p: Pruefung): string => [
 
 /** Alle eingetragenen Prüfungen eines Jahres – zum Vorzeigen und Abheften. */
 function Pruefbuch() {
-  const { stand, sitzung, oeffneAkte } = useApp();
+  const { stand, sitzung, darf, oeffne, oeffneAkte } = useApp();
   const dieses = stand.heute.slice(0, 4);
   const jahre = [...new Set([dieses, ...stand.pruefungen.map(p => p.datum.slice(0, 4))])].sort().reverse();
   const [jahr, setJahr] = useState(dieses);
@@ -133,6 +134,7 @@ function Pruefbuch() {
     <div className="filter">
       <select aria-label="Jahr" value={jahr} onChange={e => setJahr(e.target.value)}>{jahre.map(j => <option key={j}>{j}</option>)}</select>
       <input type="search" placeholder="Suchen, z. B. Prüfer oder Name" aria-label="Suchen" value={suche} onChange={e => setSuche(e.target.value)} />
+      {darf.irgendwo('maengel', 1) && <Knopf icon="file-pdf" onClick={() => oeffne(<NachweisFormular />)}>Nachweis</Knopf>}
       <Knopf icon="print" aria-label="Drucken" disabled={liste.length === 0} onClick={() => setDrucken(true)}><span className="nur-breit">Drucken</span></Knopf>
       <Knopf icon="file-csv" aria-label="Excel-Liste" disabled={liste.length === 0} onClick={() => ladeCsv(`pruefbuch-${jahr}.csv`,
         ['Datum', 'Name', stand.nummernZeigen ? 'Nummer' : 'Barcode', 'Prüfung', 'Ergebnis', 'Geprüft von', 'Druck (bar)', 'Bemerkung', 'Geprüft nach', 'Eingetragen am', 'Eingetragen von'],

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { NAMEN } from '../../../server/src/domain/vergleich';
 import { ladeDatei, ruf } from '../api';
+import { NachweisPruefen } from '../dialoge/nachweis';
 import { STATUS_NAME, artikelName, datumDe, ladeHerunter, zahlDe, zeitDe } from '../hilfen';
 import { useApp } from '../kontext';
 import type { Anmeldung, ProtokollEintrag, ProtokollPruefung, Status } from '../typen';
@@ -10,7 +11,7 @@ interface Blatt { eintraege: ProtokollEintrag[]; mehr: boolean }
 
 /** Wer hat wann was geändert. Nur zum Lesen: Ändern lässt sich hier nichts, auch nicht als Administrator. */
 export function Protokoll({ artikelId }: { artikelId: number | null }) {
-  const { stand, meldung, oeffne, gehe } = useApp();
+  const { stand, darf, meldung, oeffne, gehe } = useApp();
   const [suche, setSuche] = useState('');
   const [von, setVon] = useState('');
   const [bis, setBis] = useState('');
@@ -46,7 +47,9 @@ export function Protokoll({ artikelId }: { artikelId: number | null }) {
   };
 
   return (
-    <Seite titel="Protokoll" aktionen={<Knopf icon="shield-halved" onClick={() => oeffne(<Pruefung />)}>Protokoll prüfen</Knopf>}>
+    <Seite titel="Protokoll" aktionen={<>
+      {darf.irgendwo('pruefungen', 2) && <Knopf icon="file-pdf" onClick={() => oeffne(<NachweisPruefen />)}>Nachweis prüfen</Knopf>}
+      <Knopf icon="shield-halved" onClick={() => oeffne(<Pruefung />)}>Protokoll prüfen</Knopf></>}>
       <p className="blass">Hier steht jede Änderung mit Konto, Zeit, altem und neuem Wert. Sie lässt sich nicht bearbeiten oder löschen.</p>
       {artikelId !== null && (
         <div className="hinweis blau"><div>Nur zu: <strong>{artikel ? artikelName(artikel) : `Artikel Nr. ${artikelId}`}</strong></div>
@@ -115,7 +118,7 @@ function Pruefung() {
         {p?.seit && <p>Das Protokoll beginnt am {zeitDe(p.seit)} Uhr. Was davor geschah, ist darin nicht nachgewiesen.</p>}
         {p?.letzter && <p className="umbruch">Letzter Eintrag: Nr. {zahlDe(p.letzter.nr)}, Prüfsumme<br /><code>{p.letzter.hash}</code></p>}
         {p && p.reste > 0 && <p className="blass">{p.reste === 1 ? 'Einmal wurde' : `${p.reste}-mal wurde`} beim Schreiben unterbrochen, etwa durch einen Stromausfall. Die halbe Zeile liegt als eigene Datei daneben.</p>}
-        <p className="blass">Jeder Eintrag enthält die Prüfsumme des vorigen. Ändert, entfernt oder vertauscht jemand etwas, fällt es hier auf. Wer vollen Zugriff auf den Server hat, könnte die Kette aber ganz neu schreiben. Dagegen hilft nur eine Kopie an einem anderen Ort, zum Beispiel in SharePoint.</p>
+        <p className="blass">Jeder Eintrag enthält die Prüfsumme des vorigen. Ändert, entfernt oder vertauscht jemand etwas, fällt es hier auf. Wer vollen Zugriff auf den Server hat, könnte die Kette aber ganz neu schreiben. Dagegen hilft nur eine Kopie an einem anderen Ort. Mit SharePoint legt das Programm dort jeden Tag die Prüfsumme ab und vergleicht sie.</p>
       </div>
     </Dialog>
   );

@@ -333,6 +333,12 @@ export interface Einspielvorschau {
 /** Notify-Dienst in Home Assistant, der Nachrichten annimmt. */
 export interface Nachrichtenziel { dienst: string; name: string }
 
+/** Antwort auf „Nachweis prüfen“. */
+export interface NachweisAuskunft {
+  gefunden: { nr: number; zeit: string; name: string; felder: { feld: string; wert: string }[] } | null;
+  protokollFehler: string | null;
+}
+
 export interface SharepointStatus {
   eingerichtet: boolean;
   /** Was in der Konfiguration noch fehlt; leer, wenn gar nichts eingetragen ist. */
@@ -345,6 +351,14 @@ export interface SharepointStatus {
   aufraeumen: string | null;
   /** Letzter Fehlschlag; null, sobald es wieder geklappt hat. */
   fehler: { zeit: string; text: string } | null;
+  /** Letzter Monatsnachweis. */
+  nachweis: { zeit: string; datei: string; link: string } | null;
+  /** Letzte Prüfsumme des Protokolls, die dort hinterlegt wurde. */
+  pruefsumme: { zeit: string; nr: number } | null;
+  /** Nachweis oder Prüfsumme kam nicht hin. */
+  zusatzFehler: { zeit: string; text: string } | null;
+  /** Das Protokoll hier passt nicht mehr zu den Prüfsummen dort. */
+  abweichung: { zeit: string; text: string } | null;
 }
 
 /** Was ein Import dazubringt (bzw. in der Vorschau: bringen würde). */
@@ -421,6 +435,8 @@ export interface Stand {
   benachrichtigungen: Benachrichtigung[];
   /** Ist der Upload nach SharePoint eingerichtet? */
   sharepoint: boolean;
+  /** Nur für Administratoren: Das Protokoll passt nicht zu den Prüfsummen in SharePoint. */
+  protokollWarnung: string | null;
   kennzahlen: Kennzahlen;
 }
 

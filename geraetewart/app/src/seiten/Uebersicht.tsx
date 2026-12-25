@@ -1,8 +1,22 @@
+import { useState } from 'react';
 import { Etiketten } from '../dialoge/Etiketten';
 import { ArtikelFormular } from '../dialoge/artikel';
 import { datumDe, nachDringlichkeit, ort, termine, zahlDe, zeitDe } from '../hilfen';
 import { useApp } from '../kontext';
-import { ArtikelName, BereitMarken, Formular, Frist, Icon, Knopf, Leer, Seite } from '../ui';
+import { ArtikelName, BereitMarken, Feld, Formular, Frist, Icon, Knopf, Leer, Seite } from '../ui';
+
+function Abweichung() {
+  const { stand, sende } = useApp();
+  const [grund, setGrund] = useState('');
+  return (
+    <Formular titel="Das Protokoll passt nicht zu SharePoint" knopf="Zur Kenntnis genommen" absenden={() => sende('POST', '/sharepoint/abweichung', { grund }, 'Im Protokoll vermerkt')}>
+      <p>{stand.protokollWarnung}</p>
+      <p>Wurde eine Sicherung von Home Assistant zurückgespielt oder das Add-on neu aufgesetzt? Dann liegt es daran. Fehlende Einträge stehen in SharePoint in der Datei mit <strong>protokoll.jsonl</strong> am Ende. Sie lässt sich unter „Protokoll“ übernehmen. Bitte bald, denn dort liegen nur zwei.</p>
+      <p>Sonst bitte klären, wer Zugriff auf den Server hatte.</p>
+      <Feld label="Was war der Grund?" required wert={grund} setze={setGrund} maxLength={500} hilfe="Steht danach im Protokoll. Die Warnung verschwindet." />
+    </Formular>
+  );
+}
 
 export function Uebersicht() {
   const { stand, darf, sitzung, gehe, oeffne, oeffneAkte, sende } = useApp();
@@ -61,6 +75,7 @@ export function Uebersicht() {
       {darf.irgendwo('bestand', 3, 'geraet') && <Knopf icon="plus" onClick={() => oeffne(<ArtikelFormular art="geraet" />)}>Gerät</Knopf>}
       {darf.irgendwo('bestand', 3, 'schlauch') && <Knopf icon="plus" onClick={() => oeffne(<ArtikelFormular art="schlauch" />)}>Schlauch</Knopf>}
     </>}>
+      {stand.protokollWarnung && <div className="hinweis rot" role="alert"><div><strong>Bitte das Protokoll prüfen</strong><br />{stand.protokollWarnung}</div><Knopf onClick={() => oeffne(<Abweichung />)}>Was tun?</Knopf></div>}
       <div className="kacheln">
         {kacheln.map(([, titel, wert, icon, ziel, farbe]) => (
           <button key={titel} type="button" className={`kachel ${wert ? farbe : 'ruhig'}`} onClick={() => gehe(ziel)}>

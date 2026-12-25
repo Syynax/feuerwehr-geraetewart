@@ -7,6 +7,7 @@ import os from 'os';
 import path from 'path';
 import { speichereBenachrichtigung } from './domain/benachrichtigung';
 import { pruefeDaten } from './domain/bestand';
+import type { Entwurf } from './protokoll';
 import type { Daten } from './typen';
 import { beispielBestand, leererBestand } from './vorlagen';
 
@@ -21,9 +22,10 @@ let verfaelscht = false;
 let loeschStatus = 204;
 const SITE = 'firma.sharepoint.com,11111111-1111-1111-1111-111111111111,22222222-2222-2222-2222-222222222222';
 const server = http.createServer((req, res) => {
-  let body = '';
-  req.on('data', t => { body += t; });
+  const teile: Buffer[] = [];
+  req.on('data', t => { teile.push(t); });
   req.on('end', () => {
+    const body = Buffer.concat(teile).toString(req.headers['content-type'] === 'application/pdf' ? 'latin1' : 'utf-8');
     const url = decodeURIComponent(req.url!);
     if (!url.startsWith('/ablage/')) anfragen.push({ was: `${req.method} ${url}`, auth: req.headers.authorization, body });
     const antwort = (status: number, daten: unknown = {}) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(daten)); };
@@ -31,7 +33,7 @@ const server = http.createServer((req, res) => {
     if (url.startsWith('/ha/')) return antwort(200, []);
     if (url.startsWith('/ablage/')) {
       assert.equal(req.headers.authorization, undefined);
-      return res.end(dateien.get(url.slice('/ablage/'.length)));
+      return res.end(Buffer.from(dateien.get(url.slice('/ablage/'.length))!, url.endsWith('.pdf') ? 'latin1' : 'utf-8'));
     }
     if (graphStatus !== 200) return antwort(graphStatus);
     if (url === '/graph/sites/firma.sharepoint.com:/sites/Sicherungen' || url === `/graph/sites/${SITE}`) return antwort(200, { id: SITE });
@@ -60,7 +62,8 @@ const server = http.createServer((req, res) => {
       res.writeHead(204);
       return res.end();
     }
-    const ziel = url.startsWith(`${wurzel}:/`) && /^(.*):\/content$/.exec(url.slice(wurzel.length + 2))?.[1];
+    const [adresse, umbenennen] = url.split('?@microsoft.graph.conflictBehavior=');
+    let ziel = adresse.startsWith(`${wurzel}:/`) && /^(.*):\/content$/.exec(adresse.slice(wurzel.length + 2))?.[1];
     if (req.method === 'GET' && ziel && dateien.has(ziel)) {
       // Wie bei Microsoft: weitergeleitet an einen anderen Server, dem der Zugang nicht verraten werden darf.
       res.writeHead(302, { location: `http://localhost:${(server.address() as AddressInfo).port}/ablage/${encodeURIComponent(ziel)}` });
@@ -69,8 +72,9 @@ const server = http.createServer((req, res) => {
     if (req.method !== 'PUT' || !ziel) return antwort(404);
     const eltern = ziel.split('/').slice(0, -1).join('/');
     if (eltern && !ordner.has(eltern)) return antwort(404);
+    if (umbenennen === 'rename' && dateien.has(ziel)) ziel = ziel.replace(/(\.\w+)$/, ' 1$1');
     dateien.set(ziel, verfaelscht ? body.slice(0, -10) : body);
-    antwort(201, { id: kennung(ziel), webUrl: `https://firma.sharepoint.com/${ziel}` });
+    antwort(201, { id: kennung(ziel), name: ziel.split('/').at(-1), webUrl: `https://firma.sharepoint.com/${ziel}` });
   });
 });
 
@@ -85,15 +89,25 @@ before(async () => {
   melde = (await import('./haNachrichten')).meldeUploadFehler;
 });
 after(() => { server.close(); fs.rmSync(tmp, { recursive: true }); });
-beforeEach(() => { anfragen = []; dateien = new Map(); ordner = new Set(); loginFehler = null; graphStatus = 200; verfaelscht = false; loeschStatus = 204; });
+beforeEach(() => { anfragen = []; dateien = new Map(); ordner = new Set(); loginFehler = null; graphStatus = 200; verfaelscht = false; loeschStatus = 204; summen = new Map(); vermerkt = []; zeitraeume = []; });
 
 const ANGABEN = { website: 'https://firma.sharepoint.com/sites/Sicherungen/SitePages/Home.aspx', mandant: 'mandant', anwendung: 'app', schluessel: 'streng+geheim&', ordner: 'Feuerwehr/Gerätewart' };
 let nr = 0;
 const bilder = new Map<string, Buffer>();
 let protokollText = '';
-const baue = (d: Daten = beispielBestand(), angaben: Partial<typeof ANGABEN> = {}) => {
+let summen = new Map<number, string>();
+let vermerkt: Entwurf[] = [];
+let zeitraeume: [string | null, string][] = [];
+const umgebung = {
+  summen: async () => summen, vermerke: async (...e: Entwurf[]) => { vermerkt.push(...e); },
+  nachweis: async (_d: Daten, von: string | null, bis: string) => { zeitraeume.push([von, bis]); return { pdf: Buffer.from([37, 80, 68, 70, 200, 255, 0, 10]), vermerk: { aktion: 'Nachweis erstellt', art: 'Vermerk', id: null, artikelId: null, bezeichnung: '' } }; },
+};
+/** `status`: Sonst liegen alle Nachweise schon dort, damit es in den Tests nur um die Sicherung geht. */
+const baue = (d: Daten = beispielBestand(), angaben: Partial<typeof ANGABEN> = {}, status?: object) => {
   const statusDatei = path.join(tmp, `status-${nr++}.json`);
-  const neu = () => sp.erzeugeSharepoint({ angaben: { ...ANGABEN, ...angaben }, statusDatei, lade: async () => d, melde, bild: async id => bilder.get(id) ?? null, protokoll: async () => protokollText });
+  const a = { ...ANGABEN, ...angaben };
+  fs.writeFileSync(statusDatei, JSON.stringify(status ?? { nachweisBis: '2099-12', zusatzZiel: `${a.website}|${a.ordner}`, pruefsumme: { zeit: '2026-12-01T00:00:00Z', nr: 1 } }));
+  const neu = () => sp.erzeugeSharepoint({ angaben: { ...ANGABEN, ...angaben }, statusDatei, lade: async () => d, melde, bild: async id => bilder.get(id) ?? null, protokoll: async () => protokollText, ...umgebung });
   return { d, statusDatei, neu, s: neu() };
 };
 const um = (tag: number, stunde: number, minute = 0) => new Date(2026, 11, tag, stunde, minute);
@@ -184,7 +198,7 @@ test('Bilder gehen vor der Sicherung hoch, jedes nur einmal je Ziel', async () =
   await s.takt(um(21, 10));
   assert.ok(dateien.has(pfad(b)));
   assert.ok(!anfragen.some(x => x.was.startsWith('PUT') && x.was.includes(a)), 'nicht noch einmal');
-  const anderswo = sp.erzeugeSharepoint({ angaben: { ...ANGABEN, ordner: 'Neu' }, statusDatei, lade: async () => d, melde, bild: async id => bilder.get(id) ?? null, protokoll: async () => protokollText });
+  const anderswo = sp.erzeugeSharepoint({ angaben: { ...ANGABEN, ordner: 'Neu' }, statusDatei, lade: async () => d, melde, bild: async id => bilder.get(id) ?? null, protokoll: async () => protokollText, ...umgebung });
   await anderswo.jetzt(um(21, 11));
   assert.ok(dateien.has(pfad(a, 'Neu')) && dateien.has(pfad(b, 'Neu')), 'neuer Ordner bekommt alle');
 });
@@ -262,4 +276,80 @@ test('Unvollständig eingerichtet: nichts geschieht, der Stand nennt was fehlt',
   assert.deepEqual((await s.status()).fehlt, ['Schlüssel']);
   await assert.rejects(s.jetzt(), /Es fehlt noch: Schlüssel/);
   assert.deepEqual((await baue(undefined, { website: '', mandant: '', anwendung: '', schluessel: '' }).s.status()).fehlt, []);
+});
+
+const summenDatei = () => dateien.get(`${O}Pruefsummen/2026-12.txt`) ?? '';
+
+test('Zum Monatswechsel kommt der Nachweis dazu, versäumte Monate auch, und keiner wird gelöscht', async () => {
+  const { s, neu } = baue(undefined, {}, {});
+  await s.takt(um(20, 0, 5));
+  await s.takt(um(20, 1, 5));
+  await neu().takt(um(21, 0, 5));
+  assert.deepEqual(zeitraeume, [[null, '2026-11-30']], 'der erste reicht von Beginn an');
+  assert.equal(dateien.get(`${O}Nachweise/Nachweis-bis-2026-11.pdf`), Buffer.from([37, 80, 68, 70, 200, 255, 0, 10]).toString('latin1'));
+  assert.deepEqual(vermerkt[0].felder, [{ feld: 'Abgelegt in SharePoint', alt: null, neu: 'Nachweis-bis-2026-11.pdf' }]);
+  // Drei Monate war das Add-on aus. Eine Datei mit dem Namen liegt schon dort.
+  dateien.set(`${O}Nachweise/Nachweis-2027-01.pdf`, 'von jemand anderem');
+  await s.takt(new Date(2027, 2, 3, 0, 5));
+  assert.deepEqual(zeitraeume.slice(1), [['2026-12-01', '2026-12-31'], ['2027-01-01', '2027-01-31'], ['2027-02-01', '2027-02-28']]);
+  assert.deepEqual([...dateien.keys()].filter(n => n.includes('Nachweise/')).map(n => n.split('/').at(-1)).sort(),
+    ['Nachweis-2026-12.pdf', 'Nachweis-2027-01 1.pdf', 'Nachweis-2027-01.pdf', 'Nachweis-2027-02.pdf', 'Nachweis-bis-2026-11.pdf']);
+  assert.equal(dateien.get(`${O}Nachweise/Nachweis-2027-01.pdf`), 'von jemand anderem');
+  assert.equal((await s.status()).nachweis!.datei, 'Nachweis-2027-02.pdf');
+});
+
+test('Klappt der Nachweis nicht, gilt die Sicherung trotzdem, und er kommt später', async () => {
+  const { d, statusDatei } = baue(undefined, {}, {});
+  let kaputt = true;
+  const s = sp.erzeugeSharepoint({ angaben: ANGABEN, statusDatei, lade: async () => d, melde, bild: async () => null, protokoll: async () => '', ...umgebung,
+    nachweis: async (x, von, bis) => { if (kaputt) throw new Error('Schrift fehlt'); return umgebung.nachweis(x, von, bis); } });
+  for (const stunde of [8, 9]) await s.takt(um(20, stunde));
+  assert.equal(nachrichten().length, 0);
+  await s.takt(um(20, 10));
+  await s.takt(um(20, 11));
+  assert.equal(nachrichten().length, 1);
+  assert.match(JSON.parse(nachrichten()[0].body).message, /Die Sicherung selbst ist dort/);
+  let status = await s.status();
+  assert.deepEqual([status.fehler, status.zuletzt!.datei, status.zusatzFehler!.text], [null, 'geraetewart-2026-12-20-0800.json', 'Unerwarteter Fehler beim Hochladen.']);
+  kaputt = false;
+  await s.takt(um(20, 12));
+  status = await s.status();
+  assert.deepEqual([status.zusatzFehler, status.nachweis!.datei], [null, 'Nachweis-bis-2026-11.pdf']);
+});
+
+test('Prüfsummen: jeden Tag eine Zeile, ein ausgetauschtes oder gekürztes Protokoll fällt auf', async () => {
+  const { s } = baue();
+  summen = new Map([[1, 'a1'], [2, 'a2']]);
+  await s.takt(um(20, 9));
+  await s.takt(um(20, 10));
+  summen.set(3, 'a3');
+  await s.takt(um(21, 9));
+  assert.deepEqual(summenDatei().trim().split('\n').slice(1).map(z => z.split(' ').slice(1).join(' ')), ['2 a2', '3 a3']);
+  assert.equal((await s.status()).abweichung, null);
+  // Eine ältere Sicherung von Home Assistant kennt Nr. 3 nicht.
+  summen = new Map([[1, 'a1'], [2, 'a2']]);
+  await s.takt(um(22, 9));
+  assert.match((await s.status()).abweichung!.text, /Am 21\.12\.2026 ging es bis Nr\. 3, hier endet es bei Nr\. 2/);
+  assert.equal(nachrichten().length, 1);
+  assert.equal(vermerkt.length, 1);
+  await s.takt(um(23, 9));
+  assert.deepEqual([nachrichten().length, vermerkt.length], [1, 1], 'nur einmal');
+  await s.nimmZurKenntnis(um(23, 10));
+  await s.takt(um(24, 9));
+  assert.equal((await s.status()).abweichung, null, 'ab jetzt zählt nur Neues');
+  summen.set(2, 'gefälscht');
+  await s.takt(um(25, 9));
+  assert.match((await s.status()).abweichung!.text, /ausgetauscht oder geändert: Nr\. 2/);
+  assert.equal(summenDatei().trim().split('\n').length, 7);
+  await assert.rejects(baue().s.nimmZurKenntnis(), /keine offene Abweichung/);
+});
+
+test('Nach dem Monatswechsel zählen auch die Prüfsummen vom alten Monat', async () => {
+  const { s } = baue();
+  summen = new Map([[1, 'a1'], [2, 'a2']]);
+  await s.takt(um(31, 9));
+  summen = new Map([[1, 'a1']]);
+  await s.takt(new Date(2027, 0, 1, 9));
+  assert.match((await s.status()).abweichung!.text, /fehlen Einträge/);
+  assert.ok(dateien.has(`${O}Pruefsummen/2027-01.txt`));
 });

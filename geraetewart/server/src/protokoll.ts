@@ -152,6 +152,11 @@ export function erzeugeProtokoll(ordner: string) {
       return { eintraege, mehr: false };
     },
 
+    /** Der neueste Eintrag, auf den es passt. */
+    finde: (passt: (e: ProtokollEintrag) => boolean): Promise<ProtokollEintrag | null> => unterSperre(async () => (await alle()).findLast(e => e !== null && passt(e)) ?? null),
+    /** Nummer → Prüfsumme, zum Vergleich mit der Kopie außer Haus. */
+    summen: () => unterSperre(async () => new Map((await alle()).flatMap(e => (e ? [[e.nr, e.hash] as const] : [])))),
+
     pruefe: (): Promise<ProtokollPruefung> => unterSperre(async () => {
       const e = await alle();
       const fehler = pruefeKette(e);

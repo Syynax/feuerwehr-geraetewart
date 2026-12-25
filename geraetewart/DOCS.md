@@ -241,6 +241,18 @@ Protokoll. Solange das Rechtesystem aus ist oder mehrere dasselbe Konto benutzen
 Es liegt unter `/data/protokoll`, eine Datei je Jahr. Nach einer Neuinstallation lässt es sich unter **Protokoll → Aus Sicherung
 übernehmen** zurückholen. Anmeldungen mit Passwort stehen getrennt davon und werden nach 90 Tagen gelöscht.
 
+## Nachweis
+
+Unter **Prüfungen → Prüfbuch → Nachweis** oder in der Akte unten entsteht ein PDF zum Vorlegen, Unterschreiben und Abheften: für alles,
+eine Kategorie oder ein Gerät, mit Zeitraum. Es enthält Prüfungen mit Checkliste, Prüfdruck, Prüfer und wer sie wann eingetragen hat,
+Mängel, Fristen und auch alles Stornierte und Berichtigte.
+
+- **Echt oder nicht?** Unter **Protokoll → Nachweis prüfen** die PDF-Datei wählen: Schon eine kleine Änderung fällt auf. Vom Ausdruck
+  geht es über die Nachweis-Nr.; dann die Angaben mit dem Papier vergleichen.
+- **Ohne dieses Programm nachrechnen**: Im PDF liegt als Anlage `nachweis.json`. Ihre SHA-256-Prüfsumme ist der Prüfwert, der auf jeder
+  Seite unten steht.
+- Die Unterschrift ersetzt das Programm nicht. Was die zuständige Unfallkasse verlangt, bitte dort erfragen.
+
 ## Datensicherung
 
 Alles liegt im Add-on unter `/data/geraetewart.json`, die Bilder in `/data/bilder`, tägliche Kopien des Bestands ohne Bilder in
@@ -283,6 +295,17 @@ liegen. Wer von Hand hochlädt, ersetzt die Sicherung von heute, nicht die von g
 Gelöscht werden nur Dateien, die so heißen wie die des Add-ons (`geraetewart-JJJJ-MM-TT-hhmm.json` und
 `…-protokoll.jsonl`), und nur in diesem Ordner. Laden **mehrere Installationen** auf dieselbe Website hoch, braucht jede ihren
 eigenen Ordner.
+
+Dazu kommen zwei Unterordner, in denen das Add-on **nie etwas löscht**:
+
+- **Nachweise**: Zu Beginn jedes Monats kommt der [Nachweis](#nachweis) für den Monat davor als PDF dazu, der erste umfasst alles von
+  Beginn an. War das Add-on aus, holt es versäumte Monate nach. Eine Datei, die schon so heißt, wird nicht überschrieben.
+- **Pruefsummen**: Jeden Tag kommt eine Zeile mit Nummer und Prüfsumme des letzten Protokolleintrags dazu, ohne Namen. Passt das Protokoll
+  später nicht mehr dazu, warnt die Übersicht alle Administratoren. Das passiert auch, wenn eine ältere Sicherung von Home Assistant
+  zurückgespielt wurde.
+
+Die App darf diese Dateien ändern, sie braucht das Schreibrecht. Stärker wird der Schutz mit einer Aufbewahrungsrichtlinie, die die IT in
+Microsoft Purview einrichtet.
 
 Zurück geht es mit Herunterladen aus SharePoint und **Sicherung einspielen**. Bilder von Mängeln liegen dort im Unterordner
 `Bilder`, jedes wird nur einmal hochgeladen. Beim Einspielen die Sicherungsdatei und die Bilder zusammen auswählen. Wer ein Bild im

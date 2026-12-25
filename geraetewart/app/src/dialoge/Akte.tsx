@@ -9,6 +9,7 @@ import type { Ereignis } from '../typen';
 import { Dialog, Formular, Frist, Icon, Knopf, StatusMarke } from '../ui';
 import { ArtikelFormular, AusgebenFormular, AusmusternFormular, UmlagernFormular } from './artikel';
 import { Etiketten } from './Etiketten';
+import { NachweisFormular } from './nachweis';
 import { BehebenFormular, Fassungen, MangelAendern, MangelFormular, nochNoetig, PruefFormular, PruefungAendern, StornoFormular } from './pruefen';
 import { FristenFormular } from './pruefplan';
 
@@ -133,6 +134,7 @@ export function Akte({ artikelId }: { artikelId: number }) {
 
         <div className="knoepfe">
           {darf('protokoll', 1) && <Knopf icon="clock-rotate-left" art="flach" onClick={() => { schliesse(); gehe(`protokoll/${a.id}`); }}>Protokoll</Knopf>}
+          {darf('pruefungen', 2, a) && darf('maengel', 1, a) && <Knopf icon="file-pdf" art="flach" onClick={() => oeffne(<NachweisFormular artikel={a} />)}>Nachweis</Knopf>}
           {darf('bestand', 3, a) && (aktiv
             ? <Knopf icon="box-archive" art="flach" onClick={() => oeffne(<AusmusternFormular artikel={[a]} />)}>Ausmustern</Knopf>
             : <Knopf icon="arrow-rotate-left" onClick={() => void tue('POST', `/artikel/${a.id}/reaktivieren`, {}, 'Wieder im Bestand')}>Wieder in Dienst nehmen</Knopf>)}

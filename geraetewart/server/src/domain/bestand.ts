@@ -35,7 +35,7 @@ function protokolliere(d: Daten, artikelId: number, wer: string, was: string): v
   d.verlauf.push({ id: neueId(d), artikelId, zeit: new Date().toISOString(), wer, text: was });
 }
 
-const STATUS_TEXT: Record<Status, string> = {
+export const STATUS_TEXT: Record<Status, string> = {
   einsatzbereit: 'Einsatzbereit',
   schmutzig: 'Schmutzig',
   trocknet: 'Trocknet',

@@ -13,7 +13,7 @@ const ohneKonto = <T extends Konto | null>(k: T): T => (k && { konto: '', name: 
 const fassungen = (x: { fassungen: Fassung[] }): Fassung[] => x.fassungen.map(f => ({ ...f, von: ohneKonto(f.von) }));
 
 /** Alles für die Oberfläche – aber nur, was diese Person sehen darf. */
-export function sichtbarerStand(d: Daten, ich: Ich, schluessel: string, stichtag: string): Omit<Stand, 'sharepoint' | 'rechteAktiv'> {
+export function sichtbarerStand(d: Daten, ich: Ich, schluessel: string, stichtag: string): Omit<Stand, 'sharepoint' | 'rechteAktiv' | 'protokollWarnung'> {
   const hat = (b: Bereich, n: number) => stufe(ich, b) >= n;
   const stufen = new Map(d.kategorien.map(k => [k.id, (b: Bereich) => stufe(ich, b, k)]));
   const bei = (a: Artikel, b: Bereich) => stufen.get(a.kategorieId)!(b);

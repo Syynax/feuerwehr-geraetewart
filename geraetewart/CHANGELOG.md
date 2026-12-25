@@ -1,5 +1,14 @@
 # Änderungen
 
+## 1.15.0
+
+- **Nachweis als PDF**: für alles, eine Kategorie oder ein Gerät, mit Zeitraum, Checklisten, Stornos, Berichtigungen, Mängeln und Platz
+  für die Unterschrift. Zu finden im Prüfbuch und unten in der Akte.
+- **Jeden Monat nach SharePoint**: Der Nachweis kommt von selbst in den Ordner „Nachweise“ und wird dort nie gelöscht. Der erste umfasst
+  alles von Beginn an.
+- **Nachweis prüfen** unter Protokoll: zeigt, ob ein PDF hier erstellt und danach nicht verändert wurde.
+- **Prüfsumme außer Haus**: Jeden Tag wird in SharePoint hinterlegt, wie weit das Protokoll war. Passt es später nicht mehr, warnt die Übersicht.
+
 ## 1.14.0
 
 - **Stornieren statt löschen**: Eine falsch eingetragene Prüfung bleibt durchgestrichen stehen, mit Grund. Sie zählt nicht mehr.

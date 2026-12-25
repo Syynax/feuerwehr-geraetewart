@@ -7,6 +7,7 @@ import { ANMELDE_MODUS, BENUTZER, DATA_FILE, FEUERWEHR, HA_ANMELDUNG, PUBLIC_DIR
 import { dienstName, loescheBenachrichtigung, loescheGruppe, speichereBenachrichtigung, speichereGruppe } from './domain/benachrichtigung';
 import * as bestand from './domain/bestand';
 import { alleBilder } from './domain/bildregeln';
+import { pruefeAuftrag, type Umfang } from './domain/nachweis';
 import { Eingabefehler, datum, id, idListe, janein, liste, objekt, text, type Roh } from './domain/eingabe';
 import { heute, plusTage, pruefungBeimWaschen } from './domain/fristen';
 import { importiere } from './domain/importieren';
@@ -18,6 +19,7 @@ import { liesAnmeldungen, merkeAnmeldung } from './anmeldungen';
 import { liesBild, loescheBilder, speichereBilder, stelleBildWiederHer } from './bilder';
 import { istHaAdmin, ladeHaBenutzer, pruefeHaAnmeldung } from './haBenutzer';
 import { ladeZiele, nachrichtenMoeglich, sendeTest } from './haNachrichten';
+import { baueNachweis, findeNachweis } from './nachweis';
 import { protokoll, sha256, vermerk } from './protokoll';
 import { sharepoint } from './sharepoint';
 import { aendere, ersetze, lade, uebernimmProtokoll, vermerke } from './speicher';
@@ -215,6 +217,7 @@ api.get('/stand', asyncHandler(async (_req, res) => {
   const i = ich(d, res);
   const stand: Stand = {
     ...sichtbarerStand(d, i, schluessel(res), heute()), rechteAktiv: d.rechte.aktiv, sharepoint: i.admin && sharepoint.eingerichtet,
+    protokollWarnung: i.admin && sharepoint.eingerichtet ? (await sharepoint.status()).abweichung?.text ?? null : null,
   };
   res.json(stand);
 }));
@@ -402,6 +405,14 @@ api.post('/sharepoint/hochladen', mitRecht(nurAdmin, async (_req, res) => {
   res.json(await sharepoint.jetzt());
 }));
 
+api.post('/sharepoint/abweichung', mitRecht(nurAdmin, async (req, res) => {
+  const grund = text(objekt(req.body).grund, 'Grund', { pflicht: true, max: 500 });
+  const { abweichung } = await sharepoint.status();
+  await sharepoint.nimmZurKenntnis();
+  await vermerke(urheber(res), vermerk('Abweichung des Protokolls zur Kenntnis genommen', [{ feld: 'Meldung', alt: null, neu: abweichung?.text ?? '' }], grund));
+  res.json({ ok: true });
+}));
+
 /** Zeigt, was ein Import täte, ohne etwas zu speichern. */
 api.post('/import/vorschau', mitRecht(nurAdmin, async (req, res, d) => {
   res.json(importiere(d, req.body, wer(res)));
@@ -412,6 +423,36 @@ api.post('/import', mitRecht(nurAdmin, async (req, res) => {
     vermerk('Import aus Datei', [{ feld: 'Prüfsumme der Datei', alt: null, neu: sha256(JSON.stringify(req.body)) }], 'Verlauf und Prüfungen daraus stammen aus der Datei und sind nicht nachprüfbar.')] }, true);
   console.log(`Import: ${ergebnis.neu} Artikel neu, ${ergebnis.vorhanden} schon vorhanden`);
   res.json(ergebnis);
+}));
+
+// --- Nachweis ----------------------------------------------------------
+
+/** Wer einen Nachweis erstellt, muss alles darin auch so sehen dürfen. */
+const nachweisErlaubt: Regel = a => {
+  const u = (a.body as { umfang?: Umfang } | undefined)?.umfang;
+  if (!u) return false;
+  const kategorien = u.art === 'alles' ? a.d.kategorien
+    : a.d.kategorien.filter(k => k.id === (u.art === 'kategorie' ? u.id : a.d.artikel.find(x => x.id === u.id)?.kategorieId));
+  return kategorien.length > 0 && kategorien.every(k => stufe(a.ich, 'pruefungen', k) >= 2 && stufe(a.ich, 'maengel', k) >= 1);
+};
+const UMLAUTE: Record<string, string> = { ä: 'ae', ö: 'oe', ü: 'ue', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue', ß: 'ss' };
+/** Für Dateinamen, die auf jedem Gerät gehen. */
+const sprechend = (s: string): string => s.replace(/[äöüÄÖÜß]/g, u => UMLAUTE[u]).normalize('NFD').replace(/\p{M}/gu, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+api.post('/nachweis', mitRecht(nachweisErlaubt, async (req, res, d) => {
+  const auftrag = pruefeAuftrag(req.body, heute());
+  const n = await baueNachweis(d, auftrag, wer(res));
+  await vermerke(urheber(res), n.vermerk);
+  const { umfang: u } = auftrag;
+  const was = u.art === 'alles' ? '' : `-${sprechend(u.art === 'kategorie' ? d.kategorien.find(k => k.id === u.id)!.name : d.artikel.find(a => a.id === u.id)!.bezeichnung)}`;
+  res.json({ name: `Nachweis${was}-${n.nummer}.pdf`, nummer: n.nummer, pdf: n.pdf.toString('base64') });
+}));
+const siehtPruefbuch: Regel = a => a.d.kategorien.some(k => stufe(a.ich, 'pruefungen', k) >= 2);
+api.get('/nachweis/:nummer', mitRecht(siehtPruefbuch, async (req, res) => {
+  res.json(await findeNachweis({ nummer: text(req.params.nummer, 'Nachweis-Nr.', { max: 40 }) }));
+}));
+api.post('/nachweis/pruefen', express.raw({ type: 'application/pdf', limit: '100mb' }), mitRecht(siehtPruefbuch, async (req, res) => {
+  if (!Buffer.isBuffer(req.body) || req.body.subarray(0, 5).toString() !== '%PDF-') throw new Eingabefehler('Das ist keine PDF-Datei.');
+  res.json(await findeNachweis({ pdf: req.body }));
 }));
 
 // --- Protokoll ---------------------------------------------------------

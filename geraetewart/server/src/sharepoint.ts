@@ -3,10 +3,11 @@ import { liesBild } from './bilder';
 import { DATA_FILE, GRAPH_API, LOGIN_API, SHAREPOINT, type SharepointAngaben } from './config';
 import { alleBilder } from './domain/bildregeln';
 import { Eingabefehler } from './domain/eingabe';
-import { heute } from './domain/fristen';
+import { heute, plusMonate, plusTage } from './domain/fristen';
 import { meldeUploadFehler } from './haNachrichten';
-import { protokoll } from './protokoll';
-import { lade } from './speicher';
+import { baueNachweis } from './nachweis';
+import { PROGRAMM, protokoll, vermerk, type Entwurf } from './protokoll';
+import { lade, vermerke } from './speicher';
 import type { Daten, SharepointStatus } from './typen';
 import { loadJsonFile, saveJsonFile } from './utils/fileStore';
 
@@ -15,6 +16,9 @@ import { loadJsonFile, saveJsonFile } from './utils/fileStore';
  *
  * Dort liegen immer zwei Sicherungen: die aktuelle und die vom letzten Tag davor. Eine alte wird erst gelöscht, wenn die neue
  * vollständig angekommen ist – sie wird dafür zurückgelesen und verglichen. Zu jeder gehört das Protokoll als zweite Datei.
+ *
+ * Dazu kommen zwei Ordner, in denen nie etwas gelöscht wird: `Nachweise` mit einem PDF je Monat und `Pruefsummen`. Dort steht
+ * täglich, wie weit das Protokoll war. Passt es später nicht mehr dazu, hat jemand das Protokoll ausgetauscht oder gekürzt.
  */
 
 const TAKT_MS = 60 * 60 * 1000;
@@ -32,8 +36,22 @@ interface Ablauf {
   bilderZiel: string;
   dateien: string[];
   aufraeumen: string | null;
+  nachweis: SharepointStatus['nachweis'];
+  /** Letzter Monat (JJJJ-MM), der schon dort liegt. null = noch keiner. */
+  nachweisBis: string | null;
+  pruefsumme: SharepointStatus['pruefsumme'];
+  zusatzFehler: SharepointStatus['zusatzFehler'];
+  zusatzVersuche: number;
+  abweichung: (NonNullable<SharepointStatus['abweichung']> & { gemeldet: boolean }) | null;
+  /** Ältere Prüfsummen gelten nicht mehr: Ein Administrator hat die Abweichung zur Kenntnis genommen. */
+  summenAb: string;
+  /** Website und Ordner, für die Nachweis und Prüfsummen gelten. */
+  zusatzZiel: string;
 }
-const ANFANG: Ablauf = { zuletzt: null, fehler: null, fehlversuche: 0, gemeldetAm: null, bilder: [], bilderZiel: '', dateien: [], aufraeumen: null };
+const ANFANG: Ablauf = {
+  zuletzt: null, fehler: null, fehlversuche: 0, gemeldetAm: null, bilder: [], bilderZiel: '', dateien: [], aufraeumen: null,
+  nachweis: null, nachweisBis: null, pruefsumme: null, zusatzFehler: null, zusatzVersuche: 0, abweichung: null, summenAb: '', zusatzZiel: '',
+};
 
 const NAMEN: [feld: keyof SharepointAngaben, name: string][] = [
   ['website', 'Website'], ['mandant', 'Mandanten-ID'], ['anwendung', 'Anwendungs-ID'], ['schluessel', 'Schlüssel'],
@@ -116,12 +134,12 @@ async function verbinde(a: SharepointAngaben) {
   if (!site.ok) throw graphFehler(site.status);
   const laufwerk = `${GRAPH_API}/sites/${((await site.json()) as { id: string }).id}/drive`;
   const adresse = (teile: string[]) => (teile.length > 0 ? `${laufwerk}/root:/${teile.map(encodeURIComponent).join('/')}:` : `${laufwerk}/root`);
-  const art = (inhalt: Inhalt) => (typeof inhalt === 'string' ? 'text/plain' : 'image/jpeg');
+  const art = (name: string) => (name.endsWith('.pdf') ? 'application/pdf' : name.endsWith('.jpg') ? 'image/jpeg' : 'text/plain');
 
-  const ladeHoch = async (unterordner: string[], name: string, inhalt: Inhalt): Promise<Datei & { link: string }> => {
+  const ladeHoch = async (unterordner: string[], name: string, inhalt: Inhalt, beiGleichemNamen: 'replace' | 'rename' = 'replace'): Promise<Datei & { link: string }> => {
     const ordner = [...basis, ...unterordner];
-    const sende = () => hole(`${adresse([...ordner, name])}/content`, {
-      method: 'PUT', headers: { ...kopf, 'Content-Type': art(inhalt) }, body: typeof inhalt === 'string' ? inhalt : new Uint8Array(inhalt),
+    const sende = () => hole(`${adresse([...ordner, name])}/content${beiGleichemNamen === 'rename' ? '?@microsoft.graph.conflictBehavior=rename' : ''}`, {
+      method: 'PUT', headers: { ...kopf, 'Content-Type': art(name) }, body: typeof inhalt === 'string' ? inhalt : new Uint8Array(inhalt),
     }, 300);
     let r = await sende();
     if (r.status === 404 && ordner.length > 0) {
@@ -136,23 +154,30 @@ async function verbinde(a: SharepointAngaben) {
       r = await sende();
     }
     if (!r.ok) throw graphFehler(r.status);
-    const datei = (await r.json().catch(() => null)) as { id?: string; webUrl?: string } | null;
-    return { id: datei?.id ?? '', name, link: datei?.webUrl ?? '' };
+    const datei = (await r.json().catch(() => null)) as { id?: string; name?: string; webUrl?: string } | null;
+    return { id: datei?.id ?? '', name: datei?.name ?? name, link: datei?.webUrl ?? '' };
+  };
+
+  const liesDatei = async (unterordner: string[], name: string): Promise<Buffer> => {
+    const r = await hole(`${adresse([...basis, ...unterordner, name])}/content`, { headers: kopf }, 300);
+    if (!r.ok) throw graphFehler(r.status);
+    return Buffer.from(await r.arrayBuffer());
   };
 
   return {
     ladeHoch,
     /** Liest die Datei zurück. Nur wenn sie Zeichen für Zeichen stimmt, ist sie sicher angekommen. */
     async istAngekommen(unterordner: string[], name: string, inhalt: Inhalt): Promise<boolean> {
-      const r = await hole(`${adresse([...basis, ...unterordner, name])}/content`, { headers: kopf }, 300);
-      if (!r.ok) throw graphFehler(r.status);
-      return Buffer.from(await r.arrayBuffer()).equals(Buffer.from(inhalt as string));
+      return (await liesDatei(unterordner, name)).equals(Buffer.from(inhalt as string));
     },
+    liesDatei,
+    /** Ein Unterordner, den es noch nicht gibt, ist leer. */
     async liste(unterordner: string[] = []): Promise<Datei[]> {
       const alle: Datei[] = [];
       let url: string | undefined = `${adresse([...basis, ...unterordner])}/children?$select=id,name,file&$top=200`;
       while (url) {
         const r: Response = await hole(url, { headers: kopf }, 60);
+        if (r.status === 404 && unterordner.length > 0) return [];
         if (!r.ok) throw graphFehler(r.status);
         const seite = await r.json() as { value: (Datei & { file?: object })[]; '@odata.nextLink'?: string };
         alle.push(...seite.value.filter(d => d.file).map(({ id, name }) => ({ id, name })));
@@ -191,6 +216,39 @@ async function raeumeAuf(v: Verbindung, neu: string): Promise<string[]> {
   return bleibt;
 }
 
+const NACHWEISE = ['Nachweise'];
+const SUMMEN = ['Pruefsummen'];
+const SUMMEN_KOPF = '# Zeit (UTC), Nummer und SHA-256-Prüfsumme des letzten Protokolleintrags. Bitte nicht ändern.\n';
+
+const letzteNr = (summen: Map<number, string>): number => [...summen.keys()].at(-1) ?? 0;
+
+/** Passt das Protokoll noch zu dem, was früher hinterlegt wurde? */
+export function vergleicheSummen(text: string, hier: Map<number, string>, ab = ''): string | null {
+  for (const z of text.split('\n')) {
+    const [zeit, nr, hash] = z.trim().split(' ');
+    if (!/^\d{4}-/.test(zeit) || !hash || zeit <= ab) continue;
+    const da = hier.get(Number(nr));
+    if (da === hash) continue;
+    const am = heute(new Date(zeit)).split('-').reverse().join('.');
+    return da === undefined
+      ? `Im Protokoll fehlen Einträge: Am ${am} ging es bis Nr. ${nr}, hier endet es bei Nr. ${letzteNr(hier)}. Vermutlich wurde eine ältere Sicherung von Home Assistant zurückgespielt.`
+      : `Das Protokoll wurde ausgetauscht oder geändert: Nr. ${nr} hatte am ${am} eine andere Prüfsumme.`;
+  }
+  return null;
+}
+
+/** Die abgeschlossenen Monate nach `bis`. Beim ersten Mal nur der letzte: Dann reicht der Nachweis von Beginn an. */
+export function offeneMonate(bis: string | null, jetzt: Date): string[] {
+  const voriger = heute(new Date(jetzt.getFullYear(), jetzt.getMonth(), 0)).slice(0, 7);
+  if (bis === null) return [voriger];
+  const monate: string[] = [];
+  for (let m = bis; m < voriger;) {
+    m = plusMonate(`${m}-01`, 1).slice(0, 7);
+    monate.push(m);
+  }
+  return monate;
+}
+
 const zwei = (n: number) => String(n).padStart(2, '0');
 
 interface Umgebung {
@@ -201,9 +259,12 @@ interface Umgebung {
   melde: (d: Daten, text: string) => Promise<boolean>;
   bild: (id: string) => Promise<Buffer | null>;
   protokoll: () => Promise<string>;
+  summen: () => Promise<Map<number, string>>;
+  nachweis: (d: Daten, von: string | null, bis: string, zeit: Date) => Promise<{ pdf: Buffer; vermerk: Entwurf }>;
+  vermerke: (...e: Entwurf[]) => Promise<void>;
 }
 
-export function erzeugeSharepoint({ angaben, statusDatei, lade: ladeDaten, melde, bild, protokoll: liesProtokoll }: Umgebung) {
+export function erzeugeSharepoint({ angaben, statusDatei, lade: ladeDaten, melde, bild, protokoll: liesProtokoll, summen, nachweis, vermerke }: Umgebung) {
   const fehlt = NAMEN.filter(([feld]) => !angaben[feld]).map(([, name]) => name);
   let laeuft = false;
 
@@ -242,7 +303,7 @@ export function erzeugeSharepoint({ angaben, statusDatei, lade: ladeDaten, melde
         if (!await v.istAngekommen([], name, inhalt)) throw new Eingabefehler('Die Sicherung ist nicht vollständig in SharePoint angekommen. Die vorigen liegen dort noch.', 502);
         link = abgelegt.link;
       }
-      neu = { ...ANFANG, zuletzt: { zeit: jetzt.toISOString(), datei, link } };
+      neu = { ...alt, fehler: null, fehlversuche: 0, gemeldetAm: null, aufraeumen: null, zuletzt: { zeit: jetzt.toISOString(), datei, link } };
       console.log(`Sicherung nach SharePoint hochgeladen: ${datei}`);
       try {
         neu.dateien = await raeumeAuf(v, stamm);
@@ -263,9 +324,59 @@ export function erzeugeSharepoint({ angaben, statusDatei, lade: ladeDaten, melde
     return neu;
   };
 
+  /** Was neben der Sicherung noch ansteht. Klappt es nicht, ist die Sicherung trotzdem gut. */
+  const ergaenze = async (d: Daten, jetzt: Date, automatisch: boolean): Promise<void> => {
+    let s = await lies();
+    const ziel = `${angaben.website}|${angaben.ordner}`;
+    // Ein anderer Ordner fängt von vorn an, samt dem Nachweis seit Beginn.
+    if (s.zusatzZiel !== ziel) s = { ...s, zusatzZiel: ziel, nachweisBis: null, nachweis: null, pruefsumme: null };
+    const monate = offeneMonate(s.nachweisBis, jetzt);
+    const summeFehlt = !s.pruefsumme || heute(new Date(s.pruefsumme.zeit)) !== heute(jetzt);
+    const hier = summeFehlt ? await summen() : new Map<number, string>();
+    const nr = letzteNr(hier);
+    if (monate.length === 0 && nr === 0) return;
+    const halte = async (mehr: Partial<Ablauf>) => { s = { ...s, ...mehr }; await saveJsonFile(statusDatei, s); };
+    try {
+      const v = await verbinde(angaben);
+      if (nr > 0) {
+        const datei = `${heute(jetzt).slice(0, 7)}.txt`;
+        const da = (await v.liste(SUMMEN)).map(x => x.name).filter(n => /^\d{4}-\d{2}\.txt$/.test(n)).sort();
+        const texte = new Map<string, string>();
+        for (const n of da.slice(-2)) texte.set(n, (await v.liesDatei(SUMMEN, n)).toString('utf-8'));
+        const text = s.abweichung ? null : vergleicheSummen([...texte.values()].join('\n'), hier, s.summenAb);
+        if (text) {
+          await vermerke(vermerk('Protokoll passt nicht zu SharePoint', [], text));
+          await halte({ abweichung: { zeit: jetzt.toISOString(), text, gemeldet: false } });
+        }
+        const inhalt = `${texte.get(datei) ?? SUMMEN_KOPF}${jetzt.toISOString()} ${nr} ${hier.get(nr)}\n`;
+        await v.ladeHoch(SUMMEN, datei, inhalt);
+        if (!await v.istAngekommen(SUMMEN, datei, inhalt)) throw new Eingabefehler('Die Prüfsumme des Protokolls ist nicht vollständig in SharePoint angekommen.', 502);
+        await halte({ pruefsumme: { zeit: jetzt.toISOString(), nr } });
+      }
+      for (const monat of monate) {
+        const erster = s.nachweisBis === null;
+        const { pdf, vermerk: eintrag } = await nachweis(d, erster ? null : `${monat}-01`, plusTage(plusMonate(`${monat}-01`, 1), -1), jetzt);
+        const abgelegt = await v.ladeHoch(NACHWEISE, `Nachweis-${erster ? 'bis-' : ''}${monat}.pdf`, pdf, 'rename');
+        if (!await v.istAngekommen(NACHWEISE, abgelegt.name, pdf)) {
+          if (abgelegt.id) await v.loesche(abgelegt.id).catch(() => {});
+          throw new Eingabefehler('Der Nachweis ist nicht vollständig in SharePoint angekommen.', 502);
+        }
+        await vermerke({ ...eintrag, felder: [...eintrag.felder ?? [], { feld: 'Abgelegt in SharePoint', alt: null, neu: abgelegt.name }] });
+        await halte({ nachweisBis: monat, nachweis: { zeit: jetzt.toISOString(), datei: abgelegt.name, link: abgelegt.link } });
+        console.log(`Nachweis nach SharePoint hochgeladen: ${abgelegt.name}`);
+      }
+      await halte({ zusatzFehler: null, zusatzVersuche: 0 });
+    } catch (err) {
+      console.warn('Nachweis oder Prüfsumme nicht nach SharePoint hochgeladen:', err instanceof Error ? err.message : err);
+      const text = err instanceof Eingabefehler ? err.message : 'Unerwarteter Fehler beim Hochladen.';
+      await halte({ zusatzFehler: { zeit: jetzt.toISOString(), text }, zusatzVersuche: s.zusatzVersuche + (automatisch ? 1 : 0) });
+    }
+  };
+
   const status = async (): Promise<SharepointStatus> => {
-    const { zuletzt, fehler, dateien, aufraeumen } = await lies();
-    return { eingerichtet: fehlt.length === 0, fehlt: fehlt.length === NAMEN.length ? [] : fehlt, ordner: angaben.ordner, zuletzt, fehler, dateien, aufraeumen };
+    const { zuletzt, fehler, dateien, aufraeumen, nachweis: letzter, pruefsumme, zusatzFehler, abweichung } = await lies();
+    return { eingerichtet: fehlt.length === 0, fehlt: fehlt.length === NAMEN.length ? [] : fehlt, ordner: angaben.ordner, zuletzt, fehler, dateien, aufraeumen,
+      nachweis: letzter, pruefsumme, zusatzFehler, abweichung: abweichung && { zeit: abweichung.zeit, text: abweichung.text } };
   };
 
   return {
@@ -278,12 +389,22 @@ export function erzeugeSharepoint({ angaben, statusDatei, lade: ladeDaten, melde
       if (laeuft) throw new Eingabefehler('Es wird gerade schon hochgeladen.', 409);
       laeuft = true;
       try {
-        const { fehler } = await versuche(await ladeDaten(), zeit, false);
+        const d = await ladeDaten();
+        const { fehler } = await versuche(d, zeit, false);
         if (fehler) throw new Eingabefehler(fehler.text, 502);
+        await ergaenze(d, zeit, false);
         return await status();
       } finally {
         laeuft = false;
       }
+    },
+
+    /** Ein Administrator hat die Abweichung gesehen. Ab jetzt zählen nur neue Prüfsummen. */
+    async nimmZurKenntnis(zeit = new Date()): Promise<void> {
+      if (laeuft) throw new Eingabefehler('Es wird gerade hochgeladen. Bitte gleich noch einmal versuchen.', 409);
+      const s = await lies();
+      if (!s.abweichung) throw new Eingabefehler('Es gibt keine offene Abweichung.', 409);
+      await saveJsonFile(statusDatei, { ...s, abweichung: null, summenAb: zeit.toISOString() });
     },
 
     /** Stündlich: einmal am Tag hochladen, nach einem Fehlschlag beim nächsten Mal wieder versuchen. */
@@ -291,14 +412,26 @@ export function erzeugeSharepoint({ angaben, statusDatei, lade: ladeDaten, melde
       if (fehlt.length > 0 || laeuft) return;
       laeuft = true;
       try {
-        const { zuletzt } = await lies();
-        if (zuletzt && heute(new Date(zuletzt.zeit)) === heute(zeit)) return;
         const d = await ladeDaten();
         // Frisch installiert: ein leerer Bestand ist keine Sicherung.
         if (d.artikel.length === 0 && d.material.length === 0) return;
-        const neu = await versuche(d, zeit, true);
+        const { zuletzt } = await lies();
+        if (!zuletzt || heute(new Date(zuletzt.zeit)) !== heute(zeit)) await versuche(d, zeit, true);
+        // Kommt schon die Sicherung nicht hin, hat der Rest auch keine Aussicht.
+        if (!(await lies()).fehler) await ergaenze(d, zeit, true);
+        const neu = await lies();
         const tagsueber = zeit.getHours() >= 8 && zeit.getHours() < 20;
-        if (!neu.fehler || neu.fehlversuche < MELDEN_AB || neu.gemeldetAm === heute(zeit) || !tagsueber) return;
+        if (!tagsueber) return;
+        if (neu.abweichung && !neu.abweichung.gemeldet && await melde(d, `Bitte das Protokoll prüfen.\n${neu.abweichung.text}`)) {
+          neu.abweichung.gemeldet = true;
+          await saveJsonFile(statusDatei, neu);
+        }
+        if (neu.gemeldetAm === heute(zeit)) return;
+        if (!neu.fehler && neu.zusatzFehler && neu.zusatzVersuche >= MELDEN_AB) {
+          if (await melde(d, `Der Nachweis oder die Prüfsumme kommt nicht nach SharePoint.\n${neu.zusatzFehler.text}\nDie Sicherung selbst ist dort.`)) await saveJsonFile(statusDatei, { ...neu, gemeldetAm: heute(zeit) });
+          return;
+        }
+        if (!neu.fehler || neu.fehlversuche < MELDEN_AB) return;
         const stand = neu.zuletzt ? `Letzte Sicherung dort: ${heute(new Date(neu.zuletzt.zeit)).split('-').reverse().join('.')}.` : 'Dort liegt noch keine Sicherung.';
         if (await melde(d, `Die Sicherung kommt nicht nach SharePoint.\n${neu.fehler.text}\n${stand}`)) {
           await saveJsonFile(statusDatei, { ...neu, gemeldetAm: heute(zeit) });
@@ -312,6 +445,7 @@ export function erzeugeSharepoint({ angaben, statusDatei, lade: ladeDaten, melde
 
 export const sharepoint = erzeugeSharepoint({
   angaben: SHAREPOINT, statusDatei: path.join(path.dirname(DATA_FILE), 'sharepoint.json'), lade, melde: meldeUploadFehler, bild: liesBild, protokoll: protokoll.text,
+  summen: protokoll.summen, vermerke: (...e) => vermerke(PROGRAMM, ...e), nachweis: (d, von, bis, zeit) => baueNachweis(d, { umfang: { art: 'alles' }, von, bis }, 'Gerätewart (automatisch)', zeit),
 });
 
 export function starteSharepoint(): void {

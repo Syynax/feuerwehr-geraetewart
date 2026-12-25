@@ -96,6 +96,7 @@ test('Jeder Endpunkt, der etwas ändert, hinterlässt einen Eintrag mit Konto un
   const { id: m } = await tu('POST', '/maengel', {}, { artikelId: id, beschreibung: 'Riss' }, 'Mangel');
   await tu('POST', '/maengel/:id/bilder', { id: m }, { bilder: [bild] }, 'Mangel');
   const b = daten().maengel.find(x => x.id === m)!.bilder[0];
+  await tu('POST', '/nachweis', {}, { umfang: { art: 'artikel', id } }, 'Vermerk', e => assert.equal(e[0].aktion, 'Nachweis erstellt'));
   await tu('POST', '/bilder/:bild/ausblenden', { bild: b }, { grund: 'unscharf' }, 'Mangel');
   await tu('POST', '/bilder/:bild/entfernen', { bild: b }, { grund: 'Person darauf' }, 'Mangel');
   await gut('POST', `/maengel/${m}/bilder`, { bilder: [bild] });
@@ -144,7 +145,7 @@ test('Jeder Endpunkt, der etwas ändert, hinterlässt einen Eintrag mit Konto un
   // Kommt ein neuer Endpunkt dazu, muss er hier auftauchen.
   const wege: string[] = router._router.stack.flatMap((x: any) => (x.name === 'router' ? x.handle.stack : []))
     .flatMap((x: any) => (x.route ? Object.keys(x.route.methods).map(me => `${me.toUpperCase()} ${x.route.path}`) : [])).filter((w: string) => !w.startsWith('GET'));
-  const ohneAenderung = ['POST /sicherung/vorschau', 'POST /import/vorschau', 'POST /sharepoint/hochladen', 'POST /benachrichtigungen/test', 'POST /protokoll/einspielen'];
+  const ohneAenderung = ['POST /sicherung/vorschau', 'POST /import/vorschau', 'POST /sharepoint/hochladen', 'POST /benachrichtigungen/test', 'POST /protokoll/einspielen', 'POST /nachweis/pruefen', 'POST /sharepoint/abweichung'];
   assert.deepEqual(wege.filter(w => !getan.has(w) && !ohneAenderung.includes(w)), []);
   await heil();
 });

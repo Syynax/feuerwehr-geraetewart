@@ -435,8 +435,8 @@ dialog:has(> .einfuehrung) { scroll-padding-top: 84px; }
 .protokoll > li > details { flex: 1; min-width: 0; }
 .protokoll summary > span { display: inline-flex; flex-direction: column; max-width: calc(100% - 24px); vertical-align: top; overflow-wrap: anywhere; }
 .protokoll details > :not(summary) { margin: 8px 0 0 20px; }
-.protokoll dl > div { display: grid; grid-template-columns: minmax(90px, 1fr) minmax(0, 4fr); gap: 12px; padding: 4px 0; }
-@media (max-width: 600px) { .protokoll dl > div { grid-template-columns: 2fr 3fr; } }
+.protokoll dl > div, .paare > div { display: grid; grid-template-columns: minmax(90px, 1fr) minmax(0, 4fr); gap: 12px; padding: 4px 0; }
+@media (max-width: 600px) { .protokoll dl > div, .paare > div { grid-template-columns: 2fr 3fr; } }
 .protokoll details > small { display: block; }
 .protokoll dt { color: var(--blass); }
 .protokoll dd { min-width: 0; }

@@ -42,6 +42,12 @@ export function SharepointUpload() {
           {status.zuletzt ? <>Zuletzt am {zeitDe(status.zuletzt.zeit)} Uhr{status.zuletzt.link && <> (<a href={status.zuletzt.link} target="_blank" rel="noreferrer">öffnen</a>)</>}.</>
             : 'Bisher wurde noch nichts hochgeladen.'} Dort bleiben immer zwei: die aktuelle und die vom letzten Tag davor.</p>
         {status.dateien.length > 0 && <p className="blass">Liegt gerade dort: {status.dateien.join(', ')}</p>}
+        {status.zusatzFehler && (
+          <div className="hinweis gelb"><div><strong>Die Sicherung ist dort, aber Nachweis oder Prüfsumme fehlt</strong> ({zeitDe(status.zusatzFehler.zeit)})<br />{status.zusatzFehler.text}</div></div>
+        )}
+        <p>Zum Monatswechsel kommt der Nachweis als PDF in den Ordner <strong>Nachweise</strong> und bleibt dort für immer.{' '}
+          {status.nachweis ? <>Zuletzt: {status.nachweis.link ? <a href={status.nachweis.link} target="_blank" rel="noreferrer">{status.nachweis.datei}</a> : status.nachweis.datei}.</> : 'Der erste umfasst alles von Beginn an und kommt mit der nächsten Sicherung.'}
+          {status.pruefsumme && <> Die Prüfsumme des Protokolls wurde zuletzt am {zeitDe(status.pruefsumme.zeit)} Uhr hinterlegt.</>}</p>
         {status.aufraeumen && <p className="hinweis gelb">{status.aufraeumen}</p>}
         <Knopf icon="cloud-arrow-up" disabled={laeuft} onClick={() => void hoch()}>{laeuft ? 'Wird hochgeladen …' : 'Jetzt hochladen'}</Knopf>
       </>}
