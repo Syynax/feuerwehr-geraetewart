@@ -2,14 +2,14 @@ import compression from 'compression';
 import express, { type Request, type Response } from 'express';
 import helmet from 'helmet';
 import path from 'path';
-import { erzeugeHaToken, erzeugeToken, identitaet, istLokal, istSupervisor, loginSchluessel, loginBremse, pruefeAnmeldedaten, requireAuth } from './auth';
+import { doppelteAnmeldung, erzeugeHaToken, erzeugeToken, identitaet, istLokal, istSupervisor, loginSchluessel, loginBremse, pruefeAnmeldedaten, requireAuth } from './auth';
 import { ANMELDE_MODUS, BENUTZER, DATA_FILE, FEUERWEHR, HA_ANMELDUNG, PUBLIC_DIR } from './config';
 import { dienstName, loescheBenachrichtigung, loescheGruppe, speichereBenachrichtigung, speichereGruppe } from './domain/benachrichtigung';
 import * as bestand from './domain/bestand';
 import { Eingabefehler, id, idListe, janein, liste, objekt } from './domain/eingabe';
-import { heute } from './domain/fristen';
+import { heute, pruefungBeimWaschen } from './domain/fristen';
 import { importiere } from './domain/importieren';
-import { stufe, type Bereich, type Ich } from './domain/rechte';
+import { darfFristen, stufe, type Bereich, type Ich } from './domain/rechte';
 import * as rollen from './domain/rollen';
 import { sichtbarerStand, stufeBei } from './domain/sicht';
 import { liesBild, loescheBilder, speichereBilder, stelleBildWiederHer } from './bilder';
@@ -66,6 +66,7 @@ app.get('/api/sitzung', asyncHandler(async (req, res) => {
     // Ohne Benutzer kommt niemand rein – das soll die Anmeldemaske erklären.
     benutzerFehlen: ANMELDE_MODUS !== 'aus' && BENUTZER.length === 0 && !HA_ANMELDUNG,
     haAnmeldung: HA_ANMELDUNG,
+    doppelt: doppelteAnmeldung(req),
   });
 }));
 
@@ -199,11 +200,25 @@ api.get('/artikel/:id/verlauf', mitRecht(verlaufSichtbar, async (req, res, d) =>
 
 api.post('/artikel', aktion(inKategorie(3), (d, b, w) => bestand.legeArtikelAn(d, b, w)));
 api.post('/artikel/serie', aktion(inKategorie(3), (d, b, w) => { bestand.legeSerieAn(d, b, w); }));
+const fristenErlaubt: Regel = a => {
+  const k = a.d.kategorien.find(x => x.id === a.d.artikel.find(y => y.id === a.id)?.kategorieId);
+  return k !== undefined && darfFristen(a.ich, k);
+};
+/** Wer die Fristen nicht ändern darf, ändert auch nicht die Kategorie: Damit gälten andere. */
+const ohneFristen: Regel = a => {
+  const roh = objekt(a.body);
+  const alt = a.d.artikel.find(x => x.id === a.id);
+  const neu = a.d.kategorien.find(k => k.id === Number(roh.kategorieId));
+  if (!alt || !neu || (fristenErlaubt(a) && darfFristen(a.ich, neu))) return true;
+  return alt.kategorieId === neu.id && roh.pruefplan === undefined
+    && Object.entries(objekt(roh.startPruefungen ?? {})).every(([p, wert]) => (wert || null) === (alt.startPruefungen[Number(p)] ?? null))
+    && (roh.startPruefungen === undefined || Object.keys(alt.startPruefungen).every(p => p in objekt(roh.startPruefungen)));
+};
 // Beim Wechsel der Kategorie zählt die alte wie die neue.
-api.put('/artikel/:id', aktion(a => abBei('bestand', 3, ausPfad)(a) && inKategorie(3)(a), (d, b, w, i) => bestand.aendereArtikel(d, i, b, w)));
+api.put('/artikel/:id', aktion(a => abBei('bestand', 3, ausPfad)(a) && inKategorie(3)(a) && ohneFristen(a), (d, b, w, i) => bestand.aendereArtikel(d, i, b, w)));
 api.post('/artikel/:id/barcodes', aktion(abBei('bestand', 3, ausPfad), (d, b, w, i) => bestand.lerneBarcodeAn(d, i, b, w)));
 api.post('/artikel/:id/barcodes/entfernen', aktion(abBei('bestand', 3, ausPfad), (d, b, w, i) => bestand.entferneBarcode(d, i, b, w)));
-api.put('/artikel/:id/fristen', aktion(abBei('bestand', 3, ausPfad), (d, b, w, i) => bestand.aendereFristen(d, i, b, w)));
+api.put('/artikel/:id/fristen', aktion(fristenErlaubt, (d, b, w, i) => bestand.aendereFristen(d, i, b, w)));
 api.delete('/artikel/:id', aktion(abBei('bestand', 4, ausPfad), (d, _b, _w, i) => bestand.loescheArtikel(d, i)));
 api.post('/artikel/:id/reaktivieren', aktion(abBei('bestand', 3, ausPfad), (d, _b, w, i) => bestand.reaktiviere(d, i, w)));
 api.post('/ausgeben', aktion(abBei('ausgabe', 2, ausListe), (d, b, w) => bestand.gebeAus(d, b, w)));
@@ -216,7 +231,13 @@ const vonPruefung = (a: Anfrage) => [a.d.pruefungen.find(p => p.id === a.id)?.ar
 api.put('/pruefungen/:id', aktion(abBei('pruefungen', 4, vonPruefung), (d, b, w, i) => bestand.aenderePruefung(d, i, b, w)));
 api.delete('/pruefungen/:id', aktion(abBei('pruefungen', 4, vonPruefung),
   (d, _b, w, i) => bestand.loeschePruefung(d, i, w)));
-api.post('/schlauchpflege', aktion(a => abBei('pflege', objekt(a.body).schritt === 'schmutzig' ? 2 : 3, ausListe)(a),
+/** Trägt das Waschen eine Prüfung ein, die dem Gerätewart gehört, braucht es dafür dessen Recht. */
+const mitWaschpruefung = (a: Anfrage) => (objekt(a.body).schritt !== 'gewaschen' ? [] : ausListe(a).filter(aid => {
+  const x = a.d.artikel.find(y => y.id === aid);
+  const k = a.d.kategorien.find(y => y.id === x?.kategorieId);
+  return x && k?.pruefungGeraetewart && pruefungBeimWaschen(x, k);
+}));
+api.post('/schlauchpflege', aktion(a => abBei('pflege', objekt(a.body).schritt === 'schmutzig' ? 2 : 3, ausListe)(a) && abBei('pruefungen', 3, mitWaschpruefung)(a),
   (d, b, w) => bestand.schlauchpflege(d, b, w)));
 /** Bilder müssen auf der Platte liegen, bevor der Mangel sie nennt. Klappt der nicht, verschwinden sie wieder. */
 const mitBildern = (regel: Regel, fn: (d: Daten, body: unknown, wer: string, id: number, bilder: string[]) => { id: number } | void) =>

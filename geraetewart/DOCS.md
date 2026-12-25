@@ -112,6 +112,9 @@ Der Punkt in der Seitenleiste ist für **alle Benutzer** von Home Assistant sich
 alles, der ihn öffnet: auch löschen, Einstellungen ändern und Sicherungen einspielen. Wer was sehen und tun darf, steht unter
 [Personen & Rechte](#personen--rechte). Erscheint der Punkt nach dem Update nicht, Home Assistant einmal neu starten.
 
+**Trotz Seitenleiste nach dem Passwort gefragt?** Dann steht `anmeldung` auf `immer`. Mit `nur_direktzugriff` (Vorgabe) ist man sofort
+mit seinem Konto von Home Assistant angemeldet. Nach dem Ändern das Add-on neu starten.
+
 ### Direkt über den Port öffnen
 
 Über die Seitenleiste ist das alles nicht nötig. Soll das Programm auch ohne die Oberfläche von Home Assistant erreichbar sein,
@@ -140,7 +143,7 @@ Nach dem Update ist das Rechtesystem **aus**, es ändert sich also zunächst nic
 | Gruppenführer | Wie Kamerad, sieht außerdem, wer etwas ausgeliehen hat, und reserviert Fahrzeuge |
 | Wehrführung | Sieht alles samt Prüfbuch, meldet Mängel und verwaltet den Fahrzeugkalender. Ändert nichts am Bestand |
 | Prüfer | Trägt Prüfungen ein und behebt Mängel |
-| Schlauchwart | Alles rund um Schläuche, sieht keine Geräte |
+| Schlauchwart | Alles rund um Schläuche, sieht keine Geräte. A-Saugschläuche prüft der Gerätewart |
 | Atemschutzgerätewart | Nur die Kategorien des Atemschutzes |
 | Gerätewart | Ganzer Bestand, Material, Prüffristen und Benachrichtigungen |
 | Administrator | Darf alles. Nur er kann endgültig löschen, importieren, Sicherungen einspielen und Rechte vergeben |
@@ -148,6 +151,9 @@ Nach dem Update ist das Rechtesystem **aus**, es ändert sich also zunächst nic
 Rollen lassen sich ändern, löschen und selbst anlegen, auch nur für bestimmte Kategorien. Bei mehreren Rollen gilt alles, was
 eine davon erlaubt.
 
+- **Prüft der Gerätewart, nicht der Schlauchwart** steht bei jeder Schlauchkategorie unter „Kategorien und Prüffristen“ und ist für
+  Saugschläuche eingeschaltet. Rollen, die nur für Schläuche gelten, sehen dann die Fristen, dürfen aber weder prüfen noch die
+  Fristen ändern. Rollen für „Alle Schläuche und Geräte“ oder für genau diese Kategorie prüfen wie bisher.
 - Was jemand nicht sehen darf, schickt das Programm **gar nicht erst an den Browser**. Jede Änderung wird zusätzlich geprüft.
 - Der **Verlauf** in der Akte nennt alles im Klartext. Ihn sieht nur, wer auch Ausgabe, Prüfbuch und Mängel sehen darf.
 - **Ausgesperrt?** Administratoren von Home Assistant dürfen immer alles, wenn sie das Programm über die Seitenleiste öffnen.

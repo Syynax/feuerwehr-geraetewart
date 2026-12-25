@@ -55,6 +55,10 @@ export function pruefartenVon(a: Pick<Artikel, 'eigenePruefarten' | 'fristen'>, 
   return [...kategorie.pruefarten.map(p => ({ ...p, intervallMonate: a.fristen[p.id]?.intervallMonate ?? p.intervallMonate })), ...a.eigenePruefarten];
 }
 
+/** Gehört zu jeder Wäsche eine Prüfung? */
+export const pruefungBeimWaschen = (a: Pick<Artikel, 'eigenePruefarten' | 'fristen'>, kategorie: Kategorie): boolean =>
+  pruefartenVon(a, kategorie).some(p => p.intervallMonate === 0);
+
 /** Datum der letzten bestandenen Prüfung. Nur eine bestandene setzt die Frist zurück. */
 export function letztePruefung(a: Pick<Artikel, 'id' | 'startPruefungen'>, pruefartId: number, pruefungen: Pruefung[]): string | null {
   let letzte: string | null = a.startPruefungen[pruefartId] ?? null;

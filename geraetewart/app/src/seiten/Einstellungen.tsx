@@ -5,7 +5,7 @@ import { AbstandWahl, abstandAus, type Abstand } from '../dialoge/pruefplan';
 import { abstandText, ladeHerunter, zeitDe, zuZahl } from '../hilfen';
 import { useApp } from '../kontext';
 import type { ArtikelArt, Kategorie } from '../typen';
-import { Dialog, Feld, Formular, Knopf, Leer, Schalter, Seite, Textfeld } from '../ui';
+import { Dialog, Feld, Formular, Haken, Knopf, Leer, Schalter, Seite, Textfeld } from '../ui';
 import { Benachrichtigungen } from './Benachrichtigungen';
 import { Datenimport } from './Datenimport';
 import { ScannerTest } from './ScannerTest';
@@ -68,6 +68,7 @@ export function Einstellungen() {
             {stand.kategorien.map(k => (
               <li key={k.id}><button type="button" onClick={() => oeffne(<KategorieFormular kategorie={k} />)}>
                 <div><strong>{k.name}</strong><small>{[
+                  k.pruefungGeraetewart && 'Prüft der Gerätewart',
                   ...k.pruefarten.map(p => `${p.name} (${abstandText(p.intervallMonate)})`),
                   k.maxAlterJahre && `max. ${k.maxAlterJahre} Jahre`].filter(Boolean).join(' · ') || 'Keine Prüfung'}</small></div>
                 <span className="blass">{k.art === 'schlauch' ? 'Schlauch' : 'Gerät'}</span>
@@ -175,6 +176,7 @@ function KategorieFormular({ kategorie }: { kategorie?: Kategorie }) {
   const [art, setArt] = useState<ArtikelArt>(kategorie?.art ?? 'geraet');
   const [praefix, setPraefix] = useState(kategorie?.praefix ?? '');
   const [maxAlter, setMaxAlter] = useState(String(kategorie?.maxAlterJahre ?? ''));
+  const [geraetewart, setGeraetewart] = useState(kategorie?.pruefungGeraetewart ?? false);
   const [pruefarten, setPruefarten] = useState<PruefartEingabe[]>(() => (kategorie?.pruefarten ?? []).map(p => ({
     schluessel: zaehler++, id: p.id, name: p.name, ...abstandAus(p.intervallMonate), checkliste: p.checkliste.join('\n'),
   })));
@@ -184,7 +186,7 @@ function KategorieFormular({ kategorie }: { kategorie?: Kategorie }) {
   return (
     <Formular titel={kategorie ? kategorie.name : 'Kategorie anlegen'} knopf="Speichern" breit absenden={() => sende(
       kategorie ? 'PUT' : 'POST', kategorie ? `/kategorien/${kategorie.id}` : '/kategorien', {
-        name, art, praefix, maxAlterJahre: zuZahl(maxAlter),
+        name, art, praefix, maxAlterJahre: zuZahl(maxAlter), pruefungGeraetewart: art === 'schlauch' && geraetewart,
         pruefarten: pruefarten.map(p => ({ id: p.id, name: p.name, intervallMonate: zuZahl(p.monate), checkliste: p.checkliste.split('\n') })),
         vorher: kategorie,
       }, `${name} gespeichert`)}>
@@ -195,6 +197,8 @@ function KategorieFormular({ kategorie }: { kategorie?: Kategorie }) {
         <Feld label="Höchstalter (Jahre)" inputMode="numeric" wert={maxAlter} setze={setMaxAlter} hilfe="Leer lassen, wenn es keines gibt" />
       </div>
       <h3>Prüfungen</h3>
+      {art === 'schlauch' && <Haken wert={geraetewart} setze={setGeraetewart} label={<><strong>Prüft der Gerätewart, nicht der Schlauchwart</strong>
+        <small>Rollen nur für Schläuche sehen die Fristen, dürfen hier aber nichts prüfen.</small></>} />}
       {pruefarten.map(p => (
         <div key={p.schluessel} className="kasten">
           <div className="felder">

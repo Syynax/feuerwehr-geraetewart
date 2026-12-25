@@ -173,6 +173,52 @@ test('Schlauchwart sieht und ändert nur Schläuche', async () => {
   assert.deepEqual(await ruf('Schlauch', 'POST', '/umlagern', { ids: [999999] }), await ruf('Schlauch', 'POST', '/umlagern', { ids: [geraet.id] }));
 });
 
+test('A-Saugschläuche prüft der Gerätewart, nicht der Schlauchwart', async () => {
+  await teileZu('Schlauch', 'Schlauchwart');
+  await teileZu('Geraet', 'Gerätewart');
+  const d = daten();
+  const kat = (name: string) => d.kategorien.find(k => k.name === name)!;
+  const [saug, druck] = ['A-Saugschlauch', 'C-Druckschlauch'].map(kat);
+  assert.deepEqual([saug.pruefungGeraetewart, druck.pruefungGeraetewart, kat('Haltegurt').pruefungGeraetewart], [true, false, false]);
+  const a = d.artikel.find(x => x.kategorieId === saug.id && x.status === 'einsatzbereit')!;
+  const c = d.artikel.find(x => x.kategorieId === druck.id && x.status === 'einsatzbereit')!;
+  const prüfe = (wer: string, x: typeof a, k: typeof saug) => ruf(wer, 'POST', '/pruefungen', { auftraege: [{ artikelId: x.id, pruefartId: k.pruefarten[0].id }], datum: '2026-06-01', bestanden: true, pruefer: 'P' });
+  assert.equal((await prüfe('Schlauch', c, druck)).status, 200);
+  assert.equal((await prüfe('Schlauch', a, saug)).status, 403);
+
+  // Kein Umweg über „Zuletzt geprüft“ oder eine andere Kategorie; alles Übrige geht.
+  const plan = [{ id: saug.pruefarten[0].id, zuletzt: '2026-06-01' }];
+  const aendere = (mehr: object) => ruf('Schlauch', 'PUT', `/artikel/${a.id}`, { ...a, startPruefungen: undefined, ...mehr });
+  assert.equal((await ruf('Schlauch', 'PUT', `/artikel/${a.id}/fristen`, { pruefplan: plan })).status, 403);
+  assert.equal((await aendere({ pruefplan: plan })).status, 403);
+  assert.equal((await aendere({ startPruefungen: { [saug.pruefarten[0].id]: '2026-06-01' } })).status, 403);
+  assert.equal((await aendere({ kategorieId: druck.id })).status, 403);
+  assert.equal((await aendere({ startPruefungen: a.startPruefungen, fach: 'Dach 2' })).status, 200);
+  assert.equal((await ruf('Schlauch', 'POST', '/umlagern', { ids: [a.id], standortId: a.standortId, fach: 'Dach' })).status, 200);
+  for (const schritt of ['schmutzig', 'gewaschen', 'einlagern']) assert.equal((await ruf('Schlauch', 'POST', '/schlauchpflege', { schritt, ids: [a.id], datum: '2026-06-01', pruefer: 'P' })).status, 200, schritt);
+  assert.equal(daten().pruefungen.filter(p => p.artikelId === a.id).length, d.pruefungen.filter(p => p.artikelId === a.id).length);
+  assert.ok((await stand('Schlauch')).artikel.find(x => x.id === a.id)!.faelligkeiten.length > 0, 'die Frist sieht er');
+
+  assert.equal((await prüfe('Geraet', a, saug)).status, 200);
+  assert.equal((await ruf('Geraet', 'PUT', `/artikel/${a.id}/fristen`, { pruefplan: plan })).status, 200);
+
+  // Gehört die Prüfung zu jeder Wäsche, trägt auch das Waschen sie ein.
+  const jeWaesche = { ...saug, pruefarten: [{ ...saug.pruefarten[0], intervallMonate: 0 }] };
+  assert.equal((await ruf('Geraet', 'PUT', `/kategorien/${saug.id}`, jeWaesche)).status, 200);
+  const wasche = (wer: string) => ruf(wer, 'POST', '/schlauchpflege', { schritt: 'gewaschen', ids: [a.id], datum: '2026-06-01', pruefer: 'P' });
+  assert.equal((await ruf('Schlauch', 'POST', '/schlauchpflege', { schritt: 'schmutzig', ids: [a.id] })).status, 200);
+  assert.equal((await wasche('Schlauch')).status, 403);
+  assert.equal((await wasche('Geraet')).status, 200);
+
+  // Umstellbar; eine Seite von vor dem Update ändert daran nichts.
+  const { pruefungGeraetewart: _, ...alteSeite } = saug;
+  assert.equal((await ruf('Geraet', 'PUT', `/kategorien/${saug.id}`, alteSeite)).status, 200);
+  assert.equal((await prüfe('Schlauch', a, saug)).status, 403);
+  assert.equal((await ruf('Geraet', 'PUT', `/kategorien/${saug.id}`, { ...saug, pruefungGeraetewart: false })).status, 200);
+  assert.equal((await prüfe('Schlauch', a, saug)).status, 200);
+  assert.equal((await ruf('Geraet', 'PUT', `/kategorien/${saug.id}`, saug)).status, 200);
+});
+
 test('Barcodes anlernen: nur beim eigenen Bereich, nie doppelt, nie ersetzt', async () => {
   const d = daten();
   const schlauchKat = new Set(d.kategorien.filter(k => k.art === 'schlauch').map(k => k.id));

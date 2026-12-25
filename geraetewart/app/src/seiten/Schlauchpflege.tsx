@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { pruefungBeimWaschen } from '../../../server/src/domain/fristen';
 import { WaschFormular } from '../dialoge/pruefen';
 import { artikelName, findeCode, nachName, ort, STATUS_NAME } from '../hilfen';
 import { useHandscanner } from '../handscanner';
@@ -13,7 +14,10 @@ export function Schlauchpflege() {
   const melden = darf.irgendwo('pflege', 2, 'schlauch');
   const waschbar = darf.irgendwo('pflege', 3, 'schlauch');
   const mit = (status: string) => stand.artikel.filter(a => a.art === 'schlauch' && a.status === status && darf('pflege', 1, a)).sort(nachName);
-  const darfWaschen = (a: ArtikelAnsicht) => darf('pflege', 3, a);
+  const darfWaschen = (a: ArtikelAnsicht) => {
+    const k = stand.kategorien.find(x => x.id === a.kategorieId)!;
+    return darf('pflege', 3, a) && (a.status !== 'schmutzig' || !k.pruefungGeraetewart || !pruefungBeimWaschen(a, k) || darf('pruefungen', 3, a));
+  };
   const schmutzig = mit('schmutzig');
   const trocknet = mit('trocknet');
   const waschen = useAuswahl(schmutzig.filter(darfWaschen).map(a => a.id));
@@ -24,7 +28,7 @@ export function Schlauchpflege() {
     const a = findeCode(stand, code);
     if (!a) return meldung(`„${code.trim()}“ ist nicht bekannt.`, true);
     if (a.art !== 'schlauch') return meldung(`${artikelName(a)} ist kein Schlauch.`, true);
-    if (!darf('pflege', a.status === 'einsatzbereit' ? 2 : 3, a)) return meldung(`${artikelName(a)}: Dafür fehlt dir das Recht.`, true);
+    if (a.status === 'einsatzbereit' ? !darf('pflege', 2, a) : !darfWaschen(a)) return meldung(`${artikelName(a)}: Dafür fehlt dir das Recht.`, true);
     if (a.status === 'einsatzbereit') {
       void tue('POST', '/schlauchpflege', { schritt: 'schmutzig', ids: [a.id] }, `${artikelName(a)} muss gewaschen werden`);
     } else if (a.status === 'schmutzig') {

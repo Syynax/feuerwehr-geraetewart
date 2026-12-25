@@ -1,5 +1,13 @@
 # Änderungen
 
+## 1.11.3
+
+- **A-Saugschläuche prüft der Gerätewart**: Wer nur eine Rolle für Schläuche hat, sieht dort die Fristen, kann aber keine Prüfung
+  eintragen und die Fristen nicht ändern. Umlagern, waschen und Mängel melden geht weiter. Einstellbar je Schlauchkategorie unter
+  Einstellungen → Kategorien und Prüffristen.
+- **Anmeldung**: Erscheint die Maske, obwohl man schon bei Home Assistant angemeldet ist, steht dort jetzt, woran es liegt und wie
+  es ohne geht. Die Option `anmeldung` ist in der Konfiguration erklärt.
+
 ## 1.11.2
 
 - **Durchgefallen heißt durchgefallen**: Ein Gerät mit nicht bestandener Prüfung geht erst wieder in Dienst, wenn der Mangel behoben

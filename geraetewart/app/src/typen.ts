@@ -8,4 +8,6 @@ export interface Sitzung {
   benutzerFehlen: boolean;
   /** Gelten Name und Passwort aus Home Assistant? */
   haAnmeldung: boolean;
+  /** Über Home Assistant geöffnet, aber die Option `anmeldung` steht auf „immer“. */
+  doppelt: boolean;
 }

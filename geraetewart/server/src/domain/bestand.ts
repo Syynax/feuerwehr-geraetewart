@@ -1,6 +1,6 @@
 import {
   STATUS,
-  type Artikel, type Daten, type Kategorie, type Mangel, type Material, type Pruefart, type Pruefung,
+  type Artikel, type ArtikelArt, type Daten, type Kategorie, type Mangel, type Material, type Pruefart, type Pruefung,
   type Reservierung, type Standort, type Status,
 } from '../typen';
 import {
@@ -679,6 +679,9 @@ export function loescheStandort(d: Daten, standortId: number): void {
   d.standorte = d.standorte.filter(s => s.id !== standortId);
 }
 
+/** Vorgabe, solange niemand etwas anderes eingestellt hat. */
+export const prueftGeraetewart = (name: string, art: ArtikelArt): boolean => art === 'schlauch' && /saugschl/i.test(name);
+
 function kategorieFelder(d: Daten, roh: Roh, bisher: Kategorie | null) {
   const pruefarten = liste(roh.pruefarten ?? [], 'Prüfungen').map(w => pruefartFelder(d, objekt(w, 'Prüfung'), bisher?.pruefarten ?? []));
   if (new Set(pruefarten.map(p => p.id)).size !== pruefarten.length) throw new Eingabefehler('Prüfung ist doppelt.');
@@ -687,6 +690,8 @@ function kategorieFelder(d: Daten, roh: Roh, bisher: Kategorie | null) {
     art: auswahl(roh.art, 'Art', ['schlauch', 'geraet'] as const),
     praefix: text(roh.praefix, 'Nummernkürzel', { max: 20 }),
     maxAlterJahre: oderNull(roh.maxAlterJahre, w => ganzzahl(w, 'Höchstalter', 1, 100)),
+    // Eine Seite von vor dem Update schickt das nicht mit.
+    pruefungGeraetewart: roh.art === 'schlauch' && janein(roh.pruefungGeraetewart ?? bisher?.pruefungGeraetewart ?? false, 'Prüfung durch den Gerätewart'),
     pruefarten,
   };
 }
@@ -695,7 +700,7 @@ export function speichereKategorie(d: Daten, kategorieId: number | null, eingabe
   const bisher = kategorieId === null ? null : finde(d.kategorien, kategorieId, 'Diese Kategorie');
   const roh = objekt(eingabe);
   let felder = kategorieFelder(d, roh, bisher);
-  if (bisher) felder = fuehreZusammen(ohneId(bisher), felder, roh.vorher, { name: 'Name', praefix: 'Nummernkürzel', maxAlterJahre: 'Höchstalter', pruefarten: 'Prüfungen' });
+  if (bisher) felder = fuehreZusammen(ohneId(bisher), felder, roh.vorher, { name: 'Name', praefix: 'Nummernkürzel', maxAlterJahre: 'Höchstalter', pruefungGeraetewart: 'Prüfung durch den Gerätewart', pruefarten: 'Prüfungen' });
   pruefeName(d.kategorien, felder.name, kategorieId);
   if (bisher) {
     if (bisher.art !== felder.art && d.artikel.some(a => a.kategorieId === bisher.id)) {
@@ -822,12 +827,15 @@ export function pruefeDaten(eingabe: unknown): Daten {
   };
   const kategorien: Kategorie[] = liste(roh.kategorien, 'Kategorien').map(w => {
     const k = objekt(w, 'Kategorie');
+    const name = text(k.name, 'Kategorie', { pflicht: true });
+    const art = auswahl(k.art, 'Art', ['schlauch', 'geraet'] as const);
     return {
       id: eindeutig(k.id),
-      name: text(k.name, 'Kategorie', { pflicht: true }),
-      art: auswahl(k.art, 'Art', ['schlauch', 'geraet'] as const),
+      name,
+      art,
       praefix: text(k.praefix, 'Nummernkürzel'),
       maxAlterJahre: oderNull(k.maxAlterJahre, x => ganzzahl(x, 'Höchstalter', 1, 100)),
+      pruefungGeraetewart: janein(k.pruefungGeraetewart ?? prueftGeraetewart(name, art), 'Prüfung durch den Gerätewart'),
       pruefarten: liste(k.pruefarten, 'Prüfungen').map(pruefart),
     };
   });

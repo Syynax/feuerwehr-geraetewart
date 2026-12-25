@@ -26,6 +26,8 @@ export interface Kategorie {
   praefix: string;
   /** Nach so vielen Jahren ab Baujahr auszumustern, null = unbegrenzt. */
   maxAlterJahre: number | null;
+  /** Rollen nur für Schläuche dürfen hier nicht prüfen, etwa bei Saugschläuchen. */
+  pruefungGeraetewart: boolean;
   pruefarten: Pruefart[];
 }
 

@@ -195,6 +195,14 @@ test('Zwei bearbeiten dasselbe: Unberührtes bleibt, echte Überschneidung wird 
   assert.deepEqual([k.name, k.maxAlterJahre], ['Rohre', 10]);
 });
 
+test('Daten von vor dem Update: Saugschläuche prüft der Gerätewart, eine eigene Einstellung bleibt', () => {
+  const d = JSON.parse(JSON.stringify(leererBestand()));
+  for (const k of d.kategorien) delete k.pruefungGeraetewart;
+  assert.deepEqual(b.pruefeDaten(d).kategorien.filter(k => k.pruefungGeraetewart).map(k => k.name), ['A-Saugschlauch']);
+  kat(d, 'A-Saugschlauch').pruefungGeraetewart = false;
+  assert.ok(b.pruefeDaten(d).kategorien.every(k => !k.pruefungGeraetewart));
+});
+
 test('Schlauchpflege: Schritte lassen sich nicht überspringen', () => {
   const { d, ids } = mitSchlaeuchen(1);
   assert.throws(() => b.schlauchpflege(d, { schritt: 'einlagern', ids }, 'T'), /passt nicht/);

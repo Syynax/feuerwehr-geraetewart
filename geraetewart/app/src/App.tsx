@@ -68,6 +68,8 @@ function Anmeldung({ sitzung, fertig }: { sitzung: Sitzung; fertig: () => void }
         <p>{sitzung.feuerwehr}</p>
         {sitzung.benutzerFehlen && <p className="hinweis gelb">Es ist noch kein Benutzer angelegt. Das geht in Home Assistant in der Konfiguration des Add-ons.</p>}
         {sitzung.haAnmeldung && <p className="blass">Mit Benutzername und Passwort von Home Assistant anmelden.</p>}
+        {sitzung.doppelt && <p className="hinweis blau"><Icon name="circle-info" /> <span>Das geht auch ohne: In Home Assistant in der Konfiguration des Add-ons „anmeldung“ auf <strong>nur_direktzugriff</strong> stellen und das Add-on neu starten. Dann reicht die Anmeldung bei Home Assistant.</span></p>}
+        {!sitzung.doppelt && sitzung.haAnmeldung && !location.pathname.includes('/hassio_ingress/') && <p className="hinweis blau"><Icon name="circle-info" /> <span>Du hast das Programm direkt geöffnet. Über den Punkt „Gerätewart“ in der Seitenleiste von Home Assistant geht es ohne Anmeldung.</span></p>}
         <Feld label="Benutzername" required autoComplete="username" autoFocus wert={name} setze={setName} />
         <Feld label="Passwort" type="password" required autoComplete="current-password" wert={passwort} setze={setPasswort} />
         {fehler && <p className="hinweis rot" role="alert">{fehler}</p>}

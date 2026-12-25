@@ -1,4 +1,7 @@
 configuration:
+  anmeldung:
+    name: Anmeldung
+    description: „nur_direktzugriff“ – über die Seitenleiste ist man mit seinem Konto von Home Assistant sofort angemeldet, nur am Port wird gefragt. „immer“ – auch über die Seitenleiste noch einmal anmelden. „aus“ – nie fragen, auch nicht am Port.
   ha_anmeldung:
     name: Anmeldung mit Home Assistant
     description: Wer das Programm direkt über den Port öffnet, meldet sich mit Benutzername und Passwort von Home Assistant an. Über die Seitenleiste ist keine Anmeldung nötig.

@@ -20,7 +20,7 @@ export function standardRollen(kategorien: Kategorie[]): Rolle[] {
     { name: 'Gruppenführer', beschreibung: 'Wie Kamerad, sieht außerdem, wer etwas ausgeliehen hat, und reserviert Fahrzeuge.', fuer: 'alle', stufen: st(1, 1, 1, 2, 2, 1, 2, 2, 0) },
     { name: 'Wehrführung', beschreibung: 'Trägt die Verantwortung: sieht alles samt Prüfbuch und verwaltet den Fahrzeugkalender, ändert aber nichts am Bestand.', fuer: 'alle', stufen: st(1, 1, 2, 2, 1, 1, 1, 3, 0) },
     { name: 'Prüfer', beschreibung: 'Befähigte Person: trägt Prüfungen ein und behebt Mängel, ändert sonst nichts am Bestand.', fuer: 'alle', stufen: st(1, 0, 3, 3, 1, 1, 0, 0, 0) },
-    { name: 'Schlauchwart', beschreibung: 'Betreut alle Schläuche vom Waschen bis zum Einlagern, sonst nichts.', fuer: 'schlauch', stufen: st(3, 2, 3, 3, 3, 1, 0, 0, 0) },
+    { name: 'Schlauchwart', beschreibung: 'Betreut alle Schläuche vom Waschen bis zum Einlagern, sonst nichts. Saugschläuche prüft der Gerätewart.', fuer: 'schlauch', stufen: st(3, 2, 3, 3, 3, 1, 0, 0, 0) },
     ...(atemschutz.length > 0 ? [{ name: 'Atemschutzgerätewart', beschreibung: 'Betreut nur die Kategorien des Atemschutzes.', fuer: atemschutz, stufen: st(3, 2, 3, 3, 0, 1, 0, 0, 0) }] : []),
     { name: 'Gerätewart', beschreibung: 'Betreut den ganzen Bestand samt Material, Prüffristen und Benachrichtigungen.', fuer: 'alle', stufen: st(3, 2, 4, 3, 3, 2, 3, 2, 1) },
   ];

@@ -118,6 +118,9 @@ export function anmeldungNoetig(req: Request): boolean {
   return !(ANMELDE_MODUS === 'nur_direktzugriff' && istSupervisor(req.socket.remoteAddress));
 }
 
+/** Home Assistant hat die Person schon angemeldet, die Option verlangt es trotzdem noch einmal. */
+export const doppelteAnmeldung = (req: Request): boolean => ANMELDE_MODUS === 'immer' && istSupervisor(req.socket.remoteAddress);
+
 export interface Identitaet {
   /** Anzeigename, kann leer sein. */
   name: string;

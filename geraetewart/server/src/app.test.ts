@@ -59,7 +59,7 @@ test('Anmelden: falsches und richtiges Passwort', async () => {
   const gut = await ruf('POST', '/login', { name: 'anna', passwort: 'geheim' }, {});
   assert.equal(gut.status, 200);
   token = gut.daten.token;
-  assert.deepEqual((await ruf('GET', '/sitzung')).daten, { feuerwehr: 'FF Test', angemeldet: true, benutzer: 'Anna', benutzerFehlen: false, haAnmeldung: false });
+  assert.deepEqual((await ruf('GET', '/sitzung')).daten, { feuerwehr: 'FF Test', angemeldet: true, benutzer: 'Anna', benutzerFehlen: false, haAnmeldung: false, doppelt: false });
 });
 
 test('Manipuliertes Token wird abgelehnt', async () => {

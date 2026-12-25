@@ -38,7 +38,7 @@ export function Akte({ artikelId }: { artikelId: number }) {
   const pruefungen = stand.pruefungen.filter(p => p.artikelId === a.id).sort((x, y) => y.datum.localeCompare(x.datum) || y.id - x.id);
   const maengel = stand.maengel.filter(m => m.artikelId === a.id && !m.behobenAm);
   const aktiv = a.status !== 'ausgemustert';
-  const darfFristen = aktiv && darf('bestand', 3, a);
+  const darfFristen = aktiv && darf.fristen(a);
   const rueckgabeVorbei = a.ausgabe?.rueckgabeBis && a.ausgabe.rueckgabeBis < stand.heute;
 
   const angaben: [string, string | null][] = [
@@ -92,6 +92,7 @@ export function Akte({ artikelId }: { artikelId: number }) {
             {darfFristen && <Knopf icon="pen" onClick={() => oeffne(<FristenFormular artikel={a} kategorie={kategorie} />)}>Fristen bearbeiten</Knopf>}
           </div>
         )}
+        {kategorie.pruefungGeraetewart && <p className="blass">Prüfen ist hier Sache des Gerätewarts, nicht des Schlauchwarts.</p>}
         <ul className="liste">
           {a.faelligkeiten.map(f => (
             <li key={f.pruefartId}>

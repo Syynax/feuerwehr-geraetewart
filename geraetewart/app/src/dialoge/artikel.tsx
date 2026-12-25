@@ -26,6 +26,9 @@ function FachWahl({ standortId, wert, setze }: { standortId: string; wert: strin
 export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; artikel?: ArtikelAnsicht; barcode?: string }) {
   const { stand, darf, sende, meldung } = useApp();
   const kategorien = stand.kategorien.filter(k => k.art === art && darf('bestand', 3, { kategorieId: k.id }));
+  // Wer die Fristen nicht ändern darf, wechselt auch die Kategorie nicht: Damit gälten andere.
+  const mitFristen = !artikel || darf.fristen(artikel);
+  const waehlbar = kategorien.filter(k => !artikel || k.id === artikel.kategorieId || (mitFristen && darf.fristen({ kategorieId: k.id })));
   const standortOptionen = useStandortOptionen();
   const name = art === 'schlauch' ? 'Schlauch' : 'Gerät';
   const nummern = stand.nummernZeigen;
@@ -81,7 +84,7 @@ export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; ar
       baujahr: zuZahl(f.baujahr),
       laenge: zuZahl(f.laenge),
       ausmusternAm: f.ausmusternAm || null,
-      pruefplan: JSON.stringify(pruefplan) === planVorher ? undefined : pruefplan,
+      pruefplan: !mitFristen || JSON.stringify(pruefplan) === planVorher ? undefined : pruefplan,
       vorher: artikel,
     };
     if (artikel) return sende('PUT', `/artikel/${artikel.id}`, daten, `${f.bezeichnung || kategorie.name} gespeichert`);
@@ -96,7 +99,7 @@ export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; ar
   return (
     <Formular titel={artikel ? `${artikel.bezeichnung} bearbeiten` : `${name} anlegen`} knopf={artikel ? 'Speichern' : 'Anlegen'} breit absenden={absenden}>
       <div className="felder">
-        <SuchWahl label="Kategorie" required wert={f.kategorieId} optionen={kategorien.map(k => [k.id, k.name])} setze={w => {
+        <SuchWahl label="Kategorie" required wert={f.kategorieId} optionen={waehlbar.map(k => [k.id, k.name])} setze={w => {
           setze('kategorieId')(w);
           // Beim Anlegen die Nummer mitziehen, solange sie noch der Vorschlag ist.
           if (!artikel && f.nummer === vorschlag(kategorie.praefix)) {
@@ -117,9 +120,11 @@ export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; ar
         </div>
       )}
 
-      <h3>Prüfungen und Fristen</h3>
-      <p className="blass">Ohne „Zuletzt geprüft“ gilt eine Prüfung mit fester Frist als überfällig.</p>
-      <PruefplanFelder plan={plan} setze={setPlan} kategorie={kategorie} artikel={artikel} />
+      {mitFristen && <>
+        <h3>Prüfungen und Fristen</h3>
+        <p className="blass">Ohne „Zuletzt geprüft“ gilt eine Prüfung mit fester Frist als überfällig.</p>
+        <PruefplanFelder plan={plan} setze={setPlan} kategorie={kategorie} artikel={artikel} />
+      </>}
 
       <details open={Boolean(artikel || barcode)}>
         <summary>Weitere Angaben</summary>

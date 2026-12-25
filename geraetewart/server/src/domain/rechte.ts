@@ -40,14 +40,20 @@ export interface Ich {
   rollen: Pick<Rolle, 'name' | 'fuer' | 'stufen'>[];
 }
 
-type Kat = { id: number; art: ArtikelArt };
+type Kat = { id: number; art: ArtikelArt; pruefungGeraetewart: boolean };
 const gilt = (fuer: Geltung, k: Kat): boolean => fuer === 'alle' || (Array.isArray(fuer) ? fuer.includes(k.id) : fuer === k.art);
 
 /** Höchste Stufe aus allen Rollen; bei Artikeln zählen nur Rollen, die für deren Kategorie gelten. */
 export function stufe(ich: Ich, bereich: Bereich, kategorie?: Kat): number {
   if (ich.admin) return BEREICHE[bereich].stufen.length - 1;
   const passend = ich.rollen.filter(r => !kategorie || gilt(r.fuer, kategorie));
-  const hoechste = (b: Bereich) => Math.max(0, ...passend.map(r => r.stufen[b]));
+  // Prüft hier der Gerätewart, bleibt der Schlauchwart beim Zusehen.
+  const hoechste = (b: Bereich) => Math.max(0, ...passend.map(r =>
+    (b === 'pruefungen' && kategorie?.pruefungGeraetewart && r.fuer === 'schlauch' ? Math.min(2, r.stufen[b]) : r.stufen[b])));
   // Was man nicht sieht, kann man auch nicht prüfen, ausgeben …
   return kategorie && hoechste('bestand') < 1 ? 0 : hoechste(bereich);
 }
+
+/** Prüft hier der Gerätewart, darf auch nur die Fristen ändern, wer prüfen darf: „Zuletzt geprüft“ wirkt wie eine Prüfung. */
+export const darfFristen = (ich: Ich, k: Kat): boolean =>
+  stufe(ich, 'bestand', k) >= 3 && (!k.pruefungGeraetewart || stufe(ich, 'pruefungen', k) >= 3);
