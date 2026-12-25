@@ -294,9 +294,9 @@ Die Jahre lassen sich ändern. Es sind Vorschläge, keine Rechtsauskunft: Bitte 
 - **Auskunft zu einer Person** sucht einen Namen überall und zeigt die Treffer, auch als Textdatei. Andere Schreibweisen einzeln suchen
   und das Ergebnis vor dem Weitergeben durchsehen. Im Protokoll steht danach nur, dass es eine Auskunft gab, nicht über wen.
 
-**Kopien an anderen Orten bleiben** und müssen von Hand gelöscht werden: die Ordner `Nachweise`, `Bilder` und `Pruefberichte` in
-SharePoint, der Papierkorb der Website, Sicherungen von Home Assistant und heruntergeladene Dateien. Wird eine alte Sicherung
-eingespielt, kommt Gelöschtes daraus zurück und steht bei der nächsten Durchsicht wieder zur Auswahl.
+**Kopien an anderen Orten bleiben** und müssen von Hand gelöscht werden: die Ordner `Monatssicherungen`, `Nachweise`,
+`Bilder` und `Pruefberichte` in SharePoint, der Papierkorb der Website, Sicherungen von Home Assistant und heruntergeladene Dateien.
+Wird eine alte Sicherung eingespielt, kommt Gelöschtes daraus zurück und steht bei der nächsten Durchsicht wieder zur Auswahl.
 
 ## Datensicherung
 
@@ -341,8 +341,11 @@ Gelöscht werden nur Dateien, die so heißen wie die des Add-ons (`geraetewart-J
 `…-protokoll.jsonl`), und nur in diesem Ordner. Laden **mehrere Installationen** auf dieselbe Website hoch, braucht jede ihren
 eigenen Ordner.
 
-Dazu kommen zwei Unterordner, in denen das Add-on **nie etwas löscht**:
+Dazu kommen drei Unterordner, in denen das Add-on **nie etwas löscht**:
 
+- **Monatssicherungen**: Die erste Sicherung jedes Monats, samt Protokoll. Damit lässt sich auch ein Fehler beheben, der erst nach Tagen
+  auffällt und dann schon in beiden täglichen Sicherungen steckt. Zum Zurückholen die `.json`-Datei dort herunterladen und unter
+  **Einstellungen → Sicherung einspielen** wählen. Was zu alt ist, bitte von Hand löschen.
 - **Nachweise**: Zu Beginn jedes Monats kommt der [Nachweis](#nachweis) für den Monat davor als PDF dazu, der erste umfasst alles von
   Beginn an. War das Add-on aus, holt es versäumte Monate nach. Eine Datei, die schon so heißt, wird nicht überschrieben.
 - **Pruefsummen**: Jeden Tag kommt eine Zeile mit Nummer und Prüfsumme des letzten Protokolleintrags dazu, ohne Namen. Passt das Protokoll

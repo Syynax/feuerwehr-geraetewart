@@ -1,5 +1,11 @@
 # Änderungen
 
+## 1.18.0
+
+- **Monatssicherung auf SharePoint**: Neben den zwei täglichen Sicherungen bleibt jetzt die erste jedes Monats im Ordner
+  „Monatssicherungen“ liegen, samt Protokoll. So lässt sich auch ein Fehler beheben, der erst nach Tagen auffällt. Das Add-on löscht dort
+  nichts. Die erste kommt gleich mit dem nächsten Hochladen.
+
 ## 1.17.0
 
 - **Aufbewahrung**: Unter Protokoll → „Fristen und Auskunft“ steht, was abgelaufen ist, zum Beispiel ausgemusterte Geräte nach zehn

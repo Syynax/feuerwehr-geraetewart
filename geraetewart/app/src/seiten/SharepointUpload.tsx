@@ -43,8 +43,10 @@ export function SharepointUpload() {
             : 'Bisher wurde noch nichts hochgeladen.'} Dort bleiben immer zwei: die aktuelle und die vom letzten Tag davor.</p>
         {status.dateien.length > 0 && <p className="blass">Liegt gerade dort: {status.dateien.join(', ')}</p>}
         {status.zusatzFehler && (
-          <div className="hinweis gelb"><div><strong>Die Sicherung ist dort, aber Nachweis oder Prüfsumme fehlt</strong> ({zeitDe(status.zusatzFehler.zeit)})<br />{status.zusatzFehler.text}</div></div>
+          <div className="hinweis gelb"><div><strong>Die tägliche Sicherung ist dort, aber Monatssicherung, Nachweis oder Prüfsumme fehlt</strong> ({zeitDe(status.zusatzFehler.zeit)})<br />{status.zusatzFehler.text}</div></div>
         )}
+        <p>Die erste Sicherung jedes Monats liegt zusätzlich im Ordner <strong>Monatssicherungen</strong> und bleibt dort, bis jemand sie von Hand löscht.{' '}
+          {status.monat ? <>Zuletzt: {status.monat.link ? <a className="umbruch" href={status.monat.link} target="_blank" rel="noreferrer">{status.monat.datei}</a> : status.monat.datei}.</> : 'Die erste kommt mit dem nächsten Hochladen.'}</p>
         <p>Zum Monatswechsel kommt der Nachweis als PDF in den Ordner <strong>Nachweise</strong> und bleibt dort für immer.{' '}
           {status.nachweis ? <>Zuletzt: {status.nachweis.link ? <a href={status.nachweis.link} target="_blank" rel="noreferrer">{status.nachweis.datei}</a> : status.nachweis.datei}.</> : 'Der erste umfasst alles von Beginn an und kommt mit der nächsten Sicherung.'}
           {status.pruefsumme && <> Die Prüfsumme des Protokolls wurde zuletzt am {zeitDe(status.pruefsumme.zeit)} Uhr hinterlegt.</>}</p>

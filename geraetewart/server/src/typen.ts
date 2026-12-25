@@ -415,11 +415,13 @@ export interface SharepointStatus {
   aufraeumen: string | null;
   /** Letzter Fehlschlag; null, sobald es wieder geklappt hat. */
   fehler: { zeit: string; text: string } | null;
+  /** Letzte Monatssicherung. Sie bleibt dort. */
+  monat: { zeit: string; datei: string; link: string } | null;
   /** Letzter Monatsnachweis. */
   nachweis: { zeit: string; datei: string; link: string } | null;
   /** Letzte Prüfsumme des Protokolls, die dort hinterlegt wurde. */
   pruefsumme: { zeit: string; nr: number } | null;
-  /** Nachweis oder Prüfsumme kam nicht hin. */
+  /** Monatssicherung, Nachweis oder Prüfsumme kam nicht hin. */
   zusatzFehler: { zeit: string; text: string } | null;
   /** Das Protokoll hier passt nicht mehr zu den Prüfsummen dort. */
   abweichung: { zeit: string; text: string } | null;

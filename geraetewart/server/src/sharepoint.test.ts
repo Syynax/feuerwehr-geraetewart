@@ -19,6 +19,7 @@ let loginFehler: number | null = null;
 let graphStatus = 200;
 /** Verfälscht, was ankommt, bzw. verweigert das Löschen. */
 let verfaelscht = false;
+let verfaelschtIn = '';
 let loeschStatus = 204;
 const SITE = 'firma.sharepoint.com,11111111-1111-1111-1111-111111111111,22222222-2222-2222-2222-222222222222';
 const server = http.createServer((req, res) => {
@@ -73,7 +74,7 @@ const server = http.createServer((req, res) => {
     const eltern = ziel.split('/').slice(0, -1).join('/');
     if (eltern && !ordner.has(eltern)) return antwort(404);
     if (umbenennen === 'rename' && dateien.has(ziel)) ziel = ziel.replace(/(\.\w+)$/, ' 1$1');
-    dateien.set(ziel, verfaelscht ? body.slice(0, -10) : body);
+    dateien.set(ziel, verfaelscht || (verfaelschtIn && ziel.includes(verfaelschtIn)) ? body.slice(0, -10) : body);
     antwort(201, { id: kennung(ziel), name: ziel.split('/').at(-1), webUrl: `https://firma.sharepoint.com/${ziel}` });
   });
 });
@@ -89,7 +90,7 @@ before(async () => {
   melde = (await import('./haNachrichten')).meldeUploadFehler;
 });
 after(() => { server.close(); fs.rmSync(tmp, { recursive: true }); });
-beforeEach(() => { anfragen = []; dateien = new Map(); ordner = new Set(); loginFehler = null; graphStatus = 200; verfaelscht = false; loeschStatus = 204; summen = new Map(); vermerkt = []; zeitraeume = []; });
+beforeEach(() => { anfragen = []; dateien = new Map(); ordner = new Set(); loginFehler = null; graphStatus = 200; verfaelscht = false; verfaelschtIn = ''; loeschStatus = 204; summen = new Map(); vermerkt = []; zeitraeume = []; });
 
 const ANGABEN = { website: 'https://firma.sharepoint.com/sites/Sicherungen/SitePages/Home.aspx', mandant: 'mandant', anwendung: 'app', schluessel: 'streng+geheim&', ordner: 'Feuerwehr/Gerätewart' };
 let nr = 0;
@@ -102,11 +103,11 @@ const umgebung = {
   summen: async () => summen, vermerke: async (...e: Entwurf[]) => { vermerkt.push(...e); },
   nachweis: async (_d: Daten, von: string | null, bis: string) => { zeitraeume.push([von, bis]); return { pdf: Buffer.from([37, 80, 68, 70, 200, 255, 0, 10]), vermerk: { aktion: 'Nachweis erstellt', art: 'Vermerk', id: null, artikelId: null, bezeichnung: '' } }; },
 };
-/** `status`: Sonst liegen alle Nachweise schon dort, damit es in den Tests nur um die Sicherung geht. */
+/** `status`: Sonst liegen Monatssicherung und Nachweise schon dort, damit es in den Tests nur um die Sicherung geht. */
 const baue = (d: Daten = beispielBestand(), angaben: Partial<typeof ANGABEN> = {}, status?: object) => {
   const statusDatei = path.join(tmp, `status-${nr++}.json`);
   const a = { ...ANGABEN, ...angaben };
-  fs.writeFileSync(statusDatei, JSON.stringify(status ?? { nachweisBis: '2099-12', zusatzZiel: `${a.website}|${a.ordner}`, pruefsumme: { zeit: '2026-12-01T00:00:00Z', nr: 1 } }));
+  fs.writeFileSync(statusDatei, JSON.stringify(status ?? { monat: { zeit: '2026-12-01T12:00:00Z', datei: 'x', link: '' }, nachweisBis: '2099-12', zusatzZiel: `${a.website}|${a.ordner}`, pruefsumme: { zeit: '2026-12-01T00:00:00Z', nr: 1 } }));
   const neu = () => sp.erzeugeSharepoint({ angaben: { ...ANGABEN, ...angaben }, statusDatei, lade: async () => d, melde, bild: async id => bilder.get(id) ?? null, protokoll: async () => protokollText, ...umgebung });
   return { d, statusDatei, neu, s: neu() };
 };
@@ -309,6 +310,58 @@ test('Zum Monatswechsel kommt der Nachweis dazu, versäumte Monate auch, und kei
   assert.equal((await s.status()).nachweis!.datei, 'Nachweis-2027-02.pdf');
 });
 
+const monatlich = () => liegt().filter(n => n.startsWith('Monatssicherungen/')).map(n => n.split('/')[1]);
+const paarVom = (n: string) => [`${n}-protokoll.jsonl`, `${n}.json`];
+
+test('Die erste Sicherung jedes Monats bleibt für immer, samt Protokoll, neben den zwei täglichen', async t => {
+  protokollText = '{"nr":1}\n';
+  t.after(() => { protokollText = ''; });
+  const { d, s, neu } = baue(undefined, {}, {});
+  await s.takt(um(20, 0, 5));
+  await s.takt(um(20, 1, 5));
+  await neu().takt(um(21, 0, 5));
+  await neu().jetzt(um(21, 9));
+  const dezember = paarVom('geraetewart-2026-12-20-0005');
+  assert.deepEqual(monatlich(), dezember, 'einmal im Monat, auch nach Neustart und von Hand');
+  const text = dateien.get(`${O}Monatssicherungen/geraetewart-2026-12-20-0005.json`)!;
+  assert.deepEqual(pruefeDaten(JSON.parse(text)), pruefeDaten(d), 'lässt sich einspielen');
+  for (const tag of [1, 2, 3]) await s.takt(new Date(2027, 0, tag, 0, 5));
+  // Im Februar war das Add-on aus. Dafür gibt es nichts nachzuholen.
+  await s.takt(new Date(2027, 2, 3, 0, 5));
+  await s.takt(new Date(2027, 2, 4, 0, 5));
+  assert.deepEqual(monatlich(), [...dezember, ...paarVom('geraetewart-2027-01-01-0005'), ...paarVom('geraetewart-2027-03-03-0005')]);
+  assert.deepEqual(liegt().filter(n => !n.includes('/') && n.endsWith('.json')), ['geraetewart-2027-03-03-0005.json', 'geraetewart-2027-03-04-0005.json'], 'täglich weiter genau zwei');
+  assert.equal(dateien.get(`${O}Monatssicherungen/geraetewart-2026-12-20-0005.json`), text, 'unverändert');
+  assert.ok(!anfragen.some(a => a.was.startsWith('DELETE') && a.was.includes('Monatssicherungen')));
+  assert.equal((await s.status()).monat!.datei, 'geraetewart-2027-03-03-0005.json');
+});
+
+test('Kommt die Monatssicherung nur halb an, verschwindet sie wieder und wird nachgeholt', async t => {
+  protokollText = '{"nr":1,"text":"lang genug"}\n';
+  t.after(() => { protokollText = ''; });
+  const { s } = baue(undefined, {}, {});
+  verfaelschtIn = 'Monatssicherungen/geraetewart-2026-12-20-0005.json';
+  await s.takt(um(20, 0, 5));
+  let status = await s.status();
+  assert.deepEqual([monatlich(), status.fehler, status.monat], [[], null, null], 'auch das Protokoll dazu ist wieder weg');
+  assert.match(status.zusatzFehler!.text, /Monatssicherung ist nicht vollständig/);
+  assert.deepEqual(status.dateien, ['geraetewart-2026-12-20-0005.json'], 'die tägliche gilt');
+  verfaelschtIn = '';
+  await s.takt(um(20, 1, 5));
+  status = await s.status();
+  assert.deepEqual([monatlich(), status.zusatzFehler], [paarVom('geraetewart-2026-12-20-0105'), null]);
+});
+
+test('Ein anderer Ordner bekommt eine eigene Monatssicherung, eine vorhandene wird nie überschrieben', async () => {
+  const { d, statusDatei, s } = baue(undefined, {}, {});
+  dateien.set(`${O}Monatssicherungen/geraetewart-2026-12-20-0900.json`, 'schon da');
+  await s.takt(um(20, 9));
+  assert.deepEqual(monatlich(), ['geraetewart-2026-12-20-0900 1.json', 'geraetewart-2026-12-20-0900.json']);
+  assert.equal(dateien.get(`${O}Monatssicherungen/geraetewart-2026-12-20-0900.json`), 'schon da');
+  await sp.erzeugeSharepoint({ angaben: { ...ANGABEN, ordner: 'Neu' }, statusDatei, lade: async () => d, melde, bild: async () => null, protokoll: async () => '', ...umgebung }).jetzt(um(20, 11));
+  assert.ok(dateien.has('Neu/Monatssicherungen/geraetewart-2026-12-20-1100.json'));
+});
+
 test('Klappt der Nachweis nicht, gilt die Sicherung trotzdem, und er kommt später', async () => {
   const { d, statusDatei } = baue(undefined, {}, {});
   let kaputt = true;
@@ -319,7 +372,7 @@ test('Klappt der Nachweis nicht, gilt die Sicherung trotzdem, und er kommt spät
   await s.takt(um(20, 10));
   await s.takt(um(20, 11));
   assert.equal(nachrichten().length, 1);
-  assert.match(JSON.parse(nachrichten()[0].body).message, /Die Sicherung selbst ist dort/);
+  assert.match(JSON.parse(nachrichten()[0].body).message, /Die tägliche Sicherung ist dort/);
   let status = await s.status();
   assert.deepEqual([status.fehler, status.zuletzt!.datei, status.zusatzFehler!.text], [null, 'geraetewart-2026-12-20-0800.json', 'Unerwarteter Fehler beim Hochladen.']);
   kaputt = false;
