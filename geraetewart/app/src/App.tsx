@@ -47,24 +47,32 @@ function Anmeldung({ sitzung, fertig }: { sitzung: Sitzung; fertig: () => void }
   const [name, setName] = useState('');
   const [passwort, setPasswort] = useState('');
   const [fehler, setFehler] = useState('');
+  const [laeuft, setLaeuft] = useState(false);
+  const offen = location.protocol === 'http:' && location.hostname !== 'localhost';
   return (
     <main className="mitte">
       <form className="karte" onSubmit={async e => {
         e.preventDefault();
+        setLaeuft(true);
+        setFehler('');
         try {
           setzeToken((await ruf<{ token: string }>('POST', '/login', { name, passwort })).token);
           fertig();
         } catch (err) {
           setFehler(err instanceof Error ? err.message : String(err));
+        } finally {
+          setLaeuft(false);
         }
       }}>
         <h1><Icon name="fire-extinguisher" /> Gerätewart</h1>
         <p>{sitzung.feuerwehr}</p>
         {sitzung.benutzerFehlen && <p className="hinweis gelb">Es ist noch kein Benutzer angelegt. Das geht in Home Assistant in der Konfiguration des Add-ons.</p>}
+        {sitzung.haAnmeldung && <p className="blass">Mit Benutzername und Passwort von Home Assistant anmelden.</p>}
         <Feld label="Benutzername" required autoComplete="username" autoFocus wert={name} setze={setName} />
         <Feld label="Passwort" type="password" required autoComplete="current-password" wert={passwort} setze={setPasswort} />
         {fehler && <p className="hinweis rot" role="alert">{fehler}</p>}
-        <Knopf type="submit" art="haupt">Anmelden</Knopf>
+        {sitzung.haAnmeldung && offen && <p className="hinweis gelb">Diese Verbindung ist nicht verschlüsselt. Das Passwort nur im eigenen Netz eingeben.</p>}
+        <Knopf type="submit" art="haupt" disabled={laeuft}>{laeuft ? 'Einen Moment …' : 'Anmelden'}</Knopf>
       </form>
     </main>
   );

@@ -1,5 +1,13 @@
 # Änderungen
 
+## 1.8.0
+
+- **Anmelden mit Home Assistant**: Wer das Programm direkt über den Port öffnet, nimmt Benutzername und Passwort von Home Assistant
+  und hat dieselben Rechte wie über die Seitenleiste. Eigene Benutzer in der Konfiguration sind nicht mehr nötig, gehen aber
+  weiter. Abschalten: `ha_anmeldung`.
+- Über die Seitenleiste ändert sich nichts, dort ist man schon angemeldet.
+- Viele gleichzeitige Anmeldeversuche kommen nicht mehr an der Sperre nach zehn Fehlversuchen vorbei.
+
 ## 1.7.0
 
 - **Nummern ausgeblendet**: Die Nummern der Geräte und Schläuche (z. B. C-001) erscheinen nicht mehr, auch nicht in Ausdrucken und

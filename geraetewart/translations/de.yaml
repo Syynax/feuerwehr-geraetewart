@@ -1,4 +1,7 @@
 configuration:
+  ha_anmeldung:
+    name: Anmeldung mit Home Assistant
+    description: Wer das Programm direkt über den Port öffnet, meldet sich mit Benutzername und Passwort von Home Assistant an. Über die Seitenleiste ist keine Anmeldung nötig.
   sharepoint_website:
     name: "SharePoint: Website"
     description: Adresse der Website, z. B. https://firma.sharepoint.com/sites/Sicherungen. Leer lassen, wenn nichts hochgeladen werden soll.

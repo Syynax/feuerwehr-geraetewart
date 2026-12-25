@@ -50,8 +50,8 @@ test('Anfragen vom Supervisor brauchen keine Anmeldung und bringen den Namen mit
   const anfrage = (remoteAddress: string) => ({
     socket: { remoteAddress }, headers: { 'x-remote-user-id': 'abc123', 'x-remote-user-display-name': Buffer.from('Jörg', 'utf-8').toString('latin1') },
   }) as unknown as Request;
-  assert.deepEqual(identitaet(anfrage('172.30.32.2')), { name: 'Jörg', schluessel: 'ha:abc123' });
-  assert.equal(identitaet(anfrage('192.168.1.5')), null);
+  assert.deepEqual(await identitaet(anfrage('172.30.32.2')), { name: 'Jörg', schluessel: 'ha:abc123' });
+  assert.equal(await identitaet(anfrage('192.168.1.5')), null);
 });
 
 test('Anmelden: falsches und richtiges Passwort', async () => {
@@ -59,7 +59,7 @@ test('Anmelden: falsches und richtiges Passwort', async () => {
   const gut = await ruf('POST', '/login', { name: 'anna', passwort: 'geheim' }, {});
   assert.equal(gut.status, 200);
   token = gut.daten.token;
-  assert.deepEqual((await ruf('GET', '/sitzung')).daten, { feuerwehr: 'FF Test', angemeldet: true, benutzer: 'Anna', benutzerFehlen: false });
+  assert.deepEqual((await ruf('GET', '/sitzung')).daten, { feuerwehr: 'FF Test', angemeldet: true, benutzer: 'Anna', benutzerFehlen: false, haAnmeldung: false });
 });
 
 test('Manipuliertes Token wird abgelehnt', async () => {

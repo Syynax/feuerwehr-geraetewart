@@ -1,5 +1,5 @@
 name: Gerätewart
-version: "1.7.0"
+version: "1.8.0"
 slug: geraetewart
 description: Schläuche, Geräte, Prüffristen und Mängel der Feuerwehr verwalten
 url: https://github.com/Syynax/feuerwehr-geraetewart/tree/main/geraetewart
@@ -19,9 +19,12 @@ ports_description:
   8099/tcp: Direkter Zugriff ohne Home Assistant (nur mit Benutzer aus der Konfiguration)
 # Für die Sensoren (Option ha_sensoren).
 homeassistant_api: true
+# Damit Home Assistant Name und Passwort prüft (Option ha_anmeldung).
+auth_api: true
 options:
   feuerwehr: Freiwillige Feuerwehr
   anmeldung: nur_direktzugriff
+  ha_anmeldung: true
   benutzer: []
   sitzungsdauer_tage: 30
   ha_sensoren: true
@@ -30,6 +33,7 @@ options:
 schema:
   feuerwehr: str
   anmeldung: list(nur_direktzugriff|immer|aus)
+  ha_anmeldung: bool?
   benutzer:
     - name: str
       passwort: password

@@ -2,8 +2,8 @@ import compression from 'compression';
 import express, { type Request, type Response } from 'express';
 import helmet from 'helmet';
 import path from 'path';
-import { erzeugeToken, identitaet, istSupervisor, loginSchluessel, loginBremse, pruefeAnmeldedaten, requireAuth } from './auth';
-import { ANMELDE_MODUS, BENUTZER, FEUERWEHR, PUBLIC_DIR } from './config';
+import { erzeugeHaToken, erzeugeToken, identitaet, istLokal, istSupervisor, loginSchluessel, loginBremse, pruefeAnmeldedaten, requireAuth } from './auth';
+import { ANMELDE_MODUS, BENUTZER, FEUERWEHR, HA_ANMELDUNG, PUBLIC_DIR } from './config';
 import { dienstName, loescheBenachrichtigung, loescheGruppe, speichereBenachrichtigung, speichereGruppe } from './domain/benachrichtigung';
 import * as bestand from './domain/bestand';
 import { Eingabefehler, id, idListe, janein, liste, objekt } from './domain/eingabe';
@@ -12,7 +12,7 @@ import { importiere } from './domain/importieren';
 import { stufe, type Bereich, type Ich } from './domain/rechte';
 import * as rollen from './domain/rollen';
 import { sichtbarerStand, stufeBei } from './domain/sicht';
-import { istHaAdmin, ladeHaBenutzer } from './haBenutzer';
+import { istHaAdmin, ladeHaBenutzer, pruefeHaAnmeldung } from './haBenutzer';
 import { ladeZiele, nachrichtenMoeglich, sendeTest } from './haNachrichten';
 import { sharepoint } from './sharepoint';
 import { aendere, ersetze, lade } from './speicher';
@@ -55,31 +55,42 @@ app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok' });
 });
 
-app.get('/api/sitzung', (req, res) => {
-  const person = identitaet(req);
+app.get('/api/sitzung', asyncHandler(async (req, res) => {
+  const person = await identitaet(req);
   res.json({
     feuerwehr: FEUERWEHR,
     angemeldet: person !== null,
     benutzer: person?.name ?? '',
     // Ohne Benutzer kommt niemand rein – das soll die Anmeldemaske erklären.
-    benutzerFehlen: ANMELDE_MODUS !== 'aus' && BENUTZER.length === 0,
+    benutzerFehlen: ANMELDE_MODUS !== 'aus' && BENUTZER.length === 0 && !HA_ANMELDUNG,
+    haAnmeldung: HA_ANMELDUNG,
   });
-});
+}));
 
-app.post('/api/login', express.json({ limit: '10kb' }), (req, res) => {
+const FALSCH = 'Benutzername oder Passwort stimmt nicht.';
+app.post('/api/login', express.json({ limit: '10kb' }), asyncHandler(async (req, res) => {
   const sperre = loginBremse.sperre(req);
   if (sperre > 0) {
     return res.status(429).json({ error: `Zu viele Fehlversuche. Bitte in ${sperrText(sperre)} erneut versuchen.` });
   }
   const { name, passwort } = (req.body ?? {}) as Record<string, unknown>;
-  const treffer = typeof name === 'string' && typeof passwort === 'string' ? pruefeAnmeldedaten(name, passwort) : null;
-  if (!treffer) {
-    loginBremse.fehlschlag(req);
-    return res.status(401).json({ error: 'Benutzername oder Passwort stimmt nicht.' });
+  // Zählt vorab als Fehlversuch: Sonst kämen viele gleichzeitige Anfragen an der Sperre vorbei, während Home Assistant noch prüft.
+  loginBremse.fehlschlag(req);
+  if (typeof name !== 'string' || typeof passwort !== 'string') return res.status(401).json({ error: FALSCH });
+  const eigener = pruefeAnmeldedaten(name, passwort);
+  if (eigener) {
+    loginBremse.zuruecksetzen(req);
+    return res.json({ token: erzeugeToken(eigener) });
   }
+  const konto = HA_ANMELDUNG ? await pruefeHaAnmeldung(name, passwort).catch(err => {
+    loginBremse.nimmZurueck(req);
+    throw err;
+  }) : null;
+  if (!konto) return res.status(401).json({ error: FALSCH });
   loginBremse.zuruecksetzen(req);
-  res.json({ token: erzeugeToken(treffer) });
-});
+  if (konto.nurLokal && !istLokal(req)) return res.status(403).json({ error: 'Dieses Konto darf sich nur im eigenen Netz anmelden. So ist es in Home Assistant eingestellt.' });
+  res.json({ token: erzeugeHaToken(konto) });
+}));
 
 // --- Mit Anmeldung -----------------------------------------------------
 

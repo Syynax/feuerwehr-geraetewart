@@ -13,6 +13,8 @@ export interface Bremse {
   /** Restliche Sperrzeit in Sekunden, 0 wenn frei. */
   sperre(req: Request): number;
   fehlschlag(req: Request): void;
+  /** Doch kein Fehlversuch, etwa weil sich das Passwort gar nicht prüfen ließ. */
+  nimmZurueck(req: Request): void;
   zuruecksetzen(req: Request): void;
 }
 
@@ -50,6 +52,11 @@ export function erzeugeBremse(maxVersuche: number, sperreMs: number): Bremse {
       } else {
         versuche.set(key, { anzahl: eintrag.anzahl + 1, letzter: jetzt });
       }
+    },
+
+    nimmZurueck(req) {
+      const eintrag = versuche.get(schluessel(req));
+      if (eintrag) eintrag.anzahl = Math.max(0, eintrag.anzahl - 1);
     },
 
     zuruecksetzen(req) {

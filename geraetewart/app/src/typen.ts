@@ -6,4 +6,6 @@ export interface Sitzung {
   angemeldet: boolean;
   benutzer: string;
   benutzerFehlen: boolean;
+  /** Gelten Name und Passwort aus Home Assistant? */
+  haAnmeldung: boolean;
 }

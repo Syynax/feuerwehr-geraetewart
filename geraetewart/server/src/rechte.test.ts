@@ -18,9 +18,21 @@ fs.writeFileSync(path.join(ordner, 'options.json'), JSON.stringify({
 process.env.OPTIONS_FILE = path.join(ordner, 'options.json');
 process.env.DATA_FILE = datei;
 
-/** Home Assistant, soweit wir es brauchen: ein WebSocket, der die Benutzer nennt. */
+/** Home Assistant, soweit wir es brauchen: ein WebSocket, der die Benutzer nennt, und die Prüfung der Passwörter. */
 const haFragen: any[] = [];
-const ha = http.createServer().on('upgrade', (req, socket) => {
+const anders: Record<string, object> = {};
+const PASSWOERTER: Record<string, string> = { kamerad: 'ha-geheim', besitzer: 'ha-chef', weg: 'ha-weg', chefin: 'ha-chefin' };
+let pruefung = { anzahl: 0, status: 0, dauer: 0, kopf: {} as http.IncomingHttpHeaders };
+const ha = http.createServer((req, res) => {
+  let t = '';
+  req.on('data', x => { t += x; }).on('end', () => setTimeout(() => {
+    const { username, password } = JSON.parse(t) as Record<string, string>;
+    pruefung = { ...pruefung, anzahl: pruefung.anzahl + 1, kopf: req.headers };
+    const gut = req.url === '/auth' && PASSWOERTER[username.trim().toLowerCase()] === password;
+    res.writeHead(pruefung.status || (gut ? 200 : 401), { 'content-type': 'application/json' });
+    res.end(JSON.stringify(gut ? { result: 'ok', data: {} } : { result: 'error' }));
+  }, pruefung.dauer));
+}).on('upgrade', (req, socket) => {
   const antwort = (o: unknown) => {
     const text = Buffer.from(JSON.stringify(o));
     const kopf = text.length < 126 ? Buffer.from([0x81, text.length]) : Buffer.from([0x81, 126, text.length >> 8, text.length & 255]);
@@ -36,7 +48,7 @@ const ha = http.createServer().on('upgrade', (req, socket) => {
     const frage = JSON.parse(Buffer.from(d.subarray(6, 6 + (d[1] & 127)).map((b, i) => b ^ maske[i % 4])).toString());
     haFragen.push({ url: req.url, ...frage });
     if (frage.type === 'auth') return antwort({ type: 'auth_ok' });
-    const u = (id: string, name: string, mehr = {}) => ({ id, name, is_owner: false, is_active: true, system_generated: false, group_ids: ['system-users'], ...mehr });
+    const u = (id: string, name: string, mehr = {}) => ({ id, name, is_owner: false, is_active: true, system_generated: false, group_ids: ['system-users'], username: name.toLowerCase(), local_only: false, ...mehr, ...anders[id] });
     antwort({ id: frage.id, type: 'result', success: true, result: [
       u('a1', 'Besitzer', { is_owner: true }), u('a2', 'Admin', { group_ids: ['system-admin'] }), u('b1', 'Kamerad'),
       u('x1', 'Supervisor', { system_generated: true, group_ids: ['system-admin'] }), u('x2', 'Weg', { is_active: false }),
@@ -68,6 +80,7 @@ const teileZu = async (wer: string, ...rollen: string[]) => {
 before(async () => {
   await new Promise<void>(r => { ha.listen(0, () => r()); });
   process.env.HA_API = `http://127.0.0.1:${(ha.address() as AddressInfo).port}/core/api`;
+  process.env.SUPERVISOR_API = `http://127.0.0.1:${(ha.address() as AddressInfo).port}`;
   process.env.SUPERVISOR_TOKEN = 'supertoken';
   const { app } = await import('./app');
   const { erzeugeToken } = await import('./auth');
@@ -292,4 +305,91 @@ test('Ausschalten öffnet wieder alles und vergisst die Rollen nicht', async () 
   await ruf('Chefin', 'PUT', '/rechte', { aktiv: false, ohneRolle: null });
   assert.equal((await stand('Niemand')).ich.admin, true);
   assert.ok(daten().rechte.personen.length > 1);
+});
+
+// --- Anmelden mit den Zugangsdaten von Home Assistant ------------------
+
+const melde = async (name: unknown, passwort: unknown, kopf: Record<string, string> = {}) => {
+  const r = await fetch(`${basis}/login`, { method: 'POST', headers: { 'content-type': 'application/json', ...kopf }, body: JSON.stringify({ name, passwort }) });
+  return { status: r.status, daten: await r.json() as any };
+};
+const mitKopf = async (t: string, pfad: string, kopf: Record<string, string> = {}) =>
+  (await fetch(basis + pfad, { headers: { authorization: `Bearer ${t}`, ...kopf } })).status;
+const ladeNeu = async () => (await import('./haBenutzer')).ladeHaBenutzer(true);
+
+test('Anmelden mit Home Assistant: dieselbe Person mit denselben Rechten wie über die Seitenleiste', async () => {
+  const { daten: s } = await ruf('Niemand', 'GET', '/sitzung');
+  assert.deepEqual([s.haAnmeldung, s.benutzerFehlen], [true, false]);
+  assert.equal((await melde('kamerad', 'falsch')).status, 401);
+  const gut = await melde(' Kamerad ', 'ha-geheim');
+  assert.equal(gut.status, 200);
+  assert.equal(pruefung.kopf['x-supervisor-token'], 'supertoken');
+  assert.equal(pruefung.kopf.authorization, undefined);
+  token.HaKamerad = gut.daten.token;
+  assert.equal((await ruf('HaKamerad', 'GET', '/sitzung')).daten.benutzer, 'Kamerad');
+  assert.equal((await ruf('Chefin', 'PUT', '/rechte', { aktiv: true, ohneRolle: null })).status, 200);
+  const rolle = (await rechte()).rollen.find(r => r.name === 'Schlauchwart')!;
+  assert.equal((await ruf('Chefin', 'PUT', '/rechte/personen', { schluessel: 'ha:b1', name: 'Kamerad', admin: false, rollenIds: [rolle.id] })).status, 200);
+  const st = await stand('HaKamerad');
+  assert.deepEqual([st.ich.admin, st.ich.rollen.map(r => r.name)], [false, ['Schlauchwart']]);
+  token.HaChef = (await melde('besitzer', 'ha-chef')).daten.token;
+  assert.equal((await stand('HaChef')).ich.admin, true);
+  assert.ok(!JSON.stringify(daten()).includes('ha-geheim'));
+});
+
+test('Eigene Benutzer gehen vor, ein gleicher Name in Home Assistant ist trotzdem eine andere Person', async () => {
+  const vorher = pruefung.anzahl;
+  token.X = (await melde('Chefin', 'geheim')).daten.token;
+  assert.equal(pruefung.anzahl, vorher);
+  assert.equal((await stand('X')).ich.admin, true);
+  // Passwort stimmt, aber es gibt dazu kein Konto in der Liste.
+  assert.equal((await melde('Chefin', 'ha-chefin')).status, 401);
+});
+
+test('Gesperrte Konten kommen nicht herein und fliegen heraus', async () => {
+  assert.equal((await melde('weg', 'ha-weg')).status, 401);
+  assert.equal(await mitKopf(token.HaKamerad, '/stand'), 200);
+  anders.b1 = { is_active: false };
+  await ladeNeu();
+  assert.equal(await mitKopf(token.HaKamerad, '/stand'), 401);
+  assert.equal((await melde('kamerad', 'ha-geheim')).status, 401);
+  delete anders.b1;
+  await ladeNeu();
+  assert.equal(await mitKopf(token.HaKamerad, '/stand'), 200);
+});
+
+test('„Nur lokal“ gilt beim Anmelden und danach', async () => {
+  anders.b1 = { local_only: true };
+  await ladeNeu();
+  const fern = { 'x-forwarded-for': '203.0.113.7' };
+  assert.equal((await melde('kamerad', 'ha-geheim', fern)).status, 403);
+  assert.equal((await melde('kamerad', 'ha-geheim')).status, 200);
+  assert.equal(await mitKopf(token.HaKamerad, '/stand'), 200);
+  assert.equal(await mitKopf(token.HaKamerad, '/stand', fern), 401);
+  delete anders.b1;
+  await ladeNeu();
+  const { istLokal } = await import('./auth');
+  const von = (remoteAddress: string) => istLokal({ socket: { remoteAddress }, headers: {} } as any);
+  assert.deepEqual(['192.168.1.5', '::ffff:10.0.0.8', 'fe80::1%eth0', '172.30.32.2', '127.0.0.1'].map(von), [true, true, true, true, true]);
+  assert.deepEqual(['203.0.113.7', '172.30.32.1', '172.30.33.4', '::ffff:172.30.32.1', '2001:db8::1', ''].map(von), [false, false, false, false, false, false]);
+});
+
+test('Home Assistant antwortet nicht: verständliche Meldung, kein Fehlversuch', async () => {
+  pruefung.status = 500;
+  for (let i = 0; i < 12; i++) assert.equal((await melde('kamerad', 'ha-geheim')).status, 503);
+  pruefung.status = 400; // so antworten ältere Supervisor auf ein falsches Passwort
+  assert.equal((await melde('kamerad', 'falsch')).status, 401);
+  pruefung.status = 0;
+  assert.equal((await melde('kamerad', 'ha-geheim')).status, 200);
+});
+
+test('Viele Versuche auf einmal kommen nicht an der Sperre vorbei', async () => {
+  pruefung.dauer = 100;
+  const vorher = pruefung.anzahl;
+  const antworten = await Promise.all(Array.from({ length: 40 }, () => melde('kamerad', 'falsch')));
+  pruefung.dauer = 0;
+  assert.equal(pruefung.anzahl - vorher, 10);
+  assert.equal(antworten.filter(a => a.status === 429).length, 30);
+  assert.equal((await melde('kamerad', 'ha-geheim')).status, 429);
+  assert.equal(await mitKopf(token.HaKamerad, '/stand'), 200);
 });

@@ -44,6 +44,7 @@ export const SICHERUNGEN_BEHALTEN = ganz(optionen.sicherungen_behalten, 30, 1, 3
 export const HA_SENSOREN = optionen.ha_sensoren !== false;
 export const SUPERVISOR_TOKEN = process.env.SUPERVISOR_TOKEN ?? '';
 export const HA_API = process.env.HA_API ?? 'http://supervisor/core/api';
+export const SUPERVISOR_API = process.env.SUPERVISOR_API ?? 'http://supervisor';
 
 // --- SharePoint --------------------------------------------------------
 
@@ -66,6 +67,9 @@ export type AnmeldeModus = 'immer' | 'nur_direktzugriff' | 'aus';
 const MODI: AnmeldeModus[] = ['immer', 'nur_direktzugriff', 'aus'];
 const modus = (text(optionen.anmeldung) ?? process.env.ANMELDUNG ?? 'nur_direktzugriff') as AnmeldeModus;
 export const ANMELDE_MODUS: AnmeldeModus = MODI.includes(modus) ? modus : 'immer';
+
+/** Darf man sich mit Name und Passwort aus Home Assistant anmelden? */
+export const HA_ANMELDUNG = optionen.ha_anmeldung !== false && SUPERVISOR_TOKEN !== '';
 
 export interface Benutzer { name: string; passwort: string }
 

@@ -86,7 +86,8 @@ zurücknehmen. Anlernen darf, wer den jeweiligen Artikel auch ändern darf.
 | --- | --- |
 | `feuerwehr` | Name in der Kopfzeile, auf Etiketten und Ausdrucken |
 | `anmeldung` | `nur_direktzugriff`: in Home Assistant reicht dessen Anmeldung · `immer`: zusätzlich eigene Anmeldung · `aus`: nie, auch nicht über den Port |
-| `benutzer` | Name und Passwort für die eigene Anmeldung |
+| `ha_anmeldung` | Die eigene Anmeldung nimmt auch Benutzername und Passwort von Home Assistant |
+| `benutzer` | Zusätzliche Zugänge für Personen ohne Konto in Home Assistant |
 | `sitzungsdauer_tage` | So lange bleibt man angemeldet |
 | `ha_sensoren` | Kennzahlen als Sensoren melden |
 | `automatische_sicherung`, `sicherungen_behalten` | Tägliche Kopie der Daten und wie viele davon bleiben |
@@ -96,8 +97,18 @@ Der Punkt in der Seitenleiste ist für **alle Benutzer** von Home Assistant sich
 alles, der ihn öffnet: auch löschen, Einstellungen ändern und Sicherungen einspielen. Wer was sehen und tun darf, steht unter
 [Personen & Rechte](#personen--rechte). Erscheint der Punkt nach dem Update nicht, Home Assistant einmal neu starten.
 
-Für Kameraden ohne Home-Assistant-Konto unter `benutzer` Zugänge anlegen und unter **Netzwerk** den Port 8099 freigeben. Aus dem Internet nur über einen
-Reverse Proxy mit https erreichbar machen.
+### Direkt über den Port öffnen
+
+Über die Seitenleiste ist das alles nicht nötig. Soll das Programm auch ohne die Oberfläche von Home Assistant erreichbar sein,
+unter **Netzwerk** den Port 8099 freigeben. Anmelden kann man sich dort mit **Benutzername und Passwort von Home Assistant**, die
+Rechte sind dieselben wie über die Seitenleiste. Für Personen ohne Konto in Home Assistant unter `benutzer` Zugänge anlegen.
+
+- **Der Port ist nicht verschlüsselt.** Passwörter nur im eigenen Netz eingeben, aus dem Internet nur über einen Reverse Proxy mit
+  https erreichbar machen.
+- Das Passwort prüft Home Assistant, das Programm speichert es nicht. Die **Zwei-Faktor-Anmeldung** wird dabei nicht abgefragt.
+- Wer in Home Assistant gesperrt oder gelöscht wird, ist nach spätestens einer Minute auch hier draußen. Ein **geändertes
+  Passwort** beendet laufende Anmeldungen dagegen nicht, sie gelten bis zum Ende von `sitzungsdauer_tage`.
+- Konten, die sich laut Home Assistant nur aus dem lokalen Netzwerk anmelden dürfen, kommen über einen Reverse Proxy nicht herein.
 
 ## Personen & Rechte
 
@@ -125,7 +136,7 @@ eine davon erlaubt.
 - Was jemand nicht sehen darf, schickt das Programm **gar nicht erst an den Browser**. Jede Änderung wird zusätzlich geprüft.
 - Der **Verlauf** in der Akte nennt alles im Klartext. Ihn sieht nur, wer auch Ausgabe, Prüfbuch und Mängel sehen darf.
 - **Ausgesperrt?** Administratoren von Home Assistant dürfen immer alles, wenn sie das Programm über die Seitenleiste öffnen.
-  Bei `anmeldung: immer` zählt nur die eigene Anmeldung: Dann den Namen des Administrators wieder unter `benutzer` eintragen.
+  Bei `anmeldung: immer` melden sie sich mit ihren Zugangsdaten von Home Assistant an.
 - Rechte hängen bei `benutzer` am **Namen**. Bekommt eine andere Person denselben Namen, erbt sie die Rechte.
 - **Sicherung einspielen** ändert bei eingeschaltetem Rechtesystem nichts an Rollen und Personen.
 - Zwei Wege führen am Rechtesystem vorbei: **Benachrichtigungen** gehen an alle, die dort eingetragen sind, und die **Sensoren**

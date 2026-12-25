@@ -113,7 +113,7 @@ export function Einstellungen() {
       {merker.lies('geraetewart.token') && (
         <section className="karte">
           <h2>Anmeldung</h2>
-          <p>Angemeldet als <strong>{sitzung.benutzer}</strong>. Benutzer werden in Home Assistant in der Konfiguration des Add-ons gepflegt.</p>
+          <p>Angemeldet als <strong>{sitzung.benutzer}</strong>. Benutzer und Passwörter werden in Home Assistant gepflegt.</p>
           <Knopf icon="right-from-bracket" onClick={() => { setzeToken(null); location.reload(); }}>Abmelden</Knopf>
         </section>
       )}
