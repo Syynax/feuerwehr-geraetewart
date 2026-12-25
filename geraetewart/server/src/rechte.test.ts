@@ -204,6 +204,18 @@ test('Barcodes anlernen: nur beim eigenen Bereich, nie doppelt, nie ersetzt', as
   assert.deepEqual(jetzt(), ['']);
 });
 
+test('Fristen je Gerät ändert nur, wer das Gerät ändern darf', async () => {
+  const d = daten();
+  const schlauchKat = new Set(d.kategorien.filter(k => k.art === 'schlauch').map(k => k.id));
+  const [schlauch, geraet] = [true, false].map(x => d.artikel.find(a => schlauchKat.has(a.kategorieId) === x && a.status !== 'ausgemustert')!);
+  const plan = { pruefplan: [{ id: null, name: 'Geheimprüfung', intervallMonate: 12 }] };
+  assert.equal((await ruf('Kai', 'PUT', `/artikel/${schlauch.id}/fristen`, plan)).status, 403);
+  assert.equal((await ruf('Schlauch', 'PUT', `/artikel/${geraet.id}/fristen`, plan)).status, 403);
+  assert.equal((await ruf('Schlauch', 'PUT', `/artikel/${schlauch.id}/fristen`, plan)).status, 200);
+  assert.ok(JSON.stringify(await stand('Schlauch')).includes('Geheimprüfung'));
+  assert.equal((await ruf('Schlauch', 'PUT', `/artikel/${schlauch.id}/fristen`, { pruefplan: [] })).status, 200);
+});
+
 test('Mehrere Rollen ergänzen sich, vermischen sich aber nicht', async () => {
   await teileZu('Schlauch', 'Schlauchwart', 'Kamerad');
   const d = daten();

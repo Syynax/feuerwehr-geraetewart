@@ -13,7 +13,11 @@ Zum Ausprobieren gibt es auf der leeren Startseite **Beispieldaten laden**.
 
 ## Prüffristen
 
-Die Fristen hängen an der Kategorie und gelten für alle Artikel darin. Eine Änderung wirkt sofort.
+Die Fristen hängen an der Kategorie (**Einstellungen**) und gelten für alle Artikel darin. Eine Änderung wirkt sofort.
+
+Weicht ein einzelnes Gerät ab, in dessen Akte auf **Fristen bearbeiten** tippen. Dort gehen Abstand, letzte Prüfung und nächster
+Termin, und mit **Prüfung hinzufügen** weitere Prüfungen nur für dieses Gerät. Ein von Hand gesetzter Termin gilt bis zur nächsten
+bestandenen Prüfung. Ändern darf das, wer auch das Gerät ändern darf; es steht im Verlauf.
 
 > Die mitgelieferten Fristen und Checklisten sind **Vorschläge**. Maßgeblich sind der aktuelle DGUV Grundsatz 305-002,
 > die Angaben der Hersteller und die Regeln des Landes. Bitte vor dem Einsatz einmal abgleichen.

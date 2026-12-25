@@ -1,4 +1,4 @@
-import type { Artikel, ArtikelAnsicht, Daten, Dringlichkeit, Faelligkeit, Kategorie, Kennzahlen, Material, Pruefung } from '../typen';
+import type { Artikel, ArtikelAnsicht, Daten, Dringlichkeit, Faelligkeit, Kategorie, Kennzahlen, Material, Pruefart, Pruefung } from '../typen';
 
 /** Namen, die mehr als einmal vorkommen. Schläuche heißen fast alle gleich. */
 function mehrfacheNamen(d: Daten): Set<string> {
@@ -50,6 +50,20 @@ export function dringlichkeit(faelligAm: string | null, stichtag: string): Dring
   return faelligAm <= plusTage(stichtag, VORLAUF_TAGE) ? 'bald' : 'ok';
 }
 
+/** Was bei diesem Artikel zu prüfen ist: die Prüfungen der Kategorie mit seinen Abständen, dann seine eigenen. */
+export function pruefartenVon(a: Pick<Artikel, 'eigenePruefarten' | 'fristen'>, kategorie: Kategorie): Pruefart[] {
+  return [...kategorie.pruefarten.map(p => ({ ...p, intervallMonate: a.fristen[p.id]?.intervallMonate ?? p.intervallMonate })), ...a.eigenePruefarten];
+}
+
+/** Datum der letzten bestandenen Prüfung. Nur eine bestandene setzt die Frist zurück. */
+export function letztePruefung(a: Pick<Artikel, 'id' | 'startPruefungen'>, pruefartId: number, pruefungen: Pruefung[]): string | null {
+  let letzte: string | null = a.startPruefungen[pruefartId] ?? null;
+  for (const e of pruefungen) {
+    if (e.artikelId === a.id && e.pruefartId === pruefartId && e.bestanden && (letzte === null || e.datum > letzte)) letzte = e.datum;
+  }
+  return letzte;
+}
+
 /**
  * Fälligkeiten werden immer frisch aus den Prüfungen berechnet und nirgends
  * gespeichert. Ändert jemand das Intervall oder löscht eine versehentliche
@@ -61,17 +75,15 @@ export function faelligkeiten(
   pruefungen: Pruefung[],
   stichtag: string,
 ): Faelligkeit[] {
-  return kategorie.pruefarten.map(p => {
-    let letzte: string | null = artikel.startPruefungen[p.id] ?? null;
-    for (const e of pruefungen) {
-      // Nur eine bestandene Prüfung setzt die Frist zurück.
-      if (e.pruefartId === p.id && e.bestanden && (letzte === null || e.datum > letzte)) letzte = e.datum;
-    }
-    if (p.intervallMonate === 0) {
-      return { pruefartId: p.id, name: p.name, letzte, naechste: null, dringlichkeit: 'ok' };
-    }
-    const naechste = letzte === null ? null : plusMonate(letzte, p.intervallMonate);
-    return { pruefartId: p.id, name: p.name, letzte, naechste, dringlichkeit: dringlichkeit(naechste, stichtag) };
+  return pruefartenVon(artikel, kategorie).map(p => {
+    const letzte = letztePruefung(artikel, p.id, pruefungen);
+    const termin = artikel.fristen[p.id]?.termin;
+    // Wird eine versehentliche Prüfung gelöscht, gilt der gesetzte Termin von selbst wieder.
+    const vonHand = Boolean(termin && (letzte === null || (termin.letzte !== null && letzte <= termin.letzte)));
+    const ergebnis = { pruefartId: p.id, name: p.name, letzte, intervallMonate: p.intervallMonate, vonHand };
+    if (!vonHand && p.intervallMonate === 0) return { ...ergebnis, naechste: null, dringlichkeit: 'ok' };
+    const naechste = vonHand ? termin!.am : letzte === null ? null : plusMonate(letzte, p.intervallMonate);
+    return { ...ergebnis, naechste, dringlichkeit: dringlichkeit(naechste, stichtag) };
   });
 }
 

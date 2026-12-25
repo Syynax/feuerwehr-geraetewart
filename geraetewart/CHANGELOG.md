@@ -1,5 +1,14 @@
 # Änderungen
 
+## 1.11.0
+
+- **Fristen je Gerät**: In der Akte unter „Fristen bearbeiten“ lassen sich Abstand, letzte Prüfung und nächster Termin für ein
+  einzelnes Gerät oder einen Schlauch ändern. Die Kategorie bleibt die Vorgabe für alle anderen.
+- **Mehrere Prüfungen je Gerät**: Mit „Prüfung hinzufügen“ bekommt ein Gerät beliebige weitere Prüfungen mit eigenem Abstand und
+  eigener Checkliste, auch gleich beim Anlegen.
+- Ein von Hand gesetzter Termin gilt bis zur nächsten bestandenen Prüfung, danach rechnet das Programm wieder selbst.
+- Jede Änderung an den Fristen steht im Verlauf der Akte.
+
 ## 1.10.0
 
 - **Mehrere Barcodes je Gerät**: Ein Gerät wie „2x Kupplungsschlüssel“ darf mehrere Aufkleber haben, jeder davon öffnet dasselbe

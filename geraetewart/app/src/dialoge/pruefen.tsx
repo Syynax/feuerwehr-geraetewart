@@ -1,11 +1,32 @@
 import { useState } from 'react';
+import { pruefartenVon } from '../../../server/src/domain/fristen';
 import { BildWahl, MangelBilder } from '../bilder';
 import { artikelName, aufzaehlung, zuZahl } from '../hilfen';
 import { useApp } from '../kontext';
-import type { ArtikelAnsicht, Mangel } from '../typen';
+import type { ArtikelAnsicht, Mangel, Stand } from '../typen';
 import { ArtikelName, Feld, Formular, Haken, Knopf, Schalter, Textfeld, Welches, usePruefer } from '../ui';
 
 export interface Auftrag { artikelId: number; pruefartId: number }
+
+/** Eine Prüfung im Bericht. Dieselbe zusätzliche Prüfung an mehreren Geräten hat verschiedene IDs, ist hier aber eine. */
+interface Pruefposten { schluessel: string; name: string; gruppe: string; checkliste: string[]; auftraege: Auftrag[] }
+
+function posten(stand: Stand, artikel: ArtikelAnsicht[], nur?: Auftrag[]): Pruefposten[] {
+  const alle = new Map<string, Pruefposten>();
+  for (const a of artikel) {
+    const kategorie = stand.kategorien.find(k => k.id === a.kategorieId)!;
+    for (const p of pruefartenVon(a, kategorie)) {
+      const auftrag = { artikelId: a.id, pruefartId: p.id };
+      if (nur && !nur.some(x => x.artikelId === a.id && x.pruefartId === p.id)) continue;
+      const eigene = a.eigenePruefarten.includes(p);
+      const schluessel = eigene ? JSON.stringify([p.name, p.checkliste]) : String(p.id);
+      const da = alle.get(schluessel);
+      if (da) da.auftraege.push(auftrag);
+      else alle.set(schluessel, { schluessel, name: p.name, gruppe: eigene ? '' : kategorie.name, checkliste: p.checkliste, auftraege: [auftrag] });
+    }
+  }
+  return [...alle.values()];
+}
 
 /**
  * Prüfbericht für einen oder viele Artikel. Mit `auftraege` steht schon fest,
@@ -13,26 +34,25 @@ export interface Auftrag { artikelId: number; pruefartId: number }
  */
 export function PruefFormular({ artikel, auftraege, fertig }: { artikel: ArtikelAnsicht[]; auftraege?: Auftrag[]; fertig?: () => void }) {
   const { stand, sende } = useApp();
-  const kategorieIds = new Set(artikel.map(a => a.kategorieId));
-  const kategorien = stand.kategorien.filter(k => kategorieIds.has(k.id));
-  const arten = kategorien.flatMap(k => k.pruefarten.map(p => ({ ...p, kategorie: k })))
-    .filter(p => !auftraege || auftraege.some(x => x.pruefartId === p.id));
+  // Bleibt beim Ausfüllen gleich, auch wenn jemand anderes gerade etwas ändert.
+  const [arten] = useState(() => posten(stand, artikel, auftraege));
+  const mehrereKategorien = new Set(artikel.map(a => a.kategorieId)).size > 1;
 
   // Vorbelegt ist, was ansteht – gibt es nur eine Prüfart, dann diese.
-  const [gewaehlt, setGewaehlt] = useState<ReadonlySet<number>>(() => new Set(
-    auftraege || arten.length === 1 ? arten.map(p => p.id)
-      : artikel.flatMap(a => a.faelligkeiten.filter(x => x.dringlichkeit !== 'ok').map(x => x.pruefartId)),
+  const [gewaehlt, setGewaehlt] = useState<ReadonlySet<string>>(() => new Set(
+    arten.filter(p => auftraege || arten.length === 1 || p.auftraege.some(x =>
+      artikel.find(a => a.id === x.artikelId)!.faelligkeiten.some(f => f.pruefartId === x.pruefartId && f.dringlichkeit !== 'ok'))).map(p => p.schluessel),
   ));
-  const [haken, setHaken] = useState<Record<number, (boolean | null)[]>>(() =>
-    Object.fromEntries(arten.map(p => [p.id, p.checkliste.map(() => null)])));
+  const [haken, setHaken] = useState<Record<string, (boolean | null)[]>>(() =>
+    Object.fromEntries(arten.map(p => [p.schluessel, p.checkliste.map(() => null)])));
   const [ergebnis, setErgebnis] = useState<'ja' | 'nein' | null>(null);
   const [pruefer, setPruefer] = usePruefer();
   const [datum, setDatum] = useState(stand.heute);
   const [druck, setDruck] = useState('');
   const [bemerkung, setBemerkung] = useState('');
 
-  const aktive = arten.filter(p => gewaehlt.has(p.id));
-  const punkte = aktive.flatMap(p => haken[p.id]);
+  const aktive = arten.filter(p => gewaehlt.has(p.schluessel));
+  const punkte = aktive.flatMap(p => haken[p.schluessel]);
   const mangelhaft = punkte.includes(false);
   const bestanden = mangelhaft ? 'nein' : ergebnis;
 
@@ -41,9 +61,8 @@ export function PruefFormular({ artikel, auftraege, fertig }: { artikel: Artikel
     if (punkte.includes(null)) throw new Error('Bitte alle Punkte der Checkliste beantworten.');
     if (bestanden === null) throw new Error('Bitte das Ergebnis wählen.');
     await sende('POST', '/pruefungen', {
-      auftraege: auftraege ?? artikel.flatMap(a => aktive.filter(p => p.kategorie.id === a.kategorieId)
-        .map(p => ({ artikelId: a.id, pruefartId: p.id }))),
-      checklisten: Object.fromEntries(aktive.map(p => [p.id, haken[p.id]])),
+      auftraege: aktive.flatMap(p => p.auftraege),
+      checklisten: Object.fromEntries(aktive.flatMap(p => p.auftraege.map(x => [x.pruefartId, haken[p.schluessel]]))),
       datum, pruefer, bemerkung, druck: zuZahl(druck), bestanden: bestanden === 'ja',
     }, bestanden === 'ja' ? 'Prüfung eingetragen' : 'Eingetragen – Mangel angelegt');
     fertig?.();
@@ -53,25 +72,26 @@ export function PruefFormular({ artikel, auftraege, fertig }: { artikel: Artikel
     <Formular titel={artikel.length === 1 ? `${artikel[0].bezeichnung} prüfen` : `${artikel.length} Artikel prüfen`} knopf="Prüfung speichern"
       breit gesperrt={arten.length === 0} absenden={absenden}>
       {artikel.length === 1 ? <Welches a={artikel[0]} /> : <p className="blass">{aufzaehlung(artikel)}</p>}
-      {arten.length === 0 && <p>Für diese Kategorie ist keine Prüfung hinterlegt. Das geht unter „Einstellungen“.</p>}
+      {arten.length === 0 && <p>Hier ist keine Prüfung hinterlegt. Das geht in der Akte unter „Fristen bearbeiten“ oder für die ganze Kategorie unter „Einstellungen“.</p>}
 
       {arten.map(p => (
-        <section key={p.id} className="kasten">
+        <section key={p.schluessel} className="kasten">
           {auftraege
             ? <strong>{p.name}</strong>
-            : <Haken wert={gewaehlt.has(p.id)} label={<strong>{kategorien.length > 1 && `${p.kategorie.name}: `}{p.name}</strong>}
-              setze={an => setGewaehlt(alt => { const neu = new Set(alt); if (an) neu.add(p.id); else neu.delete(p.id); return neu; })} />}
-          {gewaehlt.has(p.id) && p.checkliste.length > 0 && (
+            : <Haken wert={gewaehlt.has(p.schluessel)} label={<><strong>{mehrereKategorien && p.gruppe && `${p.gruppe}: `}{p.name}</strong>
+              {!p.gruppe && artikel.length > 1 && <small>nur bei {p.auftraege.length} von {artikel.length}</small>}</>}
+            setze={an => setGewaehlt(alt => { const neu = new Set(alt); if (an) neu.add(p.schluessel); else neu.delete(p.schluessel); return neu; })} />}
+          {gewaehlt.has(p.schluessel) && p.checkliste.length > 0 && (
             <div className="checkliste">
               {p.checkliste.map((punkt, i) => (
                 <div key={i}>
                   <span>{punkt}</span>
-                  <Schalter label={punkt} wert={haken[p.id][i] === null ? null : haken[p.id][i] ? 'ok' : 'nok'}
+                  <Schalter label={punkt} wert={haken[p.schluessel][i] === null ? null : haken[p.schluessel][i] ? 'ok' : 'nok'}
                     optionen={[{ wert: 'ok', text: 'OK', farbe: 'gruen' }, { wert: 'nok', text: 'Mangel', farbe: 'rot' }]}
-                    setze={w => setHaken(alt => ({ ...alt, [p.id]: alt[p.id].map((h, j) => (j === i ? w === 'ok' : h)) }))} />
+                    setze={w => setHaken(alt => ({ ...alt, [p.schluessel]: alt[p.schluessel].map((h, j) => (j === i ? w === 'ok' : h)) }))} />
                 </div>
               ))}
-              <Knopf icon="check-double" onClick={() => setHaken(alt => ({ ...alt, [p.id]: alt[p.id].map(() => true) }))}>Alles OK</Knopf>
+              <Knopf icon="check-double" onClick={() => setHaken(alt => ({ ...alt, [p.schluessel]: alt[p.schluessel].map(() => true) }))}>Alles OK</Knopf>
             </div>
           )}
         </section>

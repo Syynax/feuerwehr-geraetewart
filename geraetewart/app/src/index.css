@@ -286,6 +286,7 @@ dialog footer { position: sticky; bottom: 0; display: flex; justify-content: fle
 .etiketten b { font-size: 12pt; font-weight: 400; }
 .etiketten small { font-size: 6.5pt; color: #333; }
 
+.ueberschrift { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .fortschritt { display: block; font-weight: 600; }
 .feld-knopf { align-self: end; }
 

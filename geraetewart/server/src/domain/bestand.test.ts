@@ -197,3 +197,77 @@ test('Stückzahl aus dem Namen', () => {
   const faelle: [string, number][] = [['2x Kupplungsschlüssel', 2], ['2 x Funkgerät', 2], ['3× Leine', 3], ['2X 15 m Leine', 2], ['Schlüssel', 1], ['1x Axt', 1], ['20x Schelle', 1], ['4x4 Fahrzeug', 1], ['2XL Jacke', 1], ['2xLeine', 2], ['Leine 2x', 1]];
   for (const [name, n] of faelle) assert.equal(stueckzahl(name), n, name);
 });
+
+test('Fristen je Gerät: eigener Abstand, eigener Termin, zusätzliche Prüfungen', () => {
+  const d = leererBestand();
+  const k = kat(d, 'Motorsäge');
+  const fest = k.pruefarten.find(p => p.intervallMonate === 12)!;
+  const vor = (tage: number) => plusTage(heute(), -tage);
+  const eins = b.legeArtikelAn(d, { kategorieId: k.id, bezeichnung: 'Säge', pruefplan: [
+    { id: fest.id, zuletzt: vor(100) },
+    { id: null, name: 'Kette schärfen', intervallMonate: 3, zuletzt: vor(100), checkliste: ['scharf', ''] },
+    { id: null, name: 'Bremse', intervallMonate: 24 },
+  ] }, 'T');
+  const zwei = b.legeArtikelAn(d, { kategorieId: k.id, bezeichnung: 'Andere', startPruefungen: { [fest.id]: vor(100) } }, 'T');
+  const frist = (id: number, name: string) => artikelAnsichten(d, heute()).find(a => a.id === id)!.faelligkeiten.find(f => f.name === name)!;
+  const eintraege = (mehr: Record<string, object> = {}) => [
+    { id: fest.id, zuletzt: vor(100), ...mehr[fest.name] },
+    ...eins.eigenePruefarten.map(p => ({ ...p, zuletzt: eins.startPruefungen[p.id] ?? null, ...mehr[p.name] })),
+  ];
+  const aendere = (pruefplan: unknown[]) => b.aendereFristen(d, eins.id, { pruefplan }, 'T');
+  assert.deepEqual([frist(eins.id, 'Kette schärfen').dringlichkeit, frist(eins.id, 'Bremse').dringlichkeit, frist(eins.id, fest.name).dringlichkeit], ['ueberfaellig', 'ueberfaellig', 'ok']);
+  assert.equal(artikelAnsichten(d, heute()).find(a => a.id === zwei.id)!.faelligkeiten.length, k.pruefarten.length, 'andere Geräte bleiben, wie sie sind');
+
+  aendere(eintraege({ [fest.name]: { intervallMonate: 3 } }));
+  assert.equal(frist(eins.id, fest.name).dringlichkeit, 'ueberfaellig');
+  assert.equal(frist(zwei.id, fest.name).dringlichkeit, 'ok');
+  assert.match(d.verlauf.at(-1)!.text, /alle 3 Monate statt alle 12 Monate/);
+
+  // Von Hand gesetzt: gilt, bis neu bestanden ist – und wieder, wenn der Eintrag ein Versehen war.
+  aendere(eintraege({ [fest.name]: { termin: plusTage(heute(), 10) } }));
+  assert.deepEqual([frist(eins.id, fest.name).naechste, frist(eins.id, fest.name).dringlichkeit, frist(eins.id, fest.name).vonHand], [plusTage(heute(), 10), 'bald', true]);
+  const pruefe = (bestanden: boolean) => b.pruefe(d, { auftraege: [{ artikelId: eins.id, pruefartId: fest.id }], datum: heute(), bestanden, pruefer: 'T', checklisten: { [fest.id]: fest.checkliste.map(() => bestanden) } }, 'T')[0];
+  pruefe(false);
+  assert.equal(frist(eins.id, fest.name).vonHand, true, 'nicht bestanden ändert nichts');
+  const p = pruefe(true);
+  assert.deepEqual([frist(eins.id, fest.name).vonHand, frist(eins.id, fest.name).dringlichkeit], [false, 'ok']);
+  b.loeschePruefung(d, p.id, 'T');
+  assert.equal(frist(eins.id, fest.name).naechste, plusTage(heute(), 10));
+
+  // Eigene Prüfung eintragen; mit der ID an einem anderen Gerät geht das nicht.
+  const kette = eins.eigenePruefarten[0];
+  assert.deepEqual(kette.checkliste, ['scharf']);
+  const auftrag = (artikelId: number) => ({ auftraege: [{ artikelId, pruefartId: kette.id }], datum: heute(), bestanden: true, pruefer: 'T', checklisten: { [kette.id]: [true] } });
+  assert.throws(() => b.pruefe(d, auftrag(zwei.id), 'T'), /Diese Prüfart/);
+  b.pruefe(d, auftrag(eins.id), 'T');
+  assert.equal(frist(eins.id, 'Kette schärfen').letzte, heute());
+
+  // Eine Seite von vor dem Update schickt keinen Prüfplan und löscht nichts.
+  b.aendereArtikel(d, eins.id, { kategorieId: k.id, nummer: eins.nummer, bezeichnung: 'Säge', startPruefungen: eins.startPruefungen }, 'T');
+  assert.deepEqual([eins.eigenePruefarten.length, frist(eins.id, fest.name).vonHand], [2, true]);
+
+  // Sicherung, alte Sicherung, Import mit neuen IDs
+  const kopie = JSON.parse(JSON.stringify(d));
+  assert.deepEqual(b.pruefeDaten(kopie).artikel, d.artikel);
+  const { eigenePruefarten: _e, fristen: _f, ...alt } = kopie.artikel[0];
+  assert.deepEqual([b.pruefeDaten({ ...kopie, artikel: [alt, kopie.artikel[1]] }).artikel[0].fristen], [{}]);
+  const ziel = leererBestand();
+  importiere(ziel, kopie, 'T');
+  const fristen = (x: Daten) => artikelAnsichten(x, heute()).find(a => a.bezeichnung === 'Säge')!.faelligkeiten.map(({ pruefartId: _, ...f }) => f);
+  assert.deepEqual(fristen(ziel), fristen(d));
+
+  aendere(eintraege().filter(x => x.id !== kette.id));
+  assert.deepEqual(eins.eigenePruefarten.map(x => x.name), ['Bremse']);
+  assert.match(d.verlauf.at(-1)!.text, /Kette schärfen entfernt/);
+  assert.ok(d.pruefungen.some(x => x.pruefart === 'Kette schärfen'), 'Prüfbuch bleibt');
+  assert.throws(() => aendere([{ id: 99999, name: 'x', intervallMonate: 1 }]), /gibt es hier nicht/);
+  assert.throws(() => aendere([{ id: fest.id }, { id: fest.id }]), /doppelt/);
+  assert.throws(() => aendere([{ id: fest.id, zuletzt: plusTage(heute(), 1) }]), /Zukunft/);
+});
+
+test('Serie mit zusätzlicher Prüfung: jedes Stück bekommt seine eigene', () => {
+  const d = leererBestand();
+  const neu = b.legeSerieAn(d, { kategorieId: kat(d, 'Sonstiges').id, praefix: 'S', anzahl: 3, pruefplan: [{ id: null, name: 'Sicht', intervallMonate: 12 }] }, 'T');
+  assert.equal(new Set(neu.map(a => a.eigenePruefarten[0].id)).size, 3);
+  b.pruefeDaten(JSON.parse(JSON.stringify(d)));
+});

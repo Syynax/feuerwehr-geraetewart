@@ -10,6 +10,7 @@ import { Dialog, Formular, Frist, Icon, Knopf, StatusMarke } from '../ui';
 import { ArtikelFormular, AusgebenFormular, AusmusternFormular, UmlagernFormular } from './artikel';
 import { Etiketten } from './Etiketten';
 import { BehebenFormular, MangelFormular, PruefFormular } from './pruefen';
+import { FristenFormular } from './pruefplan';
 
 /** Geräteakte: alles zu einem Artikel an einer Stelle. */
 export function Akte({ artikelId }: { artikelId: number }) {
@@ -37,6 +38,7 @@ export function Akte({ artikelId }: { artikelId: number }) {
   const pruefungen = stand.pruefungen.filter(p => p.artikelId === a.id).sort((x, y) => y.datum.localeCompare(x.datum) || y.id - x.id);
   const maengel = stand.maengel.filter(m => m.artikelId === a.id && !m.behobenAm);
   const aktiv = a.status !== 'ausgemustert';
+  const darfFristen = aktiv && darf('bestand', 3, a);
   const rueckgabeVorbei = a.ausgabe?.rueckgabeBis && a.ausgabe.rueckgabeBis < stand.heute;
 
   const angaben: [string, string | null][] = [
@@ -81,17 +83,18 @@ export function Akte({ artikelId }: { artikelId: number }) {
         <dl>{angaben.filter(([, w]) => w).map(([n, w]) => <div key={n}><dt>{n}</dt><dd>{w}</dd></div>)}</dl>
         {a.bemerkung && <p className="kasten umbruch">{a.bemerkung}</p>}
 
-        {(a.faelligkeiten.length > 0 || a.ausmustern) && <h3>Fristen</h3>}
+        {(a.faelligkeiten.length > 0 || a.ausmustern || darfFristen) && (
+          <div className="ueberschrift"><h3>Fristen</h3>
+            {darfFristen && <Knopf icon="pen" onClick={() => oeffne(<FristenFormular artikel={a} kategorie={kategorie} />)}>Fristen bearbeiten</Knopf>}
+          </div>
+        )}
         <ul className="liste">
-          {a.faelligkeiten.map(f => {
-            const intervall = kategorie.pruefarten.find(p => p.id === f.pruefartId)?.intervallMonate ?? 0;
-            return (
-              <li key={f.pruefartId}>
-                <div><strong>{f.name}</strong><small>{abstandText(intervall)} · zuletzt {datumDe(f.letzte)}</small></div>
-                {intervall > 0 && <Frist datum={f.naechste} dringlichkeit={f.dringlichkeit} />}
-              </li>
-            );
-          })}
+          {a.faelligkeiten.map(f => (
+            <li key={f.pruefartId}>
+              <div><strong>{f.name}</strong><small>{abstandText(f.intervallMonate)} · zuletzt {datumDe(f.letzte)}{f.vonHand && ' · Termin von Hand gesetzt'}</small></div>
+              {(f.intervallMonate > 0 || f.vonHand) && <Frist datum={f.naechste} dringlichkeit={f.dringlichkeit} />}
+            </li>
+          ))}
           {a.ausmustern && <li><strong>Ausmustern</strong><Frist {...a.ausmustern} /></li>}
         </ul>
 

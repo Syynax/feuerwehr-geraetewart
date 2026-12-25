@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { barcodesVon, mitPraefix, naechsteNummer } from '../../../server/src/domain/nummern';
-import { abstandText, artikelName, zuZahl } from '../hilfen';
+import { artikelName, zuZahl } from '../hilfen';
 import { useHandscanner } from '../handscanner';
 import { useApp } from '../kontext';
 import type { ArtikelArt, ArtikelAnsicht } from '../typen';
 import { Feld, Formular, Haken, Knopf, Textfeld, Wahl } from '../ui';
+import { PruefplanFelder, planDaten, planVon } from './pruefplan';
 
 const text = (n: number | null | undefined) => (n == null ? '' : String(n).replace('.', ','));
 
@@ -37,7 +38,7 @@ export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; ar
     bemerkung: artikel?.bemerkung ?? '',
   }));
   const [barcodes, setBarcodes] = useState(() => [...(artikel ? barcodesVon(artikel) : []), ...(barcode ? [barcode] : [])]);
-  const [start, setStart] = useState<Record<string, string>>(artikel?.startPruefungen ?? {});
+  const [plan, setPlan] = useState(() => planVon(artikel));
   const [serie, setSerie] = useState(false);
   const [anzahl, setAnzahl] = useState('10');
   const setze = (feld: keyof typeof f) => (wert: string) => setF(alt => ({ ...alt, [feld]: wert }));
@@ -69,7 +70,7 @@ export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; ar
       baujahr: zuZahl(f.baujahr),
       laenge: zuZahl(f.laenge),
       ausmusternAm: f.ausmusternAm || null,
-      startPruefungen: start,
+      pruefplan: planDaten(plan, kategorie),
     };
     if (artikel) return sende('PUT', `/artikel/${artikel.id}`, daten, `${f.bezeichnung || kategorie.name} gespeichert`);
     if (!serie) return sende('POST', '/artikel', daten, `${f.bezeichnung || kategorie.name}${nummern ? ` (${f.nummer})` : ''} angelegt`);
@@ -104,18 +105,9 @@ export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; ar
         </div>
       )}
 
-      {kategorie.pruefarten.some(p => p.intervallMonate > 0) && (
-        <fieldset>
-          <legend>Zuletzt geprüft am</legend>
-          <p className="blass">Aus der bisherigen Prüfkarte übernehmen. Ohne Datum gilt die Prüfung als überfällig.</p>
-          <div className="felder">
-            {kategorie.pruefarten.filter(p => p.intervallMonate > 0).map(p => (
-              <Feld key={p.id} label={p.name} type="date" max={stand.heute} wert={start[p.id] ?? ''}
-                setze={w => setStart(alt => ({ ...alt, [p.id]: w }))} hilfe={abstandText(p.intervallMonate)} />
-            ))}
-          </div>
-        </fieldset>
-      )}
+      <h3>Prüfungen und Fristen</h3>
+      <p className="blass">Ohne „Zuletzt geprüft“ gilt eine Prüfung mit fester Frist als überfällig.</p>
+      <PruefplanFelder plan={plan} setze={setPlan} kategorie={kategorie} artikel={artikel} />
 
       <details open={Boolean(artikel || barcode)}>
         <summary>Weitere Angaben</summary>

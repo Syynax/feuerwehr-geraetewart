@@ -80,12 +80,17 @@ export function importiere(d: Daten, eingabe: unknown, wer: string): Importergeb
   for (const a of artikel) {
     const id = neueId();
     artikelIds.set(a.id, id);
-    const startPruefungen: Record<string, string> = {};
-    for (const [alt, datum] of Object.entries(a.startPruefungen)) {
+    const eigenePruefarten = a.eigenePruefarten.map(p => {
+      const neu = neueId();
+      pruefartIds.set(p.id, neu);
+      return { ...p, id: neu };
+    });
+    const mitNeuerId = <T>(werte: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(werte).flatMap(([alt, wert]) => {
       const neu = pruefartIds.get(Number(alt));
-      if (neu !== undefined) startPruefungen[neu] = datum;
-    }
-    d.artikel.push({ ...a, id, kategorieId: kategorieIds.get(a.kategorieId)!, standortId: standort(a.standortId), startPruefungen });
+      return neu === undefined ? [] : [[neu, wert]];
+    }));
+    d.artikel.push({ ...a, id, kategorieId: kategorieIds.get(a.kategorieId)!, standortId: standort(a.standortId),
+      eigenePruefarten, startPruefungen: mitNeuerId(a.startPruefungen), fristen: mitNeuerId(a.fristen) });
   }
   const uebertrage = <T extends { id: number; artikelId: number }>(liste: T[]): T[] =>
     liste.filter(e => artikelIds.has(e.artikelId)).map(e => ({ ...e, id: neueId(), artikelId: artikelIds.get(e.artikelId)! }));

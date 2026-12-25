@@ -22,7 +22,7 @@ export function sichtbarerStand(d: Daten, ich: Ich, schluessel: string, stichtag
       faelligkeiten: fristen ? a.faelligkeiten : [],
       ausmustern: fristen ? a.ausmustern : null,
       // Wer den Artikel bearbeiten darf, braucht sie im Formular – sonst gingen sie beim Speichern verloren.
-      startPruefungen: fristen || bei(a, 'bestand') >= 3 ? a.startPruefungen : {},
+      ...(!fristen && bei(a, 'bestand') < 3 && { startPruefungen: {}, eigenePruefarten: [], fristen: {} }),
       offeneMaengel: bei(a, 'maengel') >= 1 ? a.offeneMaengel : 0,
     };
   });

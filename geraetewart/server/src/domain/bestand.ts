@@ -7,7 +7,7 @@ import {
   Eingabefehler, auswahl, datum, ganzzahl, id, idListe, janein, liste, objekt, oderNull, text, zahl, zeitpunkt, type Roh,
 } from './eingabe';
 import { benachrichtigungFelder, gruppeFelder } from './benachrichtigung';
-import { artikelName, heute } from './fristen';
+import { artikelName, heute, letztePruefung, pruefartenVon } from './fristen';
 import { BILDER_JE_MANGEL, BILD_ID } from './bildregeln';
 import { barcodesVon, mitPraefix, naechsteNummer } from './nummern';
 import { pruefeRechte } from './rollen';
@@ -82,14 +82,91 @@ function barcodeFelder(alle: string[]): Pick<Artikel, 'barcode' | 'weitereBarcod
 }
 const liesBarcodes = (roh: Roh) => barcodeFelder([roh.barcode, ...liste(roh.weitereBarcodes ?? [], 'Barcodes')].map(b => text(b, 'Barcode', { max: 100 })));
 
-function artikelFelder(d: Daten, roh: Roh) {
+/** Prüfart, wie sie in der Kategorie oder nur bei einem Artikel steht. `bekannt`: IDs, die es dort schon gibt. */
+function pruefartFelder(d: Daten, p: Roh, bekannt: Pruefart[]): Pruefart {
+  const pid = oderNull(p.id, x => id(x));
+  if (pid !== null && !bekannt.some(b => b.id === pid)) throw new Eingabefehler('Diese Prüfung gibt es hier nicht (mehr). Bitte neu öffnen.', 409);
+  return {
+    // Die ID muss beim Umbenennen gleich bleiben, sonst fängt die Frist neu an.
+    id: pid ?? neueId(d),
+    name: text(p.name, 'Name der Prüfung', { pflicht: true, max: 80 }),
+    intervallMonate: ganzzahl(p.intervallMonate, 'Prüfabstand (Monate)', 0, 240),
+    checkliste: liste(p.checkliste ?? [], 'Checkliste').map(x => text(x, 'Prüfpunkt', { max: 200 })).filter(Boolean),
+  };
+}
+
+type Pruefplan = Pick<Artikel, 'startPruefungen' | 'eigenePruefarten' | 'fristen'>;
+
+/**
+ * Ein Eintrag je Prüfung. Die der Kategorie nennen nur ihre ID und was hier anders ist, alle übrigen gehören dem
+ * Artikel selbst. Eigene, die fehlen, sind damit gelöscht; ihre Einträge im Prüfbuch bleiben.
+ */
+function liesPruefplan(d: Daten, eingabe: unknown, kategorie: Kategorie, bisher: Artikel | null): Pruefplan {
+  const plan: Pruefplan = { startPruefungen: {}, eigenePruefarten: [], fristen: {} };
+  const gesehen = new Set<number>();
+  for (const w of liste(eingabe, 'Prüfungen')) {
+    const p = objekt(w, 'Prüfung');
+    const vorgabe = kategorie.pruefarten.find(k => k.id === p.id);
+    const art = vorgabe ?? pruefartFelder(d, p, bisher?.eigenePruefarten ?? []);
+    if (gesehen.has(art.id)) throw new Eingabefehler('Prüfung ist doppelt.');
+    gesehen.add(art.id);
+    if (!vorgabe) plan.eigenePruefarten.push(art);
+    const zuletzt = oderNull(p.zuletzt, x => nichtInZukunft(datum(x, `${art.name}: zuletzt geprüft`), art.name));
+    if (zuletzt) plan.startPruefungen[art.id] = zuletzt;
+    const intervallMonate = vorgabe ? oderNull(p.intervallMonate, x => ganzzahl(x, 'Prüfabstand (Monate)', 0, 240)) : null;
+    const am = oderNull(p.termin, x => datum(x, `${art.name}: nächster Termin`));
+    const termin = am === null ? null : { am, letzte: letztePruefung({ id: bisher?.id ?? 0, startPruefungen: plan.startPruefungen }, art.id, d.pruefungen) };
+    if (intervallMonate !== null || termin) plan.fristen[art.id] = { intervallMonate, termin };
+  }
+  if (plan.eigenePruefarten.length > 20) throw new Eingabefehler('Höchstens 20 zusätzliche Prüfungen je Artikel.');
+  return plan;
+}
+
+const abstand = (monate: number) => (monate === 0 ? 'ohne feste Frist' : monate === 1 ? 'jeden Monat' : `alle ${monate} Monate`);
+const tagDe = (tag: string | null | undefined) => (tag ? tag.split('-').reverse().join('.') : 'keins');
+
+/** Für den Verlauf im Klartext, denn an den Fristen hängt die Sicherheit. */
+function planAenderungen(vorher: Pruefplan, nachher: Pruefplan, kategorie: Kategorie): string[] {
+  const alt = new Map(pruefartenVon(vorher, kategorie).map(p => [p.id, p]));
+  const neu = pruefartenVon(nachher, kategorie);
+  return [
+    ...neu.flatMap(p => {
+      const a = alt.get(p.id);
+      if (!a) return [`${p.name} hinzugefügt (${abstand(p.intervallMonate)})`];
+      const termin = nachher.fristen[p.id]?.termin?.am;
+      return [
+        a.name !== p.name && `${a.name} heißt jetzt ${p.name}`,
+        a.intervallMonate !== p.intervallMonate && `${p.name} ${abstand(p.intervallMonate)} statt ${abstand(a.intervallMonate)}`,
+        a.checkliste.join('\n') !== p.checkliste.join('\n') && `${p.name}: Checkliste`,
+        vorher.startPruefungen[p.id] !== nachher.startPruefungen[p.id] && `${p.name}: zuletzt geprüft ${tagDe(nachher.startPruefungen[p.id])}`,
+        vorher.fristen[p.id]?.termin?.am !== termin && `${p.name}: ${termin ? `nächster Termin ${tagDe(termin)}` : 'Termin wieder berechnet'}`,
+      ].filter(x => x !== false);
+    }),
+    ...[...alt.values()].filter(a => !neu.some(p => p.id === a.id)).map(a => `${a.name} entfernt`),
+  ];
+}
+
+export function aendereFristen(d: Daten, artikelId: number, eingabe: unknown, wer: string): void {
+  const a = aktiv(d, findeArtikel(d, artikelId));
+  const kategorie = kategorieVon(d, a);
+  const plan = liesPruefplan(d, objekt(eingabe).pruefplan, kategorie, a);
+  const geaendert = planAenderungen(a, plan, kategorie);
+  Object.assign(a, plan);
+  if (geaendert.length > 0) protokolliere(d, a.id, wer, `Fristen geändert: ${geaendert.join('; ')}`);
+}
+
+function artikelFelder(d: Daten, roh: Roh, bisher: Artikel | null) {
   const kategorie = finde(d.kategorien, id(roh.kategorieId, 'Kategorie'), 'Diese Kategorie');
   const startRoh = objekt(roh.startPruefungen ?? {}, 'Letzte Prüfungen');
-  const startPruefungen: Record<string, string> = {};
-  for (const p of kategorie.pruefarten) {
-    const wert = oderNull(startRoh[p.id], w => nichtInZukunft(datum(w, p.name), p.name));
-    if (wert) startPruefungen[p.id] = wert;
-  }
+  // Ohne Prüfplan (Beispieldaten, noch offene Seite von vor dem Update) bleiben Abweichungen unberührt.
+  const plan: Pruefplan = roh.pruefplan !== undefined ? liesPruefplan(d, roh.pruefplan, kategorie, bisher) : {
+    startPruefungen: Object.fromEntries([...kategorie.pruefarten, ...(bisher?.eigenePruefarten ?? [])].flatMap(p => {
+      const wert = oderNull(startRoh[p.id], w => nichtInZukunft(datum(w, p.name), p.name));
+      return wert ? [[p.id, wert]] : [];
+    })),
+    eigenePruefarten: bisher?.eigenePruefarten ?? [],
+    fristen: bisher?.fristen ?? {},
+  };
   return {
     kategorieId: kategorie.id,
     nummer: text(roh.nummer, 'Nummer', { pflicht: true, max: 40 }),
@@ -103,7 +180,7 @@ function artikelFelder(d: Daten, roh: Roh) {
     fach: text(roh.fach, 'Fach', { max: 60 }),
     bemerkung: text(roh.bemerkung, 'Bemerkung', { max: 2000 }),
     ausmusternAm: oderNull(roh.ausmusternAm, w => datum(w, 'Ausmustern am')),
-    startPruefungen,
+    ...plan,
   };
 }
 
@@ -122,7 +199,7 @@ function freieNummer(d: Daten, kategorieId: number): string {
 export function legeArtikelAn(d: Daten, eingabe: unknown, wer: string): Artikel {
   const roh = objekt(eingabe);
   const nummer = text(roh.nummer, 'Nummer', { max: 40 }) || freieNummer(d, id(roh.kategorieId, 'Kategorie'));
-  const felder = artikelFelder(d, { ...roh, nummer });
+  const felder = artikelFelder(d, { ...roh, nummer }, null);
   pruefeCodes(d, felder.nummer, barcodesVon(felder), null);
   const artikel: Artikel = { id: neueId(d), ...felder, status: 'einsatzbereit', ausgabe: null };
   d.artikel.push(artikel);
@@ -148,7 +225,7 @@ export function legeSerieAn(d: Daten, eingabe: unknown, wer: string): Artikel[] 
 
 export function aendereArtikel(d: Daten, artikelId: number, eingabe: unknown, wer: string): Artikel {
   const artikel = findeArtikel(d, artikelId);
-  const felder = artikelFelder(d, { weitereBarcodes: artikel.weitereBarcodes, ...objekt(eingabe) });
+  const felder = artikelFelder(d, { weitereBarcodes: artikel.weitereBarcodes, ...objekt(eingabe) }, artikel);
   const alteArt = kategorieVon(d, artikel).art;
   if (finde(d.kategorien, felder.kategorieId, 'Diese Kategorie').art !== alteArt) {
     throw new Eingabefehler('Ein Schlauch kann nicht zum Gerät werden und umgekehrt.');
@@ -158,13 +235,15 @@ export function aendereArtikel(d: Daten, artikelId: number, eingabe: unknown, we
   const namen: Record<string, string> = {
     kategorieId: 'Kategorie', nummer: 'Nummer', bezeichnung: 'Name', barcode: 'Barcode', weitereBarcodes: 'Weitere Barcodes', hersteller: 'Hersteller',
     seriennummer: 'Seriennummer', baujahr: 'Baujahr', laenge: 'Länge', standortId: 'Standort', fach: 'Fach',
-    bemerkung: 'Bemerkung', ausmusternAm: 'Ausmustern am', startPruefungen: 'Letzte Prüfung',
+    bemerkung: 'Bemerkung', ausmusternAm: 'Ausmustern am',
   };
-  const geaendert = Object.keys(felder)
+  const fristen = planAenderungen(artikel, felder, finde(d.kategorien, felder.kategorieId, 'Diese Kategorie'));
+  const geaendert = Object.keys(namen)
     .filter(f => JSON.stringify(felder[f as keyof typeof felder]) !== JSON.stringify(artikel[f as keyof Artikel]))
     .map(f => namen[f]);
   Object.assign(artikel, felder);
   if (geaendert.length > 0) protokolliere(d, artikel.id, wer, `Geändert: ${geaendert.join(', ')}`);
+  if (fristen.length > 0) protokolliere(d, artikel.id, wer, `Fristen geändert: ${fristen.join('; ')}`);
   return artikel;
 }
 
@@ -318,7 +397,7 @@ export function pruefe(d: Daten, eingabe: unknown, wer: string): Pruefung[] {
   if (auftraege.length === 0) throw new Eingabefehler('Es ist nichts ausgewählt.');
   return auftraege.map(auftrag => {
     const a = aktiv(d, findeArtikel(d, id(auftrag.artikelId, 'Artikel')));
-    const p = finde(kategorieVon(d, a).pruefarten, id(auftrag.pruefartId, 'Prüfart'), 'Diese Prüfart');
+    const p = finde(pruefartenVon(a, kategorieVon(d, a)), id(auftrag.pruefartId, 'Prüfart'), 'Diese Prüfart');
     return trageEin(d, a, p, angaben, wer, pruefeCheckliste(p, checklisten, angaben.bestanden));
   });
 }
@@ -374,7 +453,7 @@ export function schlauchpflege(d: Daten, eingabe: unknown, wer: string): void {
       protokolliere(d, a.id, wer, 'Gewaschen');
       if (bestanden) a.status = 'trocknet';
       // Ein durchgefallener Schlauch ohne passende Prüfart muss trotzdem raus.
-      const arten = kategorieVon(d, a).pruefarten.filter(p => p.intervallMonate === 0);
+      const arten = pruefartenVon(a, kategorieVon(d, a)).filter(p => p.intervallMonate === 0);
       if (arten.length === 0 && !bestanden) meldeMangelAn(d, a, 'Druckprüfung nicht bestanden', angaben.pruefer, angaben.datum);
       for (const p of arten) {
         trageEin(d, a, p, { ...angaben, bestanden }, wer);
@@ -495,20 +574,7 @@ export function loescheStandort(d: Daten, standortId: number): void {
 }
 
 function kategorieFelder(d: Daten, roh: Roh, bisher: Kategorie | null) {
-  const pruefarten = liste(roh.pruefarten ?? [], 'Prüfungen').map(w => {
-    const p = objekt(w, 'Prüfung');
-    const bekannt = oderNull(p.id, x => id(x));
-    if (bekannt !== null && !bisher?.pruefarten.some(b => b.id === bekannt)) {
-      throw new Eingabefehler('Diese Prüfung gehört nicht zur Kategorie.');
-    }
-    return {
-      // Die ID muss beim Umbenennen gleich bleiben, sonst fängt die Frist neu an.
-      id: bekannt ?? neueId(d),
-      name: text(p.name, 'Name der Prüfung', { pflicht: true, max: 80 }),
-      intervallMonate: ganzzahl(p.intervallMonate, 'Prüfabstand (Monate)', 0, 240),
-      checkliste: liste(p.checkliste ?? [], 'Checkliste').map(x => text(x, 'Prüfpunkt', { max: 200 })).filter(Boolean),
-    };
-  });
+  const pruefarten = liste(roh.pruefarten ?? [], 'Prüfungen').map(w => pruefartFelder(d, objekt(w, 'Prüfung'), bisher?.pruefarten ?? []));
   if (new Set(pruefarten.map(p => p.id)).size !== pruefarten.length) throw new Eingabefehler('Prüfung ist doppelt.');
   return {
     name: text(roh.name, 'Name', { pflicht: true, max: 60 }),
@@ -626,6 +692,15 @@ export function pruefeDaten(eingabe: unknown): Daten {
   };
   const lang = { max: 5000 };
 
+  const pruefart = (x: unknown): Pruefart => {
+    const p = objekt(x, 'Prüfung');
+    return {
+      id: eindeutig(p.id),
+      name: text(p.name, 'Prüfung', { pflicht: true }),
+      intervallMonate: ganzzahl(p.intervallMonate, 'Prüfabstand', 0, 240),
+      checkliste: liste(p.checkliste ?? [], 'Checkliste').map(y => text(y, 'Prüfpunkt', { pflicht: true })),
+    };
+  };
   const kategorien: Kategorie[] = liste(roh.kategorien, 'Kategorien').map(w => {
     const k = objekt(w, 'Kategorie');
     return {
@@ -634,15 +709,7 @@ export function pruefeDaten(eingabe: unknown): Daten {
       art: auswahl(k.art, 'Art', ['schlauch', 'geraet'] as const),
       praefix: text(k.praefix, 'Nummernkürzel'),
       maxAlterJahre: oderNull(k.maxAlterJahre, x => ganzzahl(x, 'Höchstalter', 1, 100)),
-      pruefarten: liste(k.pruefarten, 'Prüfungen').map(x => {
-        const p = objekt(x, 'Prüfung');
-        return {
-          id: eindeutig(p.id),
-          name: text(p.name, 'Prüfung', { pflicht: true }),
-          intervallMonate: ganzzahl(p.intervallMonate, 'Prüfabstand', 0, 240),
-          checkliste: liste(p.checkliste ?? [], 'Checkliste').map(y => text(y, 'Prüfpunkt', { pflicht: true })),
-        };
-      }),
+      pruefarten: liste(k.pruefarten, 'Prüfungen').map(pruefart),
     };
   });
   const standorte: Standort[] = liste(roh.standorte, 'Standorte').map(w => {
@@ -675,7 +742,19 @@ export function pruefeDaten(eingabe: unknown): Daten {
     for (const [k, v] of Object.entries(objekt(a.startPruefungen ?? {}, 'Letzte Prüfungen'))) {
       startPruefungen[String(id(Number(k)))] = datum(v, `${nummer}: letzte Prüfung`);
     }
+    const fristen: Artikel['fristen'] = {};
+    for (const [k, v] of Object.entries(objekt(a.fristen ?? {}, 'Fristen'))) {
+      const f = objekt(v, 'Frist');
+      fristen[String(id(Number(k)))] = {
+        intervallMonate: oderNull(f.intervallMonate, x => ganzzahl(x, 'Prüfabstand', 0, 240)),
+        termin: oderNull(f.termin, x => {
+          const t = objekt(x, 'Termin');
+          return { am: datum(t.am, `${nummer}: nächster Termin`), letzte: oderNull(t.letzte, y => datum(y, `${nummer}: letzte Prüfung`)) };
+        }),
+      };
+    }
     return {
+      eigenePruefarten: liste(a.eigenePruefarten ?? [], 'Prüfungen').map(pruefart), fristen,
       id: eindeutig(a.id), kategorieId, nummer, ...barcodes, standortId, startPruefungen,
       bezeichnung: text(a.bezeichnung, 'Name'),
       hersteller: text(a.hersteller, 'Hersteller'),

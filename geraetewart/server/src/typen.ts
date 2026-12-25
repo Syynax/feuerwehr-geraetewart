@@ -65,6 +65,17 @@ export interface Artikel {
    * Stand vor Einführung des Programms.
    */
   startPruefungen: Record<string, string>;
+  /** Zusätzliche Prüfungen, die es nur bei diesem Artikel gibt. */
+  eigenePruefarten: Pruefart[];
+  /** Abweichungen bei diesem Artikel (Pruefart-ID → Frist). */
+  fristen: Record<string, Fristabweichung>;
+}
+
+export interface Fristabweichung {
+  /** null = wie in der Kategorie. */
+  intervallMonate: number | null;
+  /** Von Hand gesetzter Termin. Er gilt bis zur nächsten bestandenen Prüfung, also solange `letzte` noch die letzte ist. */
+  termin: { am: string; letzte: string | null } | null;
 }
 
 export interface Ausgabe {
@@ -242,6 +253,9 @@ export interface Faelligkeit {
   /** null = noch nie geprüft, gilt als überfällig. */
   naechste: string | null;
   dringlichkeit: Dringlichkeit;
+  intervallMonate: number;
+  /** Der Termin ist von Hand gesetzt, nicht berechnet. */
+  vonHand: boolean;
 }
 
 /** Artikel samt allem, was sich aus Kategorie und Prüfungen ableitet. */
