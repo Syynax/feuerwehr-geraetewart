@@ -1,5 +1,6 @@
 import type { Artikel, Daten, Fassung, Konto, Stand } from '../typen';
 import { artikelAnsichten, kennzahlen } from './fristen';
+import { wartetAuf } from './befaehigung';
 import { stufe, type Bereich, type Ich } from './rechte';
 
 /** Welche Stufe jemand bei einem bestimmten Artikel hat. Unbekannte Artikel: keine. */
@@ -57,7 +58,11 @@ export function sichtbarerStand(d: Daten, ich: Ich, schluessel: string, stichtag
     pruefungen: d.pruefungen.filter(p => mitPruefbuch.has(p.artikelId)).map(p => ({
       ...p, prueferKonto: '', eingetragenVon: ohneKonto(p.eingetragenVon), fassungen: fassungen(p),
       storniert: p.storniert && { ...p.storniert, von: ohneKonto(p.storniert.von) },
+      bestaetigt: p.bestaetigt && { ...p.bestaetigt, von: ohneKonto(p.bestaetigt.von) },
+      berichte: p.berichte.map(b => ({ ...b, von: ohneKonto(b.von), entfernt: b.entfernt && { ...b.entfernt, von: ohneKonto(b.entfernt.von) } })),
     })),
+    befaehigungen: d.rechte.befaehigungen.length > 0,
+    zuBestaetigen: d.pruefungen.filter(p => mitPruefbuch.has(p.artikelId) && wartetAuf(p, schluessel)).map(p => p.id),
     material,
     reservierungen,
     gruppen: hat('einstellungen', 1) ? d.gruppen : [],

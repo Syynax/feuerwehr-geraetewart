@@ -1,4 +1,4 @@
-import type { Ich, Rolle } from './domain/rechte';
+import type { Geltung, Ich, Rolle } from './domain/rechte';
 
 /** Datumsangaben sind immer "JJJJ-MM-TT", Zeitpunkte ISO mit Uhrzeit. */
 
@@ -95,6 +95,37 @@ export interface Ausgabe {
 /** Wer etwas im Programm getan hat. `konto` ist leer ohne Anmeldung. */
 export interface Konto { konto: string; name: string }
 
+/** Wer wofür prüfen darf. Die Urkunde selbst bleibt beim Träger. */
+export interface Befaehigung {
+  id: number;
+  /** Leer bei Personen ohne Konto, dann zählt der Name. */
+  konto: string;
+  name: string;
+  /** z.B. "Gerätewart nach FwDV 2" */
+  qualifikation: string;
+  fuer: Geltung;
+  seit: string;
+  bis: string | null;
+  beauftragtVon: string;
+  /** Hat der Träger die Urkunde gesehen? */
+  urkunde: boolean;
+}
+
+/** Stand an der Prüfung, so wie er am Prüftag war. */
+export interface PruefungBefaehigung { art: 'gueltig' | 'ungueltig' | 'fehlt' | 'extern'; text: string }
+
+/** Prüfbericht als Datei. Dieselbe kann an vielen Prüfungen hängen. */
+export interface Pruefbericht {
+  datei: string;
+  art: 'pdf' | 'jpg';
+  name: string;
+  summe: string;
+  am: string;
+  von: Konto;
+  /** Die Datei ist weg, der Vermerk bleibt. Das kann nur ein Administrator. */
+  entfernt: { am: string; von: Konto; grund: string } | null;
+}
+
 /** Angaben vor einer Berichtigung. */
 export interface Fassung {
   bis: string;
@@ -129,6 +160,11 @@ export interface Pruefung {
   /** Falsch eingetragen: bleibt stehen, zählt aber nirgends mehr. */
   storniert: { am: string; von: Konto; grund: string } | null;
   fassungen: Fassung[];
+  /** null = vor Version 1.16.0 oder importiert. */
+  befaehigung: PruefungBefaehigung | null;
+  /** Der Prüfer hat mit eigenem Konto gesagt: Ich habe diese Prüfung durchgeführt. */
+  bestaetigt: { am: string; von: Konto } | null;
+  berichte: Pruefbericht[];
 }
 
 export interface Mangel {
@@ -205,6 +241,7 @@ export interface Rechte {
   personen: Person[];
   /** Gilt für alle ohne eigene Rolle. null = sie sehen nichts. */
   ohneRolle: number | null;
+  befaehigungen: Befaehigung[];
 }
 
 export const THEMEN = ['ueberfaellig', 'bald', 'maengel', 'material', 'rueckgabe'] as const;
@@ -433,6 +470,10 @@ export interface Stand {
   reservierungen: ReservierungAnsicht[];
   gruppen: Gruppe[];
   benachrichtigungen: Benachrichtigung[];
+  /** Prüfungen, die auf die Bestätigung dieser Person warten. */
+  zuBestaetigen: number[];
+  /** Ist überhaupt eine Befähigung hinterlegt? Sonst wäre der Hinweis darauf überall. */
+  befaehigungen: boolean;
   /** Ist der Upload nach SharePoint eingerichtet? */
   sharepoint: boolean;
   /** Nur für Administratoren: Das Protokoll passt nicht zu den Prüfsummen in SharePoint. */
@@ -446,6 +487,9 @@ export interface PersonAnsicht extends Person {
   /** Weder in Home Assistant noch in der Konfiguration des Add-ons (mehr) zu finden. */
   unbekannt: boolean;
 }
+
+/** Zur Auswahl beim Prüfen. */
+export interface PrueferAnsicht { schluessel: string; name: string; ich: boolean; befaehigungen: Befaehigung[] }
 
 /** Für die Seite „Personen & Rechte“. */
 export interface RechteAnsicht extends Omit<Rechte, 'personen'> {

@@ -1,7 +1,7 @@
 import path from 'path';
 import { liesBild } from './bilder';
 import { DATA_FILE, GRAPH_API, LOGIN_API, SHAREPOINT, type SharepointAngaben } from './config';
-import { alleBilder } from './domain/bildregeln';
+import { alleDateien, type Ablage } from './domain/bildregeln';
 import { Eingabefehler } from './domain/eingabe';
 import { heute, plusMonate, plusTage } from './domain/fristen';
 import { meldeUploadFehler } from './haNachrichten';
@@ -257,7 +257,7 @@ interface Umgebung {
   lade: () => Promise<Daten>;
   /** Liefert, ob die Nachricht angekommen ist. */
   melde: (d: Daten, text: string) => Promise<boolean>;
-  bild: (id: string) => Promise<Buffer | null>;
+  bild: (id: string, art: Ablage['art']) => Promise<Buffer | null>;
   protokoll: () => Promise<string>;
   summen: () => Promise<Map<number, string>>;
   nachweis: (d: Daten, von: string | null, bis: string, zeit: Date) => Promise<{ pdf: Buffer; vermerk: Entwurf }>;
@@ -288,10 +288,10 @@ export function erzeugeSharepoint({ angaben, statusDatei, lade: ladeDaten, melde
       const datei = `${stamm}.json`;
       v = await verbinde(angaben);
       // Zuerst die Bilder: Liegt die Sicherung dort, sind auch alle da, die sie nennt.
-      for (const id of d.maengel.flatMap(alleBilder)) {
-        const inhalt = bilder.includes(id) ? null : await bild(id);
+      for (const { id, art, bereich } of alleDateien(d)) {
+        const inhalt = bilder.includes(id) ? null : await bild(id, art);
         if (!inhalt) continue;
-        await v.ladeHoch(['Bilder'], `${id}.jpg`, inhalt);
+        await v.ladeHoch([bereich === 'bilder' ? 'Bilder' : 'Pruefberichte'], `${id}.${art}`, inhalt);
         bilder.push(id);
       }
       let link = '';

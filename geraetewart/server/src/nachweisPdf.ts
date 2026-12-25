@@ -20,10 +20,10 @@ const zahl = (n: number) => n.toLocaleString('de-DE');
 interface Text { t: string; fett?: boolean; farbe?: string; durch?: boolean }
 type Zelle = Text[];
 
-const FELD: Record<string, string> = { datum: 'Datum', pruefer: 'Geprüft von', prueferFirma: 'Firma', druck: 'Prüfdruck', bemerkung: 'Bemerkung', beschreibung: 'Beschreibung', massnahme: 'Maßnahme' };
+const FELD: Record<string, string> = { datum: 'Datum', pruefer: 'Geprüft von', prueferFirma: 'Firma', druck: 'Prüfdruck', bemerkung: 'Bemerkung', beschreibung: 'Beschreibung', massnahme: 'Maßnahme', bestaetigt: 'Vom Prüfer bestätigt' };
 const berichtigt = (f: NachweisArtikel['pruefungen'][number]['fassungen'][number]): string =>
   `Berichtigt ${zeitDe(f.bis)} von ${f.von}, Grund: ${f.grund}. Vorher: ${Object.entries(f.alt).filter(([k]) => k in FELD)
-    .map(([k, w]) => `${FELD[k]} ${w === null || w === '' ? 'leer' : k === 'datum' ? tagDe(String(w)) : k === 'druck' ? `${zahl(Number(w))} bar` : `„${w}“`}`).join(', ')}`;
+    .map(([k, w]) => `${FELD[k]} ${w === null || w === '' ? 'leer' : k === 'datum' ? tagDe(String(w)) : k === 'bestaetigt' ? zeitDe(String(w)) : k === 'druck' ? `${zahl(Number(w))} bar` : `„${w}“`}`).join(', ')}`;
 
 export async function zeichneNachweis(n: Nachweis, nummer: string, pruefwert: string, json: string): Promise<Buffer> {
   const doc = new PDFDocument({
@@ -118,6 +118,8 @@ export async function zeichneNachweis(n: Nachweis, nummer: string, pruefwert: st
     ['Schläuche und Geräte', z.artikel], ['Davon mit überfälliger Prüfung', z.ueberfaellig, z.ueberfaellig > 0],
     ['Prüfungen', z.pruefungen], ['Bestanden', z.bestanden], ['Nicht bestanden', z.nichtBestanden, z.nichtBestanden > 0],
     ['Storniert (falsch eingetragen, mit Grund aufgeführt)', z.storniert, z.storniert > 0], ['Nachträglich berichtigt', z.berichtigt], ['Nachgetragen (mehr als 14 Tage nach der Prüfung)', z.nachgetragen],
+    ...(n.befaehigungen ? [['Ohne gültige Befähigung des Prüfers im Programm', z.ohneBefaehigung, z.ohneBefaehigung > 0] as [string, number, boolean]] : []),
+    ['Vom Prüfer noch nicht bestätigt', z.unbestaetigt], ['Von einer Firma geprüft, Prüfbericht fehlt', z.berichtFehlt],
     ['Mängel', z.maengel], ['Davon noch offen', z.maengelOffen, z.maengelOffen > 0],
   ];
   for (const [k, w, rot] of werte) zeile([[{ t: k }], [{ t: zahl(w), fett: true, farbe: rot ? ROT : undefined }]], [BREITE - 70, 70]);
@@ -131,6 +133,8 @@ export async function zeichneNachweis(n: Nachweis, nummer: string, pruefwert: st
     p.fehler ? `ACHTUNG: Das Protokoll ist nicht unversehrt. ${p.fehler}` : `Das Protokoll des Programms wurde dabei nachgerechnet: Alle ${zahl(p.eintraege)} Einträge sind vollständig und unverändert.`,
     ...(p.seit ? [`Es beginnt am ${zeitDe(p.seit)} Uhr. Was davor eingetragen wurde, ist nicht auf diese Weise gesichert.`] : []),
     ...(z.ohneEintragender > 0 ? [`Bei ${zahl(z.ohneEintragender)} Prüfungen ist nicht gespeichert, wer sie wann eingetragen hat. Sie stammen aus einer Version vor 1.14.0.`] : []),
+    'Bestätigt ist eine Prüfung, wenn der Prüfer sie mit eigenem Konto selbst eingetragen oder ihr nachträglich zugestimmt hat. Das gibt es seit Version 1.16.0.',
+    ...(n.befaehigungen ? ['Die Befähigung ist so angegeben, wie sie am Prüftag im Programm hinterlegt war. Die Urkunden liegen beim Träger.'] : ['Befähigungen der Prüfer sind im Programm nicht hinterlegt.']),
     n.rechtesystem ? 'Das Rechtesystem ist eingeschaltet.' : 'Das Rechtesystem ist ausgeschaltet: Jeder mit Zugang kann alles eintragen und ändern.',
   ];
   for (const h of hinweise) absatz(`• ${h}`, { groesse: 8, farbe: h.startsWith('ACHTUNG') ? ROT : undefined }, 2);
@@ -173,12 +177,18 @@ export async function zeichneNachweis(n: Nachweis, nummer: string, pruefwert: st
         x.bemerkung !== '' && { t: `Bemerkung: ${x.bemerkung}` },
         { t: x.eingetragenAm ? `Eingetragen ${zeitDe(x.eingetragenAm)} von ${x.eingetragenVon}` : 'Eingetragen: nicht gespeichert', farbe: GRAU },
         x.nachtragGrund !== '' && { t: `Nachgetragen: ${x.nachtragGrund}` },
+        x.bestaetigtAm !== null && { t: `Vom Prüfer bestätigt ${zeitDe(x.bestaetigtAm)}`, farbe: GRAU }, x.bestaetigungFehlt && { t: 'Vom Prüfer noch nicht bestätigt' },
+        ...x.berichte.map(b => ({ t: b.entfernt === null ? `Prüfbericht: ${b.name}, Prüfsumme ${b.summe.slice(0, 16)}…` : `Prüfbericht ${b.name} entfernt, Grund: ${b.entfernt}` })),
+        x.berichtFehlt && { t: 'Prüfbericht der Firma fehlt', farbe: ROT },
         ...x.fassungen.map(f => ({ t: berichtigt(f) })),
       ];
+      const b = x.befaehigung;
+      const befaehigt: Text[] = !b || b.art === 'extern' || (b.art === 'fehlt' && !n.befaehigungen) ? []
+        : [b.art === 'gueltig' ? { t: b.text, farbe: GRAU } : { t: b.art === 'fehlt' ? 'Befähigung nicht hinterlegt' : `Befähigung ungültig: ${b.text}`, farbe: ROT }];
       return [
         [{ t: tagDe(x.datum), durch }], [{ t: x.pruefart, durch }, ...(x.grundlage ? [{ t: `nach ${x.grundlage}`, farbe: GRAU }] : [])],
         [durch ? { t: 'Storniert', fett: true } : x.bestanden ? { t: 'Bestanden' } : { t: 'Nicht bestanden', fett: true, farbe: ROT }],
-        [{ t: x.pruefer, durch }, ...(x.prueferFirma ? [{ t: x.prueferFirma }] : [])], mehr.filter(m => m !== false),
+        [{ t: x.pruefer, durch }, ...(x.prueferFirma ? [{ t: x.prueferFirma }] : []), ...befaehigt], mehr.filter(m => m !== false),
       ];
     }), `${a.name}, Nr. ${a.nummer}`);
     if (a.maengel.length > 0) {

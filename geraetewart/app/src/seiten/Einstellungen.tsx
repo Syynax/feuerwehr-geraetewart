@@ -33,7 +33,7 @@ export function Einstellungen() {
     }
   };
 
-  /** `vomAddon`: Die Bilder dazu liegen noch hier. */
+  /** `vomAddon`: Die Dateien dazu liegen noch hier. */
   const waehleDatei = async (dateien: File[], vomAddon = false) => {
     if (dateien.length === 0) return;
     let s: Awaited<ReturnType<typeof liesSicherung>>;
@@ -52,7 +52,7 @@ export function Einstellungen() {
     oeffne(<Einspielen name={name} vorschau={vorschau} bilder={bilder.size} fehlend={vomAddon ? 0 : fehlend} absenden={async grund => {
       await sende('POST', '/sicherung', { daten: inhalt, grund }, 'Sicherung eingespielt');
       const fehler = await schickeBilder(bilder);
-      if (fehler > 0) meldung(`Sicherung eingespielt, aber ${fehler} von ${bilder.size} Bildern kamen nicht an.`, true);
+      if (fehler > 0) meldung(`Sicherung eingespielt, aber ${fehler} von ${bilder.size} Dateien kamen nicht an.`, true);
     }} />);
   };
 
@@ -102,12 +102,12 @@ export function Einstellungen() {
 
       <section className="karte">
         <h2>Datensicherung</h2>
-        <p>Das Add-on legt täglich selbst eine Sicherung an. Für den Umzug oder zur Sicherheit lässt sich der jetzige Stand samt Bildern herunterladen.</p>
+        <p>Das Add-on legt täglich selbst eine Sicherung an. Für den Umzug oder zur Sicherheit lässt sich der jetzige Stand samt Bildern und Prüfberichten herunterladen.</p>
         <div className="knoepfe">
           <Knopf icon="download" onClick={() => void sichere()}>Sicherung herunterladen</Knopf>
           <Knopf icon="upload" onClick={() => datei.current?.click()}>Sicherung einspielen</Knopf>
           <Knopf icon="clock-rotate-left" onClick={() => oeffne(<Sicherungsliste spieleEin={d => void waehleDatei([d], true)} />)}>Automatische Sicherungen</Knopf>
-          <input ref={datei} type="file" accept=".json,application/json,.jpg,image/jpeg" multiple hidden onChange={e => {
+          <input ref={datei} type="file" accept=".json,application/json,.jpg,image/jpeg,.pdf,application/pdf" multiple hidden onChange={e => {
             void waehleDatei([...(e.target.files ?? [])]);
             e.target.value = '';
           }} />
@@ -148,13 +148,13 @@ function Einspielen({ name, vorschau: v, bilder, fehlend, absenden }: { name: st
   const bleibt = [v.pruefungen > 0 && `${v.pruefungen} ${v.pruefungen === 1 ? 'Prüfung' : 'Prüfungen'}`, v.maengel > 0 && `${v.maengel} ${v.maengel === 1 ? 'Mangel' : 'Mängel'}`].filter(Boolean).join(' und ');
   return (
     <Formular titel="Sicherung einspielen?" knopf="Einspielen" art="gefahr" absenden={() => absenden(grund)}>
-      <p>Geräte, Fahrzeuge, Material und Einstellungen kommen aus „{name}“ ({v.artikel} Artikel{bilder > 0 && `, ${bilder} Bilder`}). Jetzt sind es {stand.artikel.length} Artikel. Der alte Stand bleibt als Datei im Add-on liegen.</p>
+      <p>Geräte, Fahrzeuge, Material und Einstellungen kommen aus „{name}“ ({v.artikel} Artikel{bilder > 0 && `, ${bilder} Bilder und Prüfberichte`}). Jetzt sind es {stand.artikel.length} Artikel. Der alte Stand bleibt als Datei im Add-on liegen.</p>
       {v.fremd
         ? <p className="hinweis rot">Diese Sicherung gehört zu einem anderen Bestand. Der jetzige wird ganz ersetzt, auch alle Prüfungen und Mängel.</p>
         : <p>Eingetragene Prüfungen und Mängel gehen dabei nicht verloren.{bleibt && ` Nicht in der Sicherung enthalten und trotzdem weiter da: ${bleibt}.`}</p>}
       {v.geraete.length > 0 && <details open={v.geraete.length <= 6}><summary>Kommen als ausgemustert zurück ({v.geraete.length})</summary>
         <p className="blass">Sie fehlen in der Sicherung, haben aber Prüfungen oder Mängel: {v.geraete.join(', ')}</p></details>}
-      {fehlend > 0 && <p className="hinweis gelb">{fehlend} Bilder sind nicht dabei. Bei einer Sicherung aus SharePoint die Dateien aus dem Ordner „Bilder“ mit auswählen. Was im Add-on noch liegt, bleibt erhalten.</p>}
+      {fehlend > 0 && <p className="hinweis gelb">{fehlend} Bilder oder Prüfberichte sind nicht dabei. Bei einer Sicherung aus SharePoint die Dateien aus den Ordnern „Bilder“ und „Pruefberichte“ mit auswählen. Was im Add-on noch liegt, bleibt erhalten.</p>}
       <Feld label="Grund" required maxLength={500} wert={grund} setze={setGrund} hilfe="Steht danach im Protokoll" />
     </Formular>
   );
@@ -189,7 +189,7 @@ function Sicherungsliste({ spieleEin }: { spieleEin: (datei: File) => void }) {
             </li>
           ))}
         </ul>
-        <p className="blass">Beim Herunterladen fehlen hier die Bilder.</p>
+        <p className="blass">Beim Herunterladen fehlen hier Bilder und Prüfberichte.</p>
       </div>
     </Dialog>
   );

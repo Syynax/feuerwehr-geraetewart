@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ruf } from '../api';
+import { berichtFehlt, unbestaetigt } from '../../../server/src/domain/befaehigung';
 import { barcodesVon } from '../../../server/src/domain/nummern';
-import { BilderDialog, MangelBilder } from '../bilder';
+import { BerichtNachreichen, Berichte, BilderDialog, MangelBilder } from '../bilder';
 import { abstandText, artikelName, datumDe, findeCode, ort, zahlDe, zeitDe } from '../hilfen';
 import { useHandscanner } from '../handscanner';
 import { useApp } from '../kontext';
@@ -113,6 +114,13 @@ export function Akte({ artikelId }: { artikelId: number }) {
                 <small>{[p.prueferFirma ? `${p.pruefer}, ${p.prueferFirma}` : p.pruefer, p.druck !== null && `${zahlDe(p.druck)} bar`, p.grundlage && `nach ${p.grundlage}`, p.bemerkung].filter(Boolean).join(' · ')}</small>
                 {p.eingetragenAm && <small>Eingetragen {zeitDe(p.eingetragenAm)} von {p.eingetragenVon?.name}{p.nachtragGrund && `, nachgetragen: ${p.nachtragGrund}`}</small>}
                 {p.storniert && <small className="umbruch">Storniert {zeitDe(p.storniert.am)} von {p.storniert.von.name}, Grund: {p.storniert.grund}</small>}
+                {p.befaehigung?.art === 'gueltig' && <small>Befähigung: {p.befaehigung.text}</small>}
+                {stand.befaehigungen && (p.befaehigung?.art === 'fehlt' || p.befaehigung?.art === 'ungueltig') && <small className="warnung">Befähigung {p.befaehigung.text ? `ungültig: ${p.befaehigung.text}` : 'nicht hinterlegt'}</small>}
+                {p.bestaetigt && <small>Vom Prüfer bestätigt {zeitDe(p.bestaetigt.am)}</small>}
+                {unbestaetigt(p) && <small>Vom Prüfer noch nicht bestätigt</small>}
+                {berichtFehlt(p) && <small className="warnung">Prüfbericht der Firma fehlt</small>}
+                <Berichte pruefung={p} />
+                {!p.storniert && p.prueferFirma && darf('pruefungen', 3, a) && <Knopf icon="paperclip" art="flach" onClick={() => oeffne(<BerichtNachreichen pruefung={p} />)}>Prüfbericht anhängen</Knopf>}
                 <Fassungen fassungen={p.fassungen} />
                 {p.checkliste.length > 0 && (
                   <details><summary>Checkliste</summary>

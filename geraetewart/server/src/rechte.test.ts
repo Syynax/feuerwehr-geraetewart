@@ -178,7 +178,7 @@ test('Prüfer zum Konto: Liste nur für Prüfende, den Namen setzt der Server', 
   await teileZu('Niemand', 'Prüfer');
   assert.equal((await ruf('Kai', 'GET', '/pruefer')).status, 403);
   const { daten: liste } = await ruf('Niemand', 'GET', '/pruefer');
-  assert.ok(liste.some((p: any) => p.schluessel === 'login:kai' && Object.keys(p).join() === 'schluessel,name'));
+  assert.ok(liste.some((p: any) => p.schluessel === 'login:kai' && Object.keys(p).join() === 'schluessel,name,ich,befaehigungen'));
   const d = daten();
   const k = d.kategorien.find(x => x.name === 'C-Druckschlauch')!;
   const a = d.artikel.find(x => x.kategorieId === k.id && x.status === 'einsatzbereit')!;
@@ -380,7 +380,7 @@ test('Einspielen: Kategorien werden am Namen wiedererkannt; nach Neuinstallation
   const { leererBestand } = await import('./vorlagen');
   const { rechteNachEinspielen, standardRollen, ichVon } = await import('./domain/rollen');
   const alt = leererBestand();
-  alt.rechte = { aktiv: true, rollen: standardRollen(alt.kategorien), personen: [], ohneRolle: null };
+  alt.rechte = { aktiv: true, rollen: standardRollen(alt.kategorien), personen: [], ohneRolle: null, befaehigungen: [] };
   const neu = leererBestand();
   neu.kategorien.forEach(k => { k.id += 5000; });
   neu.kategorien = neu.kategorien.filter(k => k.name !== 'Atemschutzmaske');

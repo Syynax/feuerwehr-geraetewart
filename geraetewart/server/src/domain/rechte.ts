@@ -42,7 +42,7 @@ export interface Ich {
 }
 
 type Kat = { id: number; art: ArtikelArt; pruefungGeraetewart: boolean };
-const gilt = (fuer: Geltung, k: Kat): boolean => fuer === 'alle' || (Array.isArray(fuer) ? fuer.includes(k.id) : fuer === k.art);
+export const gilt = (fuer: Geltung, k: Pick<Kat, 'id' | 'art'>): boolean => fuer === 'alle' || (Array.isArray(fuer) ? fuer.includes(k.id) : fuer === k.art);
 
 /** Höchste Stufe aus allen Rollen; bei Artikeln zählen nur Rollen, die für deren Kategorie gelten. */
 export function stufe(ich: Ich, bereich: Bereich, kategorie?: Kat): number {

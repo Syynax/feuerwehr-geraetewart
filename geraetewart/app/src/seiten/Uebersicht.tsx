@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Etiketten } from '../dialoge/Etiketten';
 import { ArtikelFormular } from '../dialoge/artikel';
 import { datumDe, nachDringlichkeit, ort, termine, zahlDe, zeitDe } from '../hilfen';
+import { BestaetigenFormular } from '../dialoge/pruefen';
 import { useApp } from '../kontext';
 import { ArtikelName, BereitMarken, Feld, Formular, Frist, Icon, Knopf, Leer, Seite } from '../ui';
 
@@ -76,6 +77,8 @@ export function Uebersicht() {
       {darf.irgendwo('bestand', 3, 'schlauch') && <Knopf icon="plus" onClick={() => oeffne(<ArtikelFormular art="schlauch" />)}>Schlauch</Knopf>}
     </>}>
       {stand.protokollWarnung && <div className="hinweis rot" role="alert"><div><strong>Bitte das Protokoll prüfen</strong><br />{stand.protokollWarnung}</div><Knopf onClick={() => oeffne(<Abweichung />)}>Was tun?</Knopf></div>}
+      {stand.zuBestaetigen.length > 0 && <div className="hinweis blau" role="status"><div><strong>{stand.zuBestaetigen.length === 1 ? 'Eine Prüfung wartet' : `${stand.zuBestaetigen.length} Prüfungen warten`} auf deine Bestätigung</strong></div>
+        <Knopf onClick={() => oeffne(<BestaetigenFormular />)}>Ansehen</Knopf></div>}
       <div className="kacheln">
         {kacheln.map(([, titel, wert, icon, ziel, farbe]) => (
           <button key={titel} type="button" className={`kachel ${wert ? farbe : 'ruhig'}`} onClick={() => gehe(ziel)}>

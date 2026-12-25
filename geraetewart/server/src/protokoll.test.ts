@@ -88,6 +88,13 @@ test('Jeder Endpunkt, der etwas ändert, hinterlässt einen Eintrag mit Konto un
   const haken = { [geraet.pruefarten[0].id]: geraet.pruefarten[0].checkliste.map(() => true) };
   await tu('POST', '/pruefungen', {}, { datum: '2026-02-01', nachtragGrund: 'Papier', bestanden: true, pruefer: 'Kim', checklisten: haken, auftraege: [{ artikelId: id, pruefartId: geraet.pruefarten[0].id }] }, 'Prüfung');
   const p = daten().pruefungen.at(-1)!.id;
+  await tu('POST', '/pruefungen/:id/berichte', { id: p }, { berichte: [{ name: 'Bericht.pdf', inhalt: Buffer.from('%PDF-1.7 x').toString('base64') }] }, 'Prüfung', e => assert.ok(feld(e, 'Prüfung', 'Prüfberichte')));
+  await tu('POST', '/berichte/:bild/entfernen', { bild: daten().pruefungen.at(-1)!.berichte[0].datei }, { grund: 'falsche Datei' }, 'Prüfung');
+  assert.equal((await ruf('PUT', `/pruefungen/${p}`, { datum: '2026-02-01', pruefer: 'Anna', prueferKonto: 'login:anna', grund: 'Prüfer' }, 'Ben')).status, 200);
+  await neue();
+  await tu('POST', '/pruefungen/bestaetigen', {}, { ids: [p] }, 'Prüfung', e => assert.ok(feld(e, 'Prüfung', 'Vom Prüfer bestätigt')!.neu));
+  await gut('PUT', `/pruefungen/${p}`, { datum: '2026-02-01', pruefer: 'Kim', grund: 'zurück' });
+  await neue();
   await tu('PUT', '/pruefungen/:id', { id: p }, { datum: '2026-02-02', pruefer: 'Kim', grund: 'Datum' }, 'Prüfung', e => assert.deepEqual(feld(e, 'Prüfung', 'Datum'), { feld: 'Datum', alt: '2026-02-01', neu: '2026-02-02' }));
   await tu('POST', '/pruefungen/:id/stornieren', { id: p }, { grund: 'Falsches Gerät' }, 'Prüfung', e => assert.equal(e[0].inhalt!.grund, 'Falsches Gerät'));
   const schlauch = s.artikel.find(a => a.art === 'schlauch' && a.status === 'einsatzbereit' && !a.ausgabe)!.id;
@@ -134,6 +141,10 @@ test('Jeder Endpunkt, der etwas ändert, hinterlässt einen Eintrag mit Konto un
   await tu('PUT', '/rechte/personen', {}, { schluessel: 'login:ben', name: 'Ben', admin: false, rollenIds: [ro] }, 'Person', e => assert.deepEqual(feld(e, 'Person', 'Rollen')!.neu, ['R2']));
   assert.equal((await ruf('GET', '/protokoll', undefined, 'Ben')).status, 403);
   await gut('PUT', '/rechte/personen', { schluessel: 'login:ben', name: 'Ben', admin: false, rollenIds: [] });
+  const bef = { konto: 'login:ben', name: 'egal', qualifikation: 'Gerätewart', fuer: 'alle', seit: '2020-01-01', bis: null, beauftragtVon: 'Wehrführung', urkunde: true };
+  const { id: bf } = await tu('POST', '/rechte/befaehigungen', {}, bef, 'Befähigung', e => assert.equal(e[0].inhalt!.bezeichnung, 'Ben, Gerätewart'));
+  await tu('PUT', '/rechte/befaehigungen/:id', { id: bf }, { ...bef, bis: '2030-01-01' }, 'Befähigung');
+  await tu('DELETE', '/rechte/befaehigungen/:id', { id: bf }, undefined, 'Befähigung');
   await tu('DELETE', '/rechte/rollen/:id', { id: ro }, undefined, 'Rolle');
   const sicherung = await tu('GET', '/sicherung', {}, undefined, 'Vermerk');
   await tu('POST', '/import', {}, { ...sicherung, artikel: sicherung.artikel.slice(0, 1).map((a: object) => ({ ...a, nummer: 'IMP-1', barcode: '', weitereBarcodes: [] })), pruefungen: [], maengel: [], verlauf: [], material: [] }, 'Artikel');

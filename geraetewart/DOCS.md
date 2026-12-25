@@ -241,6 +241,19 @@ Protokoll. Solange das Rechtesystem aus ist oder mehrere dasselbe Konto benutzen
 Es liegt unter `/data/protokoll`, eine Datei je Jahr. Nach einer Neuinstallation lässt es sich unter **Protokoll → Aus Sicherung
 übernehmen** zurückholen. Anmeldungen mit Passwort stehen getrennt davon und werden nach 90 Tagen gelöscht.
 
+## Wer hat geprüft?
+
+- **Befähigung**: Unter **Personen & Rechte** trägt ein Administrator ein, wer welche Schläuche und Geräte prüfen darf: Qualifikation,
+  gültig ab und bis, beauftragt durch. Die Urkunde bleibt in der Personalakte, das Programm merkt sich nur, dass sie vorliegt. Fehlt eine
+  gültige Befähigung, warnt es beim Prüfen und vermerkt das. Speichern geht trotzdem. An jeder Prüfung bleibt der Stand vom Prüftag.
+  Solange für niemanden etwas eingetragen ist, warnt es nicht.
+- **Bestätigung**: Trägst du deine eigene Prüfung ein, ist sie damit bestätigt. Hat jemand anderes sie für dich eingetragen, steht auf
+  deiner Übersicht ein Hinweis. Das geht nur mit dem eigenen Konto und nur, wenn du das Prüfbuch sehen darfst. Ändert später jemand
+  anderes die Angaben, musst du neu bestätigen. Wer kein Konto hat, kann nicht bestätigen, das steht dann so im Nachweis.
+- **Prüfung durch eine Firma**: Haken bei „Externe Firma hat geprüft“ setzen und den Prüfbericht als PDF oder Foto anhängen, zusammen
+  höchstens 10 MB. Werden mehrere Geräte zusammen geprüft, hängt er an allen. In der Akte lässt er sich nachreichen. Entfernen kann ihn
+  nur ein Administrator, der Vermerk bleibt.
+
 ## Nachweis
 
 Unter **Prüfungen → Prüfbuch → Nachweis** oder in der Akte unten entsteht ein PDF zum Vorlegen, Unterschreiben und Abheften: für alles,
@@ -308,8 +321,8 @@ Die App darf diese Dateien ändern, sie braucht das Schreibrecht. Stärker wird 
 Microsoft Purview einrichtet.
 
 Zurück geht es mit Herunterladen aus SharePoint und **Sicherung einspielen**. Bilder von Mängeln liegen dort im Unterordner
-`Bilder`, jedes wird nur einmal hochgeladen. Beim Einspielen die Sicherungsdatei und die Bilder zusammen auswählen. Wer ein Bild im
-Add-on endgültig entfernt, muss es auch in SharePoint selbst löschen.
+`Bilder`, Prüfberichte in `Pruefberichte`, jede Datei wird nur einmal hochgeladen. Beim Einspielen die Sicherungsdatei und diese Dateien
+zusammen auswählen. Wer eine davon im Add-on endgültig entfernt, muss sie auch in SharePoint selbst löschen.
 
 Klappt es mehrmals nicht, kommt tagsüber eine Nachricht: an alle, bei denen das unter **Benachrichtigungen** angekreuzt ist,
 sonst an die Glocke in Home Assistant. Der Schlüssel läuft nach höchstens 24 Monaten ab. Rechtzeitig einen neuen anlegen und

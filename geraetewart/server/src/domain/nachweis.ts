@@ -1,4 +1,5 @@
 import type { Artikel, Daten, Fassung, Konto, Mangel, Pruefung } from '../typen';
+import { berichtFehlt, unbestaetigt } from './befaehigung';
 import { STATUS_TEXT } from './bestand';
 import { Eingabefehler, datum, id, objekt } from './eingabe';
 import { artikelAnsichten, heute } from './fristen';
@@ -31,8 +32,9 @@ export interface NachweisFrist { name: string; letzte: string | null; ohneBerich
 export interface NachweisArtikel {
   name: string; nummer: string; kategorie: string; barcodes: string[]; seriennummer: string; hersteller: string; baujahr: number | null;
   standort: string; status: string; fristen: NachweisFrist[];
-  pruefungen: (Omit<Pruefung, 'artikelId' | 'pruefartId' | 'prueferKonto' | 'eingetragenVon' | 'storniert' | 'fassungen'> & {
-    eingetragenVon: string | null; storniert: { am: string; von: string; grund: string } | null; fassungen: NachweisFassung[] })[];
+  pruefungen: (Omit<Pruefung, 'artikelId' | 'pruefartId' | 'prueferKonto' | 'eingetragenVon' | 'storniert' | 'fassungen' | 'bestaetigt' | 'berichte'> & {
+    eingetragenVon: string | null; storniert: { am: string; von: string; grund: string } | null; bestaetigtAm: string | null; bestaetigungFehlt: boolean;
+    berichte: { name: string; summe: string; entfernt: string | null }[]; berichtFehlt: boolean; fassungen: NachweisFassung[] })[];
   maengel: (Pick<Mangel, 'id' | 'gemeldetAm' | 'gemeldetVon' | 'beschreibung' | 'behobenAm' | 'behobenVon' | 'massnahme' | 'eingetragenAm'> & {
     eingetragenVon: string | null; behobenEingetragenVon: string | null; bilder: number; fassungen: NachweisFassung[] })[];
 }
@@ -42,7 +44,9 @@ export interface Protokollstand { eintraege: number; nr: number; hash: string; s
 export interface Nachweis {
   erstelltAm: string; erstelltVon: string; feuerwehr: string; umfang: string; von: string | null; bis: string;
   protokoll: Protokollstand; rechtesystem: boolean;
-  zahlen: { artikel: number; pruefungen: number; bestanden: number; nichtBestanden: number; storniert: number; berichtigt: number; nachgetragen: number; ohneEintragender: number; maengel: number; maengelOffen: number; ueberfaellig: number };
+  /** false: Im Programm ist für niemanden eine Befähigung hinterlegt. */
+  befaehigungen: boolean;
+  zahlen: { artikel: number; pruefungen: number; bestanden: number; nichtBestanden: number; storniert: number; berichtigt: number; nachgetragen: number; ohneEintragender: number; ohneBefaehigung: number; unbestaetigt: number; berichtFehlt: number; maengel: number; maengelOffen: number; ueberfaellig: number };
   artikel: NachweisArtikel[];
 }
 
@@ -85,6 +89,8 @@ export function stelleZusammen(d: Daten, { umfang, von, bis }: Auftrag, mehr: Pi
         id: p.id, datum: p.datum, pruefart: p.pruefart, bestanden: p.bestanden, pruefer: p.pruefer, prueferFirma: p.prueferFirma, druck: p.druck, bemerkung: p.bemerkung,
         checkliste: p.checkliste, grundlage: p.grundlage, eingetragenAm: p.eingetragenAm, eingetragenVon: nameVon(p.eingetragenVon), nachtragGrund: p.nachtragGrund,
         storniert: p.storniert && { ...p.storniert, von: p.storniert.von.name }, fassungen: fassungen(p.fassungen),
+        befaehigung: p.befaehigung, bestaetigtAm: p.bestaetigt?.am ?? null, bestaetigungFehlt: unbestaetigt(p), berichtFehlt: berichtFehlt(p),
+        berichte: p.berichte.map(b => ({ name: b.name, summe: b.summe, entfernt: b.entfernt?.grund ?? null })),
       })),
       maengel: (maengel.get(a.id) ?? []).sort((x, y) => x.gemeldetAm.localeCompare(y.gemeldetAm) || x.id - y.id).map(m => ({
         id: m.id, gemeldetAm: m.gemeldetAm, gemeldetVon: m.gemeldetVon, beschreibung: m.beschreibung, behobenAm: m.behobenAm, behobenVon: m.behobenVon, massnahme: m.massnahme,
@@ -97,12 +103,14 @@ export function stelleZusammen(d: Daten, { umfang, von, bis }: Auftrag, mehr: Pi
   const gueltig = alleP.filter(p => !p.storniert);
   const alleM = artikel.flatMap(a => a.maengel);
   return {
-    ...mehr, von, bis, rechtesystem: d.rechte.aktiv, artikel,
+    ...mehr, von, bis, rechtesystem: d.rechte.aktiv, befaehigungen: d.rechte.befaehigungen.length > 0, artikel,
     umfang: umfang.art === 'alles' ? 'Alle Schläuche und Geräte' : umfang.art === 'kategorie' ? `Kategorie ${kategorien.get(umfang.id)!.name}` : `${artikel[0].name} (Nr. ${artikel[0].nummer})`,
     zahlen: {
       artikel: artikel.length, pruefungen: alleP.length, bestanden: gueltig.filter(p => p.bestanden).length, nichtBestanden: gueltig.filter(p => !p.bestanden).length,
       storniert: alleP.length - gueltig.length, berichtigt: alleP.filter(p => p.fassungen.length > 0).length, nachgetragen: alleP.filter(p => p.nachtragGrund).length,
-      ohneEintragender: alleP.filter(p => p.eingetragenAm === null).length, maengel: alleM.length, maengelOffen: alleM.filter(m => m.behobenAm === null).length,
+      ohneEintragender: alleP.filter(p => p.eingetragenAm === null).length,
+      ohneBefaehigung: gueltig.filter(p => p.befaehigung?.art === 'fehlt' || p.befaehigung?.art === 'ungueltig').length, unbestaetigt: gueltig.filter(p => p.bestaetigungFehlt).length,
+      berichtFehlt: gueltig.filter(p => p.berichtFehlt).length, maengel: alleM.length, maengelOffen: alleM.filter(m => m.behobenAm === null).length,
       ueberfaellig: artikel.filter(a => a.fristen.some(f => f.ueberfaellig)).length,
     },
   };

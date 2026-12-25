@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { BEREICHE, BEREICH_NAMEN, type Geltung, type Rolle, type Stufen } from '../../../server/src/domain/rechte';
 import { ruf, type Methode } from '../api';
 import { useApp } from '../kontext';
-import type { PersonAnsicht, RechteAnsicht } from '../typen';
-import { Feld, Formular, Haken, Icon, Knopf, Leer, Seite, Textfeld, Wahl } from '../ui';
+import type { Befaehigung, PersonAnsicht, RechteAnsicht } from '../typen';
+import { datumDe } from '../hilfen';
+import { Feld, Formular, Haken, Icon, Knopf, Leer, Seite, SuchWahl, Textfeld, Wahl } from '../ui';
 
 type Speichern = (methode: Methode, pfad: string, body: unknown, erfolg: string) => Promise<void>;
 
@@ -58,6 +59,20 @@ export function Rechte() {
             ))}
           </ul>
         )}
+      </section>
+
+      <section className="karte">
+        <h2>Befähigung zum Prüfen</h2>
+        <p>Wer darf was prüfen, und seit wann? Beim Prüfen warnt das Programm, wenn nichts Gültiges hinterlegt ist, und schreibt es in den Nachweis. Gesperrt wird nichts.</p>
+        {r.befaehigungen.length > 0 && <ul className="liste klickbar">
+          {[...r.befaehigungen].sort((a, b) => a.name.localeCompare(b.name, 'de')).map(b => (
+            <li key={b.id}><button type="button" onClick={() => oeffne(<BefaehigungFormular alt={b} r={r} speichere={speichere} />)}>
+              <div><strong>{b.name}</strong><small>{b.qualifikation}</small><small>Gilt für: {geltungText(b.fuer, stand.kategorien)}</small></div>
+              <GueltigMarke b={b} heute={stand.heute} />
+            </button></li>
+          ))}
+        </ul>}
+        <Knopf icon="plus" onClick={() => oeffne(<BefaehigungFormular r={r} speichere={speichere} />)}>Befähigung eintragen</Knopf>
       </section>
 
       <section className="karte">
@@ -120,8 +135,63 @@ function PersonFormular({ person, r, speichere }: { person: PersonAnsicht; r: Re
   );
 }
 
-function RolleFormular({ alt, speichere }: { alt?: Rolle; speichere: Speichern }) {
+function GeltungWahl({ fuer, setze }: { fuer: Geltung; setze: (f: Geltung) => void }) {
+  const { stand } = useApp();
+  return <>
+    <Wahl label="Gilt für" wert={Array.isArray(fuer) ? 'auswahl' : fuer} setze={w => setze(w === 'auswahl' ? [] : w as Geltung)}
+      optionen={[['alle', 'Alle Schläuche und Geräte'], ['schlauch', 'Nur Schläuche'], ['geraet', 'Nur Geräte'], ['auswahl', 'Nur bestimmte Kategorien …']]} />
+    {Array.isArray(fuer) && <div className="kasten ganz">{stand.kategorien.map(k => <Haken key={k.id} label={k.name} wert={fuer.includes(k.id)}
+      setze={an => setze(an ? [...fuer, k.id] : fuer.filter(i => i !== k.id))} />)}</div>}
+  </>;
+}
+
+/** So lange vorher ist zu sehen, dass eine Befähigung ausläuft. */
+const VORLAUF_TAGE = 60;
+function GueltigMarke({ b, heute }: { b: Befaehigung; heute: string }) {
+  if (b.seit > heute) return <span className="marke grau">Ab {datumDe(b.seit)}</span>;
+  if (b.bis === null) return <span className="marke gruen">Gültig</span>;
+  if (b.bis < heute) return <span className="marke rot">Abgelaufen {datumDe(b.bis)}</span>;
+  const bald = (Date.parse(b.bis) - Date.parse(heute)) / 86_400_000 <= VORLAUF_TAGE;
+  return <span className={`marke ${bald ? 'gelb' : 'gruen'}`}>Bis {datumDe(b.bis)}</span>;
+}
+
+function BefaehigungFormular({ alt, r, speichere }: { alt?: Befaehigung; r: RechteAnsicht; speichere: Speichern }) {
   const { stand, oeffne, schliesse } = useApp();
+  const [name, setName] = useState(alt?.name ?? '');
+  const [qualifikation, setQualifikation] = useState(alt?.qualifikation ?? '');
+  const [fuer, setFuer] = useState<Geltung>(alt?.fuer ?? 'alle');
+  const [seit, setSeit] = useState(alt?.seit ?? '');
+  const [bis, setBis] = useState(alt?.bis ?? '');
+  const [beauftragtVon, setBeauftragtVon] = useState(alt?.beauftragtVon ?? '');
+  const [urkunde, setUrkunde] = useState(alt?.urkunde ?? false);
+  const passend = r.personen.filter(p => p.name === name.trim());
+  const konto = alt && name.trim() === alt.name ? alt.konto : passend.length === 1 ? passend[0].schluessel : '';
+  return (
+    <Formular titel={alt ? `Befähigung: ${alt.name}` : 'Befähigung eintragen'} knopf="Speichern" breit absenden={() => {
+      if (passend.length > 1 && !konto) throw new Error(`${name} gibt es mehrfach. Bitte die Namen in Home Assistant unterscheiden.`);
+      return speichere(alt ? 'PUT' : 'POST', `/rechte/befaehigungen${alt ? `/${alt.id}` : ''}`, { konto, name, qualifikation, fuer, seit, bis: bis || null, beauftragtVon, urkunde }, 'Befähigung gespeichert');
+    }}>
+      <div className="felder">
+        <SuchWahl label="Person" required frei wert={name} setze={setName} maxLength={80} optionen={[...new Set(r.personen.map(p => p.name))].map((n): [string, string] => [n, n])} />
+        <Feld label="Qualifikation" required wert={qualifikation} setze={setQualifikation} maxLength={200} placeholder="z. B. Gerätewart nach FwDV 2" />
+        {name.trim() !== '' && !konto && passend.length === 0 && <p className="blass ganz">{name.trim()} hat hier kein Konto. Das geht, nur bestätigen kann diese Person ihre Prüfungen dann nicht.</p>}
+        <GeltungWahl fuer={fuer} setze={setFuer} />
+        <Feld label="Gültig ab" type="date" required wert={seit} setze={setSeit} />
+        <Feld label="Gültig bis" type="date" wert={bis} setze={setBis} min={seit || undefined} hilfe="Leer heißt: unbefristet" />
+        <Feld label="Beauftragt durch" wert={beauftragtVon} setze={setBeauftragtVon} maxLength={120} placeholder="z. B. Wehrführung" />
+      </div>
+      <Haken wert={urkunde} setze={setUrkunde} label={<><strong>Urkunde liegt vor</strong><small>Die Urkunde selbst bleibt in der Personalakte und kommt nicht ins Programm.</small></>} />
+      {alt && <Knopf icon="trash" art="flach" onClick={() => oeffne(
+        <Formular titel="Befähigung löschen?" knopf="Löschen" art="gefahr" absenden={async () => {
+          await speichere('DELETE', `/rechte/befaehigungen/${alt.id}`, undefined, 'Befähigung gelöscht');
+          schliesse();
+        }}><p>Gedacht für falsch Eingetragenes. Endet sie, trage oben besser „Gültig bis“ ein{alt.bis === null ? `, etwa ${datumDe(stand.heute)}` : ''}. An den Prüfungen bleibt der Stand von damals stehen.</p></Formular>)}>Befähigung löschen</Knopf>}
+    </Formular>
+  );
+}
+
+function RolleFormular({ alt, speichere }: { alt?: Rolle; speichere: Speichern }) {
+  const { oeffne, schliesse } = useApp();
   const [name, setName] = useState(alt?.name ?? '');
   const [beschreibung, setBeschreibung] = useState(alt?.beschreibung ?? '');
   const [fuer, setFuer] = useState<Geltung>(alt?.fuer ?? 'alle');
@@ -140,10 +210,7 @@ function RolleFormular({ alt, speichere }: { alt?: Rolle; speichere: Speichern }
       <Feld label="Name" required autoFocus={!alt} maxLength={60} wert={name} setze={setName} placeholder="z. B. Jugendwart" />
       <Textfeld label="Wozu?" rows={3} maxLength={300} wert={beschreibung} setze={setBeschreibung} />
       <h3>Bei Schläuchen und Geräten</h3>
-      <Wahl label="Gilt für" wert={Array.isArray(fuer) ? 'auswahl' : fuer} setze={w => setFuer(w === 'auswahl' ? [] : w as Geltung)}
-        optionen={[['alle', 'Alle Schläuche und Geräte'], ['schlauch', 'Nur Schläuche'], ['geraet', 'Nur Geräte'], ['auswahl', 'Nur bestimmte Kategorien …']]} />
-      {Array.isArray(fuer) && <div className="kasten">{stand.kategorien.map(k => <Haken key={k.id} label={k.name} wert={fuer.includes(k.id)}
-        setze={an => setFuer(an ? [...fuer, k.id] : fuer.filter(i => i !== k.id))} />)}</div>}
+      <GeltungWahl fuer={fuer} setze={setFuer} />
       <div className="felder weit">{BEREICH_NAMEN.filter(b => BEREICHE[b].jeArtikel).map(wahl)}</div>
       <h3>Alles andere</h3>
       <div className="felder weit">{BEREICH_NAMEN.filter(b => !BEREICHE[b].jeArtikel).map(wahl)}</div>

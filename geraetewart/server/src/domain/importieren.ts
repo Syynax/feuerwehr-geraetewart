@@ -104,7 +104,8 @@ export function importiere(d: Daten, eingabe: unknown, wer: string, konto = ''):
     pruefungIds.set(p.id, neu.id);
     // Prüfungen zu einer inzwischen gelöschten Prüfart bleiben als Historie lesbar.
     // Was die Datei über das Eintragen sagt, hat hier niemand geprüft.
-    d.pruefungen.push({ ...neu, pruefartId: pruefartIds.get(p.pruefartId) ?? neueId(), prueferKonto: '', eingetragenAm: zeit, eingetragenVon: { konto, name: wer }, nachtragGrund: NACHTRAG });
+    d.pruefungen.push({ ...neu, pruefartId: pruefartIds.get(p.pruefartId) ?? neueId(), prueferKonto: '', eingetragenAm: zeit, eingetragenVon: { konto, name: wer }, nachtragGrund: NACHTRAG,
+      befaehigung: null, bestaetigt: null });
   }
   const bilder = new Set(d.maengel.flatMap(m => [...m.bilder, ...m.ausgeblendet.map(b => b.bild)]));
   d.maengel.push(...uebertrage(quelle.maengel).map(m => ({ ...m, bilder: m.bilder.filter(b => !bilder.has(b)), ausgeblendet: m.ausgeblendet.filter(b => !bilder.has(b.bild)),

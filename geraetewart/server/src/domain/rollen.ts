@@ -1,10 +1,10 @@
-import type { Daten, Kategorie, Person, Rechte } from '../typen';
-import { Eingabefehler, ganzzahl, id, janein, liste, objekt, oderNull, text } from './eingabe';
+import type { Befaehigung, Daten, Kategorie, Person, Rechte } from '../typen';
+import { Eingabefehler, datum, ganzzahl, id, janein, liste, objekt, oderNull, text } from './eingabe';
 import { BEREICHE, BEREICH_NAMEN, type Geltung, type Ich, type Rolle, type Stufen } from './rechte';
 
 /** Rollen und Personen verwalten. Rollen haben eigene Nummern, damit sie das Einspielen einer Sicherung überstehen. */
 
-export const OHNE_RECHTE = (): Rechte => ({ aktiv: false, rollen: [], personen: [], ohneRolle: null });
+export const OHNE_RECHTE = (): Rechte => ({ aktiv: false, rollen: [], personen: [], ohneRolle: null, befaehigungen: [] });
 
 const st = (bestand: number, ausgabe: number, pruefungen: number, maengel: number, pflege: number, standorte: number, material: number, kalender: number, einstellungen: number): Stufen =>
   ({ bestand, ausgabe, pruefungen, maengel, pflege, standorte, material, kalender, einstellungen, protokoll: 0 });
@@ -35,18 +35,31 @@ function rolleFelder(eingabe: unknown, kategorien: Kategorie[]): Omit<Rolle, 'id
     [b, ganzzahl(rohStufen[b] ?? 0, BEREICHE[b].name, 0, BEREICHE[b].stufen.length - 1)])) as Stufen;
   // Prüfen oder Melden geht nicht, ohne den Artikel zu sehen.
   if (BEREICH_NAMEN.some(b => BEREICHE[b].jeArtikel && stufen[b] > 0)) stufen.bestand = Math.max(1, stufen.bestand);
-  let fuer: Geltung;
-  if (Array.isArray(roh.fuer)) {
-    const ids = roh.fuer.map(w => id(w, 'Kategorie'));
-    // Gelöschte Kategorien fallen heraus. Bleibt keine übrig, gilt die Rolle für nichts – nie für alles.
-    fuer = kategorien.filter(k => ids.includes(k.id)).map(k => k.id);
-  } else if (roh.fuer === 'alle' || roh.fuer === 'schlauch' || roh.fuer === 'geraet') {
-    fuer = roh.fuer;
-  } else {
-    throw new Eingabefehler('Bitte wählen, wofür die Rolle gilt.');
-  }
   return {
-    name: text(roh.name, 'Name', { pflicht: true, max: 60 }), beschreibung: text(roh.beschreibung, 'Beschreibung', { max: 300 }), fuer, stufen,
+    name: text(roh.name, 'Name', { pflicht: true, max: 60 }), beschreibung: text(roh.beschreibung, 'Beschreibung', { max: 300 }),
+    fuer: geltung(roh.fuer, kategorien, 'die Rolle'), stufen,
+  };
+}
+
+function geltung(wert: unknown, kategorien: Kategorie[], was: string): Geltung {
+  if (Array.isArray(wert)) {
+    const ids = wert.map(w => id(w, 'Kategorie'));
+    // Gelöschte Kategorien fallen heraus. Bleibt keine übrig, gilt es für nichts – nie für alles.
+    return kategorien.filter(k => ids.includes(k.id)).map(k => k.id);
+  }
+  if (wert === 'alle' || wert === 'schlauch' || wert === 'geraet') return wert;
+  throw new Eingabefehler(`Bitte wählen, wofür ${was} gilt.`);
+}
+
+function befaehigungFelder(eingabe: unknown, kategorien: Kategorie[]): Omit<Befaehigung, 'id'> {
+  const roh = objekt(eingabe, 'Befähigung');
+  const seit = datum(roh.seit, 'Gültig ab');
+  const bis = oderNull(roh.bis, w => datum(w, 'Gültig bis'));
+  if (bis !== null && bis < seit) throw new Eingabefehler('„Gültig bis“ liegt vor „Gültig ab“.');
+  return {
+    konto: text(roh.konto, 'Konto', { max: 200 }), name: text(roh.name, 'Person', { pflicht: true, max: 80 }),
+    qualifikation: text(roh.qualifikation, 'Qualifikation', { pflicht: true, max: 200 }), fuer: geltung(roh.fuer, kategorien, 'die Befähigung'),
+    seit, bis, beauftragtVon: text(roh.beauftragtVon, 'Beauftragt durch', { max: 120 }), urkunde: janein(roh.urkunde, 'Urkunde'),
   };
 }
 
@@ -65,10 +78,12 @@ export function pruefeRechte(eingabe: unknown, kategorien: Kategorie[]): Rechte 
   const rollen = liste(roh.rollen, 'Rollen').map(w => ({ id: id(objekt(w, 'Rolle').id, 'Rolle'), ...rolleFelder(w, kategorien) }));
   const personen = liste(roh.personen, 'Personen').map(personFelder);
   const ohneRolle = oderNull(roh.ohneRolle, w => id(w, 'Rolle'));
+  // Fehlt bis Version 1.15.0.
+  const befaehigungen = liste(roh.befaehigungen ?? [], 'Befähigungen').map(w => ({ id: id(objekt(w, 'Befähigung').id, 'Befähigung'), ...befaehigungFelder(w, kategorien) }));
   const ids = new Set(rollen.map(r => r.id));
-  if (ids.size !== rollen.length || new Set(personen.map(p => p.schluessel)).size !== personen.length) throw new Eingabefehler('Rechte: ein Eintrag kommt doppelt vor.');
+  if (ids.size !== rollen.length || new Set(befaehigungen.map(b => b.id)).size !== befaehigungen.length || new Set(personen.map(p => p.schluessel)).size !== personen.length) throw new Eingabefehler('Rechte: ein Eintrag kommt doppelt vor.');
   if ([...personen.flatMap(p => p.rollenIds), ...(ohneRolle === null ? [] : [ohneRolle])].some(r => !ids.has(r))) throw new Eingabefehler('Rechte: eine Rolle fehlt in der Datei.');
-  return { aktiv: janein(roh.aktiv, 'Rechtesystem'), rollen, personen, ohneRolle };
+  return { aktiv: janein(roh.aktiv, 'Rechtesystem'), rollen, personen, ohneRolle, befaehigungen };
 }
 
 export function richteEin(d: Daten): void {
@@ -96,6 +111,27 @@ export function loescheRolle(d: Daten, rid: number): void {
   const benutzt = [...d.rechte.personen.filter(p => p.rollenIds.includes(rid)).map(p => p.name), ...(d.rechte.ohneRolle === rid ? ['alle ohne Rolle'] : [])];
   if (benutzt.length > 0) throw new Eingabefehler(`Die Rolle haben noch: ${benutzt.join(', ')}.`, 409);
   d.rechte.rollen = d.rechte.rollen.filter(r => r.id !== rid);
+}
+
+export function speichereBefaehigung(d: Daten, bid: number | null, eingabe: unknown): Befaehigung {
+  const felder = befaehigungFelder(eingabe, d.kategorien);
+  if (Array.isArray(felder.fuer) && felder.fuer.length === 0) throw new Eingabefehler('Bitte mindestens eine Kategorie ankreuzen.');
+  if (bid !== null) return Object.assign(findeBefaehigung(d, bid), felder);
+  const neu = { id: Math.max(0, ...d.rechte.befaehigungen.map(b => b.id)) + 1, ...felder };
+  d.rechte.befaehigungen.push(neu);
+  return neu;
+}
+
+function findeBefaehigung(d: Daten, bid: number): Befaehigung {
+  const b = d.rechte.befaehigungen.find(x => x.id === bid);
+  if (!b) throw new Eingabefehler('Diese Befähigung gibt es nicht (mehr).', 404);
+  return b;
+}
+
+/** An den Prüfungen bleibt der Stand von damals. */
+export function loescheBefaehigung(d: Daten, bid: number): void {
+  findeBefaehigung(d, bid);
+  d.rechte.befaehigungen = d.rechte.befaehigungen.filter(b => b.id !== bid);
 }
 
 export function speicherePerson(d: Daten, eingabe: unknown): void {
@@ -133,19 +169,24 @@ export function macheAdmin(r: Rechte, wer: { schluessel: string; name: string })
  * für jeden öffnen. Kategorien werden über ihren Namen wiedergefunden, ihre Nummern können andere sein.
  */
 export function uebernimmRechte(alt: Daten, neu: Daten): void {
+  const { rollen, befaehigungen } = mitNeuenKategorien(alt, neu);
+  neu.rechte = { ...alt.rechte, rollen, befaehigungen };
+}
+
+function mitNeuenKategorien(alt: Daten, neu: Daten): Pick<Rechte, 'rollen' | 'befaehigungen'> {
   const nummer = (kid: number) => {
     const name = alt.kategorien.find(k => k.id === kid)?.name.toLowerCase();
     return neu.kategorien.find(k => k.name.toLowerCase() === name)?.id;
   };
-  neu.rechte = {
-    ...alt.rechte,
-    rollen: alt.rechte.rollen.map(r => ({ ...r, fuer: Array.isArray(r.fuer) ? r.fuer.map(nummer).filter(n => n !== undefined) : r.fuer })),
-  };
+  const uebertrage = <T extends { fuer: Geltung }>(x: T): T => ({ ...x, fuer: Array.isArray(x.fuer) ? x.fuer.map(nummer).filter(n => n !== undefined) : x.fuer });
+  return { rollen: alt.rechte.rollen.map(uebertrage), befaehigungen: alt.rechte.befaehigungen.map(uebertrage) };
 }
 
 /** Gilt das Rechtesystem schon, bleibt es, wie es ist. Sonst kommt es aus der Sicherung, und wer sie einspielt, wird Administrator. */
 export function rechteNachEinspielen(alt: Daten | null, neu: Daten, wer: { schluessel: string; name: string }): void {
   if (alt && (alt.rechte.aktiv || neu.rechte.rollen.length === 0)) return uebernimmRechte(alt, neu);
+  // Die jetzigen Befähigungen sind neuer als die aus der Sicherung.
+  if (alt && alt.rechte.befaehigungen.length > 0) neu.rechte.befaehigungen = mitNeuenKategorien(alt, neu).befaehigungen;
   if (!neu.rechte.aktiv) return;
   if (wer.schluessel) macheAdmin(neu.rechte, wer);
   else neu.rechte.aktiv = false;

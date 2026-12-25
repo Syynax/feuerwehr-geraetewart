@@ -1,5 +1,14 @@
 # Änderungen
 
+## 1.16.0
+
+- **Befähigung**: Unter „Personen & Rechte“ steht jetzt, wer was seit wann prüfen darf und wer das beauftragt hat. Fehlt sie oder ist sie
+  abgelaufen, warnt das Programm beim Prüfen und schreibt es in den Nachweis. Gesperrt wird nichts.
+- **Bestätigung**: Wer seine Prüfung selbst einträgt, bestätigt sie damit. Trägt jemand anderes ein, bekommt der Prüfer auf der Übersicht
+  einen Hinweis und stimmt mit dem eigenen Konto zu.
+- **Prüfbericht der Firma**: Bei Prüfungen durch eine Firma lässt sich der Bericht als PDF oder Foto anhängen, einmal für alle Geräte
+  auf dem Bericht. Er ist in der Sicherung und in SharePoint im Ordner „Pruefberichte“ dabei.
+
 ## 1.15.0
 
 - **Nachweis als PDF**: für alles, eine Kategorie oder ein Gerät, mit Zeitraum, Checklisten, Stornos, Berichtigungen, Mängeln und Platz

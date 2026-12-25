@@ -444,3 +444,9 @@ code { overflow-wrap: anywhere; }
 
 /* Storniert: lesbar, aber deutlich außer Kraft */
 .storniert > div > strong, .storniert > td:not(.aktion) strong, tr.storniert > td.nur-breit:not(:last-child) { text-decoration: line-through; }
+
+/* Prüfberichte in der Akte */
+.berichte { list-style: none; margin: 0; padding: 0; }
+.berichte li { display: flex; align-items: center; min-width: 0; }
+.berichte .knopf { min-width: 0; white-space: normal; text-align: left; }
+.akte .warnung { color: var(--rot); font-weight: 600; }

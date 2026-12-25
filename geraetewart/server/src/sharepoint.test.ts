@@ -203,6 +203,17 @@ test('Bilder gehen vor der Sicherung hoch, jedes nur einmal je Ziel', async () =
   assert.ok(dateien.has(pfad(a, 'Neu')) && dateien.has(pfad(b, 'Neu')), 'neuer Ordner bekommt alle');
 });
 
+test('Prüfberichte liegen in einem eigenen Ordner, jede Datei einmal', async () => {
+  const [pdf, foto, fort] = ['d', 'e', 'f'].map(x => x.repeat(32));
+  for (const x of [pdf, foto, fort]) bilder.set(x, Buffer.from(x));
+  const { d, s } = baue();
+  const bericht = (datei: string, art: 'pdf' | 'jpg', weg = false) => ({ datei, art, name: 'B', summe: '', am: '', von: { konto: '', name: 'T' }, entfernt: weg ? { am: '', von: { konto: '', name: 'T' }, grund: 'x' } : null });
+  d.pruefungen[0].berichte = [bericht(pdf, 'pdf'), bericht(foto, 'jpg'), bericht(fort, 'pdf', true)];
+  d.pruefungen[1].berichte = [bericht(pdf, 'pdf')];
+  await s.takt(um(20, 9));
+  assert.deepEqual([...dateien.keys()].slice(0, -1), [`Feuerwehr/Gerätewart/Pruefberichte/${pdf}.pdf`, `Feuerwehr/Gerätewart/Pruefberichte/${foto}.jpg`]);
+});
+
 test('Von Hand ersetzt die Sicherung von heute, der Stand nennt sie ohne die Zugangsdaten', async () => {
   const { s, statusDatei } = baue();
   await s.takt(um(20, 0, 5));

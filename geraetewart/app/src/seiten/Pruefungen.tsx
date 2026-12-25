@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { berichtFehlt, unbestaetigt } from '../../../server/src/domain/befaehigung';
 import { barcodesVon } from '../../../server/src/domain/nummern';
 import { AusmusternFormular } from '../dialoge/artikel';
 import { NachweisFormular } from '../dialoge/nachweis';
@@ -92,6 +93,7 @@ const prueferText = (p: Pruefung): string => [p.pruefer, p.prueferFirma].filter(
 /** Samt allem, was man beim Lesen eines Nachweises wissen muss. */
 const bemerkung = (p: Pruefung): string => [
   p.storniert && `Storniert: ${p.storniert.grund}`, p.bemerkung, p.nachtragGrund && `Nachgetragen: ${p.nachtragGrund}`, p.fassungen.length > 0 && 'Berichtigt',
+  unbestaetigt(p) && 'Noch nicht bestätigt', berichtFehlt(p) && 'Prüfbericht fehlt',
 ].filter(Boolean).join('. ');
 
 /** Alle eingetragenen Prüfungen eines Jahres – zum Vorzeigen und Abheften. */

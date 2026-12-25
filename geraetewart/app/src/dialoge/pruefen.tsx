@@ -1,16 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { befaehigungenVon, standAm } from '../../../server/src/domain/befaehigung';
 import { NACHTRAG_TAGE, brauchtDruck, istNachtrag, pruefartenVon } from '../../../server/src/domain/fristen';
 import { ruf } from '../api';
-import { BildWahl, MangelBilder } from '../bilder';
+import { BerichtWahl, BildWahl, MangelBilder, type NeueDatei } from '../bilder';
 import { artikelName, aufzaehlung, datumDe, zahlDe, zeitDe, zuZahl } from '../hilfen';
 import { useApp } from '../kontext';
-import type { ArtikelAnsicht, Fassung, Mangel, Pruefung, Stand } from '../typen';
+import type { ArtikelAnsicht, Fassung, Mangel, PrueferAnsicht, Pruefung, Stand } from '../typen';
 import { ArtikelName, Feld, Formular, Haken, Knopf, Schalter, SuchWahl, Textfeld, Welches, usePruefer } from '../ui';
 
-interface PrueferKonto { schluessel: string; name: string }
-
 /** Wer hat wann geprüft? Für alle Formulare gleich. `alt`: beim Berichtigen. */
-function usePruefAngaben(alt?: Pruefung): { felder: ReactNode; angaben: Record<string, string> } {
+function usePruefAngaben(artikel: ArtikelAnsicht[], alt?: Pruefung): { felder: ReactNode; angaben: Record<string, string | NeueDatei[]> } {
   const { stand } = useApp();
   const [gemerkt, merke] = usePruefer();
   const [name, setName] = useState(alt ? alt.pruefer : gemerkt);
@@ -18,15 +17,24 @@ function usePruefAngaben(alt?: Pruefung): { felder: ReactNode; angaben: Record<s
   const [firma, setFirma] = useState(alt?.prueferFirma ?? '');
   const [datum, setDatum] = useState(alt?.datum ?? stand.heute);
   const [nachtragGrund, setNachtragGrund] = useState('');
-  const [konten, setKonten] = useState<PrueferKonto[]>([]);
-  useEffect(() => { ruf<PrueferKonto[]>('GET', '/pruefer').then(setKonten, () => {}); }, []);
+  const [berichte, setBerichte] = useState<NeueDatei[]>([]);
+  const [konten, setKonten] = useState<PrueferAnsicht[]>([]);
+  useEffect(() => { ruf<PrueferAnsicht[]>('GET', '/pruefer').then(setKonten, () => {}); }, []);
   // Heißen zwei gleich, ist nicht klar, wer gemeint ist.
-  const passend = extern ? [] : konten.filter(k => k.name === name.trim());
+  const passend = extern ? [] : konten.filter(k => k.schluessel && k.name === name.trim());
   const nachtrag = !alt && datum !== '' && istNachtrag(datum, stand.heute);
+  const konto = passend.length === 1 ? passend[0] : null;
+  const alle = konten.flatMap(k => k.befaehigungen);
+  // Ist für niemanden etwas hinterlegt, nutzt die Feuerwehr das nicht.
+  const warnungen = extern || name.trim() === '' || datum === '' || alle.length === 0 ? [] : [...new Set(artikel.map(a => a.kategorieId))].flatMap(kid => {
+    const k = stand.kategorien.find(x => x.id === kid)!;
+    const b = standAm(befaehigungenVon(alle, konto?.schluessel ?? '', name), k, datum);
+    return b.art === 'gueltig' ? [] : [`${k.name}: ${b.text || 'keine Befähigung hinterlegt'}`];
+  });
   return {
     angaben: {
-      pruefer: name, prueferKonto: passend.length === 1 ? passend[0].schluessel : '', prueferFirma: extern ? firma : '',
-      datum, nachtragGrund: nachtrag ? nachtragGrund : '',
+      pruefer: name, prueferKonto: konto?.schluessel ?? '', prueferFirma: extern ? firma : '',
+      datum, nachtragGrund: nachtrag ? nachtragGrund : '', ...(!alt && extern && { berichte }),
     },
     felder: <>
       <SuchWahl label="Geprüft von" required frei wert={name} setze={n => { setName(n); if (!alt && !extern) merke(n); }} maxLength={80}
@@ -36,6 +44,9 @@ function usePruefAngaben(alt?: Pruefung): { felder: ReactNode; angaben: Record<s
       {nachtrag && <Feld label="Warum erst jetzt eingetragen?" required wert={nachtragGrund} setze={setNachtragGrund} maxLength={300} placeholder="z. B. von Papier übertragen"
         hilfe={`Das Prüfdatum liegt mehr als ${NACHTRAG_TAGE} Tage zurück`} />}
       <div className="ganz"><Haken label="Externe Firma hat geprüft" wert={extern} setze={an => { setExtern(an); if (an && name === gemerkt) setName(''); if (!an && name === '') setName(gemerkt); }} /></div>
+      {extern && !alt && <BerichtWahl berichte={berichte} setze={setBerichte} />}
+      {warnungen.length > 0 && <div className="hinweis gelb ganz" role="status"><div><strong>{name.trim()} ist dafür nicht als befähigt hinterlegt</strong><br />{warnungen.join('. ')}. Speichern geht trotzdem, es steht dann so im Nachweis.</div></div>}
+      {konto && <p className="blass ganz">{konto.ich ? 'Mit dem Speichern bestätigst du: „Ich habe diese Prüfung durchgeführt.“' : `${konto.name} muss die Prüfung danach noch selbst bestätigen.`}</p>}
     </>,
   };
 }
@@ -43,14 +54,33 @@ function usePruefAngaben(alt?: Pruefung): { felder: ReactNode; angaben: Record<s
 /** Was vor jeder Berichtigung dastand. */
 export function Fassungen({ fassungen }: { fassungen: Fassung[] }) {
   if (fassungen.length === 0) return null;
-  const NAME: Record<string, string> = { datum: 'Datum', pruefer: 'Geprüft von', prueferFirma: 'Firma', druck: 'Prüfdruck', bemerkung: 'Bemerkung', beschreibung: 'Beschreibung', massnahme: 'Maßnahme' };
-  const wert = (feld: string, w: string | number | null) => (w === null || w === '' ? 'leer' : feld === 'datum' ? datumDe(String(w)) : feld === 'druck' ? `${zahlDe(Number(w))} bar` : `„${w}“`);
+  const NAME: Record<string, string> = { datum: 'Datum', pruefer: 'Geprüft von', prueferFirma: 'Firma', druck: 'Prüfdruck', bemerkung: 'Bemerkung', beschreibung: 'Beschreibung', massnahme: 'Maßnahme', bestaetigt: 'Vom Prüfer bestätigt' };
+  const wert = (feld: string, w: string | number | null) => (w === null || w === '' ? 'leer' : feld === 'datum' ? datumDe(String(w)) : feld === 'bestaetigt' ? zeitDe(String(w)) : feld === 'druck' ? `${zahlDe(Number(w))} bar` : `„${w}“`);
   return (
     <details><summary>Berichtigt ({fassungen.length})</summary>
       <ul className="punkte">{[...fassungen].reverse().map((f, i) => (
         <li key={i} className="umbruch">Bis {zeitDe(f.bis)}: {Object.entries(f.alt).filter(([k]) => k in NAME).map(([k, w]) => `${NAME[k]} ${wert(k, w)}`).join(', ')}. Geändert von {f.von.name}, Grund: {f.grund}</li>
       ))}</ul>
     </details>
+  );
+}
+
+/** Prüfungen, die jemand anderes für mich eingetragen hat. */
+export function BestaetigenFormular() {
+  const { stand, sende } = useApp();
+  const [liste] = useState(() => stand.pruefungen.filter(p => stand.zuBestaetigen.includes(p.id)).sort((a, b) => b.datum.localeCompare(a.datum)));
+  const [weg, setWeg] = useState<ReadonlySet<number>>(new Set());
+  const ids = liste.filter(p => !weg.has(p.id)).map(p => p.id);
+  return (
+    <Formular titel="Prüfungen bestätigen" knopf={`${ids.length} bestätigen`} gesperrt={ids.length === 0} breit
+      absenden={() => sende('POST', '/pruefungen/bestaetigen', { ids }, ids.length === 1 ? 'Prüfung bestätigt' : `${ids.length} Prüfungen bestätigt`)}>
+      <p>Jemand anderes hat eingetragen, dass du geprüft hast. Mit dem Bestätigen sagst du: <strong>„Ich habe diese Prüfungen durchgeführt.“</strong></p>
+      <div className="kasten">{liste.map(p => <Haken key={p.id} wert={!weg.has(p.id)}
+        setze={an => setWeg(alt => { const neu = new Set(alt); if (an) neu.delete(p.id); else neu.add(p.id); return neu; })}
+        label={<><strong>{artikelName(stand.artikel.find(a => a.id === p.artikelId)!)}</strong>
+          <small>{[p.pruefart, datumDe(p.datum), p.bestanden ? 'bestanden' : 'nicht bestanden', p.druck !== null && `${zahlDe(p.druck)} bar`, p.bemerkung, `eingetragen von ${p.eingetragenVon?.name}`].filter(Boolean).join(' · ')}</small></>} />)}</div>
+      <p className="blass">Stimmt etwas nicht, nimm den Haken weg und lass die Prüfung berichtigen oder stornieren.</p>
+    </Formular>
   );
 }
 
@@ -105,7 +135,7 @@ export function PruefFormular({ artikel, auftraege, fertig }: { artikel: Artikel
   const [haken, setHaken] = useState<Record<string, (boolean | null)[]>>(() =>
     Object.fromEntries(arten.map(p => [p.schluessel, p.checkliste.map(() => null)])));
   const [ergebnis, setErgebnis] = useState<'ja' | 'nein' | null>(null);
-  const { felder, angaben } = usePruefAngaben();
+  const { felder, angaben } = usePruefAngaben(artikel);
   const [druck, setDruck] = useState('');
   const [bemerkung, setBemerkung] = useState('');
 
@@ -175,7 +205,7 @@ export function PruefFormular({ artikel, auftraege, fertig }: { artikel: Artikel
 export function WaschFormular({ artikel, fertig }: { artikel: ArtikelAnsicht[]; fertig: () => void }) {
   const { stand, sende } = useApp();
   const [durchgefallen, setDurchgefallen] = useState<ReadonlySet<number>>(new Set());
-  const { felder, angaben } = usePruefAngaben();
+  const { felder, angaben } = usePruefAngaben(artikel);
   const [druck, setDruck] = useState('');
   const [bemerkung, setBemerkung] = useState('');
   const druckNoetig = artikel.some(a => !durchgefallen.has(a.id)
@@ -268,7 +298,7 @@ export function MangelAendern({ mangel }: { mangel: Mangel }) {
 
 export function PruefungAendern({ pruefung: p, artikel }: { pruefung: Pruefung; artikel: ArtikelAnsicht }) {
   const { sende } = useApp();
-  const { felder, angaben } = usePruefAngaben(p);
+  const { felder, angaben } = usePruefAngaben([artikel], p);
   const [grund, setGrund] = useState('');
   const [druck, setDruck] = useState(p.druck === null ? '' : String(p.druck).replace('.', ','));
   const [bemerkung, setBemerkung] = useState(p.bemerkung);

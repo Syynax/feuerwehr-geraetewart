@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { BILDER_JE_MANGEL, BILD_ID, alleBilder } from '../../server/src/domain/bildregeln';
-import { ladeBild, ruf } from './api';
+import { BERICHTE_BYTES, BERICHTE_JE_PRUEFUNG, BILDER_JE_MANGEL, BILD_ID, alleBilder } from '../../server/src/domain/bildregeln';
+import { ladeBild, ladeDatei, ruf } from './api';
 import { useApp } from './kontext';
 import { Scanner } from './Scanner';
-import type { ArtikelAnsicht, Mangel } from './typen';
-import { zeitDe } from './hilfen';
+import type { ArtikelAnsicht, Mangel, Pruefbericht, Pruefung } from './typen';
+import { datumDe, ladeHerunter, zeitDe } from './hilfen';
 import { Dialog, Feld, Formular, Icon, Knopf } from './ui';
 
 // --- Umwandeln ---------------------------------------------------------
@@ -39,30 +39,32 @@ const zuBase64 = (b: Blob): Promise<string> => new Promise((ok, fehler) => {
 
 // --- Sicherung ---------------------------------------------------------
 
-type MitMaengeln = { maengel?: { bilder?: unknown; ausgeblendet?: unknown }[] };
+type MitDateien = { maengel?: { bilder?: unknown; ausgeblendet?: unknown }[]; pruefungen?: { berichte?: unknown }[] };
 const alsListe = (w: unknown) => (Array.isArray(w) ? w : []);
-const bildIds = (d: MitMaengeln): string[] =>
+const berichtIds = (d: MitDateien): string[] => [...new Set(alsListe(d.pruefungen).flatMap(p => alsListe(p?.berichte)).filter(b => b && !b.entfernt).map(b => b.datei as unknown))]
+  .filter((b): b is string => typeof b === 'string' && BILD_ID.test(b));
+const bildIds = (d: MitDateien): string[] =>
   alsListe(d.maengel).flatMap(m => alleBilder({ bilder: alsListe(m?.bilder), ausgeblendet: alsListe(m?.ausgeblendet).filter(Boolean) })).filter((b): b is string => typeof b === 'string' && BILD_ID.test(b));
 
-/** Sicherungsdatei mit allen Bildern darin, in Stücken, damit kein riesiger Text entsteht. */
-export async function sicherungMitBildern(d: MitMaengeln): Promise<string[]> {
+/** Sicherungsdatei mit allen Bildern und Prüfberichten darin, in Stücken, damit kein riesiger Text entsteht. */
+export async function sicherungMitBildern(d: MitDateien): Promise<string[]> {
   const teile = [JSON.stringify(d, null, 2).replace(/\s*}$/, ''), ',\n  "bilddateien": {'];
   let trenner = '\n';
-  for (const id of bildIds(d)) {
-    const bild = await ladeBild(id).catch(() => null);
-    if (!bild) continue;
-    teile.push(`${trenner}    "${id}": "${await zuBase64(bild)}"`);
+  for (const [id, pfad] of [...bildIds(d).map(b => [b, `/bilder/${b}`]), ...berichtIds(d).map(b => [b, `/berichte/${b}`])]) {
+    const datei = await ladeDatei(pfad).catch(() => null);
+    if (!datei) continue;
+    teile.push(`${trenner}    "${id}": "${await zuBase64(datei)}"`);
     trenner = ',\n';
   }
   return [...teile, '\n  }\n}\n'];
 }
 
 /** Liest eine Sicherung oder Importdatei. Aus SharePoint kommen die Bilder als eigene Dateien, sie werden einfach mit ausgewählt. */
-export async function liesSicherung(dateien: File[]): Promise<{ name: string; inhalt: MitMaengeln & { artikel?: unknown[] }; bilder: Map<string, string | File>; fehlend: number }> {
-  const json = dateien.find(f => /\.json$/i.test(f.name)) ?? dateien.find(f => !f.type.startsWith('image/'));
+export async function liesSicherung(dateien: File[]): Promise<{ name: string; inhalt: MitDateien & { artikel?: unknown[] }; bilder: Map<string, string | File>; fehlend: number }> {
+  const json = dateien.find(f => /\.json$/i.test(f.name)) ?? dateien.find(f => !f.type.startsWith('image/') && f.type !== 'application/pdf');
   if (!json) throw new Error('Es fehlt die Sicherungsdatei mit der Endung .json.');
-  const { bilddateien, ...inhalt } = JSON.parse(await json.text()) as MitMaengeln & { bilddateien?: Record<string, string> };
-  const ids = bildIds(inhalt);
+  const { bilddateien, ...inhalt } = JSON.parse(await json.text()) as MitDateien & { bilddateien?: Record<string, string> };
+  const ids = [...bildIds(inhalt), ...berichtIds(inhalt)];
   const bilder = new Map<string, string | File>();
   for (const id of ids) {
     const quelle = bilddateien?.[id] ?? dateien.find(f => f.name.toLowerCase().startsWith(id));
@@ -86,8 +88,10 @@ export async function schickeBilder(bilder: Map<string, string | File>): Promise
 
 // --- Auswählen ---------------------------------------------------------
 
-/** Aufnehmen und auswählen. `nimm` bekommt fertig verkleinerte Bilder. */
-function BildKnoepfe({ frei, nimm }: { frei: number; nimm: (bilder: string[]) => void | Promise<void> }) {
+export interface NeueDatei { name: string; inhalt: string }
+
+/** Aufnehmen und auswählen. `nimm` bekommt fertig verkleinerte Bilder. Mit `pdf` geht auch das, unverändert. */
+function BildKnoepfe({ frei, nimm, pdf }: { frei: number; nimm: (dateien: NeueDatei[]) => void | Promise<void>; pdf?: boolean }) {
   const { oeffne } = useApp();
   const kamera = useRef<HTMLInputElement>(null);
   const galerie = useRef<HTMLInputElement>(null);
@@ -97,10 +101,16 @@ function BildKnoepfe({ frei, nimm }: { frei: number; nimm: (bilder: string[]) =>
     setLaeuft(true);
     setFehler('');
     try {
-      const fertig: string[] = [];
-      for (const q of quellen.slice(0, frei)) fertig.push(await verkleinere(q));
+      const fertig: NeueDatei[] = [];
+      for (const q of quellen.slice(0, frei)) {
+        const name = q instanceof File ? q.name : 'Foto.jpg';
+        if (pdf && q instanceof File && (q.type === 'application/pdf' || /\.pdf$/i.test(name))) {
+          if (q.size > BERICHTE_BYTES) throw new Error(`${name} ist größer als ${BERICHTE_BYTES / 1024 / 1024} MB.`);
+          fertig.push({ name, inhalt: await zuBase64(q) });
+        } else fertig.push({ name: name.replace(/\.[^.]+$/, '.jpg'), inhalt: await verkleinere(q) });
+      }
       if (fertig.length > 0) await nimm(fertig);
-      if (quellen.length > frei) setFehler(`Höchstens ${BILDER_JE_MANGEL} Bilder je Mangel, der Rest wurde weggelassen.`);
+      if (quellen.length > frei) setFehler(`${pdf ? `Höchstens ${BERICHTE_JE_PRUEFUNG} Prüfberichte je Prüfung` : `Höchstens ${BILDER_JE_MANGEL} Bilder je Mangel`}, der Rest wurde weggelassen.`);
     } catch (err) {
       setFehler(err instanceof Error ? err.message : String(err));
     } finally {
@@ -120,11 +130,11 @@ function BildKnoepfe({ frei, nimm }: { frei: number; nimm: (bilder: string[]) =>
     {frei > 0 && (
       <div className="knoepfe">
         <Knopf icon="camera" disabled={laeuft} onClick={nimmAuf}>Foto aufnehmen</Knopf>
-        <Knopf icon="image" disabled={laeuft} onClick={() => galerie.current?.click()}>Bild auswählen</Knopf>
+        <Knopf icon={pdf ? 'file-pdf' : 'image'} disabled={laeuft} onClick={() => galerie.current?.click()}>{pdf ? 'Datei auswählen' : 'Bild auswählen'}</Knopf>
       </div>
     )}
     <input ref={kamera} type="file" accept="image/*" capture="environment" hidden onChange={nimmDateien} />
-    <input ref={galerie} type="file" accept="image/*" multiple hidden aria-label="Bilddateien" onChange={nimmDateien} />
+    <input ref={galerie} type="file" accept={pdf ? 'application/pdf,.pdf,image/*' : 'image/*'} multiple hidden aria-label={pdf ? 'Prüfberichte' : 'Bilddateien'} onChange={nimmDateien} />
     {fehler && <p className="hinweis gelb" role="alert">{fehler}</p>}
   </>;
 }
@@ -144,19 +154,34 @@ export function BildWahl({ bilder, setze }: { bilder: string[]; setze: (fn: (alt
           ))}
         </div>
       )}
-      <BildKnoepfe frei={BILDER_JE_MANGEL - bilder.length} nimm={neu => setze(alt => [...alt, ...neu].slice(0, BILDER_JE_MANGEL))} />
+      <BildKnoepfe frei={BILDER_JE_MANGEL - bilder.length} nimm={neu => setze(alt => [...alt, ...neu.map(b => b.inhalt)].slice(0, BILDER_JE_MANGEL))} />
+    </fieldset>
+  );
+}
+
+/** Bericht einer Firma, PDF oder abfotografiert. Er hängt danach an allen Prüfungen, die zusammen eingetragen werden. */
+export function BerichtWahl({ berichte, setze }: { berichte: NeueDatei[]; setze: (fn: (alt: NeueDatei[]) => NeueDatei[]) => void }) {
+  return (
+    <fieldset className="ganz">
+      <legend>Prüfbericht der Firma</legend>
+      {berichte.length > 0 && <ul className="liste">{berichte.map((b, i) => (
+        <li key={i}><div><span className="umbruch"><Icon name={b.inhalt.startsWith('/9j/') ? 'image' : 'file-pdf'} /> {b.name}</span></div>
+          <Knopf icon="xmark" art="flach" aria-label={`${b.name} weglassen`} onClick={() => setze(alt => alt.filter((_, j) => j !== i))} /></li>
+      ))}</ul>}
+      <BildKnoepfe pdf frei={BERICHTE_JE_PRUEFUNG - berichte.length} nimm={neu => setze(alt => [...alt, ...neu].slice(0, BERICHTE_JE_PRUEFUNG))} />
+      <p className="blass">Als PDF oder Foto, zusammen höchstens {BERICHTE_BYTES / 1024 / 1024} MB. Lässt sich in der Akte nachreichen.</p>
     </fieldset>
   );
 }
 
 // --- Ansehen -----------------------------------------------------------
 
-function Bild({ id, alt }: { id: string; alt: string }) {
+function Bild({ id, alt, lade = ladeBild }: { id: string; alt: string; lade?: (id: string) => Promise<Blob> }) {
   const [url, setUrl] = useState<string | null | undefined>();
   useEffect(() => {
     let aktiv = true;
     let adresse = '';
-    ladeBild(id).then(b => {
+    lade(id).then(b => {
       if (!aktiv) return;
       adresse = URL.createObjectURL(b);
       setUrl(adresse);
@@ -165,7 +190,7 @@ function Bild({ id, alt }: { id: string; alt: string }) {
       aktiv = false;
       if (adresse) URL.revokeObjectURL(adresse);
     };
-  }, [id]);
+  }, [id, lade]);
   if (url) return <img src={url} alt={alt} />;
   return <span className="ohne-bild">{url === null ? 'Bild fehlt' : <Icon name="image" />}</span>;
 }
@@ -235,5 +260,55 @@ export function BilderDazu({ mangel, artikel }: { mangel: Mangel; artikel: Artik
   const { darf, sende } = useApp();
   if (mangel.behobenAm || !darf('maengel', 2, artikel)) return null;
   return <BildKnoepfe frei={BILDER_JE_MANGEL - mangel.bilder.length}
-    nimm={bilder => sende('POST', `/maengel/${mangel.id}/bilder`, { bilder }, bilder.length === 1 ? 'Bild hinzugefügt' : `${bilder.length} Bilder hinzugefügt`)} />;
+    nimm={bilder => sende('POST', `/maengel/${mangel.id}/bilder`, { bilder: bilder.map(b => b.inhalt) }, bilder.length === 1 ? 'Bild hinzugefügt' : `${bilder.length} Bilder hinzugefügt`)} />;
+}
+
+// --- Prüfberichte ------------------------------------------------------
+
+const ladeBericht = (id: string) => ladeDatei(`/berichte/${id}`);
+
+/** Prüfberichte einer Prüfung: ansehen und, wenn erlaubt, entfernen. */
+export function Berichte({ pruefung: p }: { pruefung: Pruefung }) {
+  const { stand, oeffne, meldung } = useApp();
+  if (p.berichte.length === 0) return null;
+  const zeige = async (b: Pruefbericht) => {
+    if (b.art === 'jpg') return oeffne(<Dialog titel={b.name} breit><div className="inhalt"><figure className="grossbild"><Bild id={b.datei} alt={b.name} lade={ladeBericht} /></figure></div></Dialog>);
+    try {
+      ladeHerunter(b.name, await ladeBericht(b.datei), 'application/pdf');
+    } catch (err) {
+      meldung(err instanceof Error ? err.message : String(err), true);
+    }
+  };
+  return (
+    <ul className="berichte">{p.berichte.map(b => (b.entfernt
+      ? <li key={b.datei}><small className="umbruch">Prüfbericht {b.name} entfernt {zeitDe(b.entfernt.am)} von {b.entfernt.von.name}, Grund: {b.entfernt.grund}</small></li>
+      : <li key={b.datei}>
+        <Knopf icon={b.art === 'pdf' ? 'file-pdf' : 'image'} art="flach" onClick={() => void zeige(b)}><span className="umbruch">{b.name}</span></Knopf>
+        {stand.ich.admin && <Knopf icon="trash" art="flach" aria-label={`${b.name} entfernen`} onClick={() => oeffne(<BerichtWeg bericht={b} />)} />}
+      </li>))}
+    </ul>
+  );
+}
+
+function BerichtWeg({ bericht: b }: { bericht: Pruefbericht }) {
+  const { stand, sende } = useApp();
+  const [grund, setGrund] = useState('');
+  const anzahl = stand.pruefungen.filter(p => p.berichte.some(x => x.datei === b.datei)).length;
+  return (
+    <Formular titel="Prüfbericht endgültig entfernen?" knopf="Entfernen" art="gefahr" absenden={() => sende('POST', `/berichte/${b.datei}/entfernen`, { grund }, 'Prüfbericht entfernt')}>
+      <p>{b.name}{anzahl > 1 && ` hängt an ${anzahl} Prüfungen und verschwindet bei allen`}. Nur nötig, wenn es die falsche Datei ist. Der Vermerk dazu bleibt. Eine Kopie in SharePoint musst du dort selbst löschen.</p>
+      <Feld label="Grund" required autoFocus wert={grund} setze={setGrund} maxLength={500} />
+    </Formular>
+  );
+}
+
+export function BerichtNachreichen({ pruefung: p }: { pruefung: Pruefung }) {
+  const { sende } = useApp();
+  const [berichte, setBerichte] = useState<NeueDatei[]>([]);
+  return (
+    <Formular titel="Prüfbericht anhängen" knopf="Anhängen" gesperrt={berichte.length === 0} absenden={() => sende('POST', `/pruefungen/${p.id}/berichte`, { berichte }, 'Prüfbericht angehängt')}>
+      <p>{p.pruefart} vom {datumDe(p.datum)}, {p.prueferFirma}</p>
+      <BerichtWahl berichte={berichte} setze={setBerichte} />
+    </Formular>
+  );
 }

@@ -33,6 +33,8 @@ export const NAMEN: Record<string, string> = {
   an: 'An', seit: 'Seit', rueckgabeBis: 'Rückgabe bis', intervallMonate: 'Abstand in Monaten', punkt: 'Punkt', ok: 'In Ordnung', menge: 'Menge', grund: 'Grund', zeit: 'Zeit', text: 'Text',
   prueferKonto: 'Konto des Prüfers', prueferFirma: 'Firma des Prüfers', grundlage: 'Prüfgrundlage', eingetragenAm: 'Eingetragen am', eingetragenVon: 'Eingetragen von', nachtragGrund: 'Nachgetragen, weil',
   storniert: 'Storniert', fassungen: 'Frühere Fassungen', bildSummen: 'Prüfsummen der Bilder', ausgeblendet: 'Ausgeblendete Bilder', behobenEingetragenVon: 'Behebung eingetragen von', am: 'Am', konto: 'Konto', bild: 'Bild', entfernt: 'Entfernt', alt: 'Davor',
+  befaehigung: 'Befähigung am Prüftag', bestaetigt: 'Vom Prüfer bestätigt', berichte: 'Prüfberichte', datei: 'Datei', summe: 'Prüfsumme',
+  qualifikation: 'Qualifikation', beauftragtVon: 'Beauftragt durch', urkunde: 'Urkunde liegt vor',
   nummernZeigen: 'Nummern anzeigen', ausgabeZeigen: 'Ausgeben anzeigen',
 };
 
@@ -90,6 +92,7 @@ const SAMMLUNGEN: Sammlung[] = [
   { art: 'Gruppe', menge: d => d.gruppen, name: (_d, g) => g.name },
   { art: 'Benachrichtigung', menge: d => d.benachrichtigungen, name: (_d, b) => b.name, ohne: ['zuletzt'] },
   { art: 'Rolle', menge: d => d.rechte.rollen, name: (_d, r) => r.name },
+  { art: 'Befähigung', menge: d => d.rechte.befaehigungen, name: (_d, b) => `${b.name}, ${b.qualifikation}` },
   { art: 'Person', menge: d => d.rechte.personen, schluessel: 'schluessel', name: (_d, p) => p.name },
 ];
 

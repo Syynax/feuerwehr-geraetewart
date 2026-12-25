@@ -1,6 +1,6 @@
 import {
   STATUS,
-  type Artikel, type ArtikelArt, type Daten, type Fassung, type Kategorie, type Konto, type Mangel, type Material, type Pruefart, type Pruefung,
+  type Artikel, type ArtikelArt, type Daten, type Fassung, type Kategorie, type Konto, type Mangel, type Material, type Pruefart, type Pruefbericht, type Pruefung,
   type Reservierung, type Standort, type Status,
 } from '../typen';
 import {
@@ -8,7 +8,8 @@ import {
 } from './eingabe';
 import { benachrichtigungFelder, gruppeFelder } from './benachrichtigung';
 import { NACHTRAG_TAGE, artikelName, brauchtDruck, dienstStatus, durchgefallenAm, heute, istNachtrag, letztePruefung, pruefartenVon } from './fristen';
-import { BILDER_JE_MANGEL, BILD_ID } from './bildregeln';
+import { befaehigungenVon, standAm, wartetAuf } from './befaehigung';
+import { BERICHTE_JE_PRUEFUNG, BILDER_JE_MANGEL, BILD_ID } from './bildregeln';
 import { barcodesVon, mitPraefix, naechsteNummer } from './nummern';
 import { pruefeRechte } from './rollen';
 
@@ -399,13 +400,22 @@ interface Pruefangaben {
   nachtragGrund: string;
 }
 
+/** Wer sich selbst als Prüfer einträgt, bestätigt damit. Sonst muss der Prüfer es mit eigenem Konto nachholen. */
+function nachweisAngaben(d: Daten, a: Artikel, p: Pick<Pruefangaben, 'pruefer' | 'prueferKonto' | 'prueferFirma' | 'datum'>, von: Konto): Pick<Pruefung, 'befaehigung' | 'bestaetigt'> {
+  return {
+    befaehigung: p.prueferFirma ? { art: 'extern', text: '' } : standAm(befaehigungenVon(d.rechte.befaehigungen, p.prueferKonto, p.pruefer), kategorieVon(d, a), p.datum),
+    bestaetigt: p.prueferKonto && p.prueferKonto === von.konto ? { am: jetzt(), von } : null,
+  };
+}
+
 function trageEin(
-  d: Daten, a: Artikel, pruefart: Pruefart, p: Pruefangaben, { konto, name: wer }: Konto, checkliste: Pruefung['checkliste'] = [],
+  d: Daten, a: Artikel, pruefart: Pruefart, p: Pruefangaben, { konto, name: wer }: Konto, checkliste: Pruefung['checkliste'] = [], berichte: Pruefbericht[] = [],
 ): Pruefung {
   if (p.bestanden && p.druck === null && brauchtDruck(kategorieVon(d, a).art, pruefart)) throw new Eingabefehler(`Bei „${pruefart.name}“ bitte den Prüfdruck angeben.`);
   const eintrag: Pruefung = {
     id: neueId(d), artikelId: a.id, pruefartId: pruefart.id, pruefart: pruefart.name, ...p, checkliste, grundlage: pruefart.grundlage,
-    eingetragenAm: jetzt(), eingetragenVon: { konto, name: wer }, storniert: null, fassungen: [],
+    eingetragenAm: jetzt(), eingetragenVon: { konto, name: wer }, storniert: null, fassungen: [], berichte,
+    ...nachweisAngaben(d, a, p, { konto, name: wer }),
   };
   d.pruefungen.push(eintrag);
   protokolliere(d, a.id, wer, `${pruefart.name}: ${p.bestanden ? 'bestanden' : 'NICHT bestanden'} (Prüfer: ${p.pruefer}${p.prueferFirma ? `, ${p.prueferFirma}` : ''})${p.nachtragGrund ? ` – nachgetragen: ${p.nachtragGrund}` : ''}`);
@@ -430,7 +440,7 @@ function pruefangaben(roh: Roh, wer: string, alt?: Pruefung): Pruefangaben {
     datum: tag,
     nachtragGrund,
     prueferFirma,
-    prueferKonto: prueferFirma ? '' : text(roh.prueferKonto ?? (alt && alt.pruefer === roh.pruefer ? alt.prueferKonto : ''), 'Konto', { max: 200 }),
+    prueferKonto: prueferFirma ? '' : text(roh.prueferKonto || (alt && alt.pruefer === roh.pruefer ? alt.prueferKonto : ''), 'Konto', { max: 200 }),
     bestanden: janein(roh.bestanden, 'Ergebnis'),
     pruefer: text(roh.pruefer, 'Prüfer', { max: 80 }) || wer,
     druck: oderNull(roh.druck, w => zahl(w, 'Prüfdruck', 0, 100)),
@@ -455,7 +465,7 @@ function pruefeCheckliste(p: Pruefart, roh: Roh, bestanden: boolean): Pruefung['
  * Trägt eine Prüfung mit gemeinsamen Angaben für mehrere Artikel ein.
  * `auftraege` nennt genau, welcher Artikel nach welcher Prüfart geprüft wurde.
  */
-export function pruefe(d: Daten, eingabe: unknown, wer: string, konto = ''): Pruefung[] {
+export function pruefe(d: Daten, eingabe: unknown, wer: string, konto = '', berichte: NeuerBericht[] = []): Pruefung[] {
   const roh = objekt(eingabe);
   const angaben = pruefangaben(roh, wer);
   const checklisten = objekt(roh.checklisten ?? {}, 'Checklisten');
@@ -464,7 +474,7 @@ export function pruefe(d: Daten, eingabe: unknown, wer: string, konto = ''): Pru
   return auftraege.map(auftrag => {
     const a = aktiv(d, findeArtikel(d, id(auftrag.artikelId, 'Artikel')));
     const p = finde(pruefartenVon(a, kategorieVon(d, a)), id(auftrag.pruefartId, 'Prüfart'), 'Diese Prüfart');
-    return trageEin(d, a, p, angaben, { konto, name: wer }, pruefeCheckliste(p, checklisten, angaben.bestanden));
+    return trageEin(d, a, p, angaben, { konto, name: wer }, pruefeCheckliste(p, checklisten, angaben.bestanden), berichte.map(b => abgelegt(b, { konto, name: wer })));
   });
 }
 
@@ -523,8 +533,44 @@ export function aenderePruefung(d: Daten, pruefungId: number, eingabe: unknown, 
   ].filter(x => x !== false);
   if (geaendert.length === 0) return;
   const grund = pflichtgrund(roh);
-  mitKorrektur(d, findeArtikel(d, p.artikelId), () => berichtige(p, { datum: tag, pruefer, prueferKonto, prueferFirma, druck, bemerkung }, { konto, name: wer }, grund));
+  const a = findeArtikel(d, p.artikelId);
+  const von = { konto, name: wer };
+  mitKorrektur(d, a, () => berichtige(p, { datum: tag, pruefer, prueferKonto, prueferFirma, druck, bemerkung }, von, grund));
+  // Bestätigt waren die alten Angaben. Für die neuen gilt es nur, wenn der Prüfer selbst berichtigt.
+  if (p.bestaetigt) p.fassungen.at(-1)!.alt.bestaetigt = p.bestaetigt.am;
+  if (p.befaehigung) Object.assign(p, nachweisAngaben(d, a, p, von));
   protokolliere(d, p.artikelId, wer, `Eintrag berichtigt, ${p.pruefart}: ${geaendert.join('; ')}. Grund: ${grund}`);
+}
+
+/** „Ich habe diese Prüfungen durchgeführt.“ Nur für die eigenen. */
+export function bestaetige(d: Daten, eingabe: unknown, wer: string, konto = ''): void {
+  for (const p of idListe(objekt(eingabe).ids).map(i => finde(d.pruefungen, i, 'Diese Prüfung'))) {
+    if (!wartetAuf(p, konto)) throw new Eingabefehler('Eine dieser Prüfungen ist schon bestätigt oder wurde inzwischen geändert. Bitte neu öffnen.', 409);
+    p.bestaetigt = { am: jetzt(), von: { konto, name: wer } };
+    protokolliere(d, p.artikelId, wer, `Bestätigt: ${p.pruefart} vom ${tagDe(p.datum)} selbst durchgeführt`);
+  }
+}
+
+export type NeuerBericht = Pick<Pruefbericht, 'datei' | 'art' | 'name' | 'summe'>;
+const abgelegt = (b: NeuerBericht, von: Konto): Pruefbericht => ({ ...b, am: jetzt(), von, entfernt: null });
+
+export function haengeBerichteAn(d: Daten, pruefungId: number, berichte: NeuerBericht[], wer: string, konto = ''): void {
+  const p = nichtStorniert(finde(d.pruefungen, pruefungId, 'Diese Prüfung'));
+  if (berichte.length === 0) throw new Eingabefehler('Es ist keine Datei ausgewählt.');
+  if (p.berichte.length + berichte.length > BERICHTE_JE_PRUEFUNG) throw new Eingabefehler(`Höchstens ${BERICHTE_JE_PRUEFUNG} Prüfberichte je Prüfung.`, 409);
+  p.berichte.push(...berichte.map(b => abgelegt(b, { konto, name: wer })));
+  protokolliere(d, p.artikelId, wer, `Prüfbericht angehängt, ${p.pruefart} vom ${tagDe(p.datum)}: ${berichte.map(b => b.name).join(', ')}`);
+}
+
+/** Falsche Datei. Der Vermerk mit der Prüfsumme bleibt an jeder Prüfung, die Datei löscht der Aufrufer. */
+export function entferneBericht(d: Daten, datei: string, eingabe: unknown, wer: string, konto = ''): void {
+  const betroffen = d.pruefungen.filter(p => p.berichte.some(b => b.datei === datei && !b.entfernt));
+  if (betroffen.length === 0) throw new Eingabefehler('Diesen Prüfbericht gibt es nicht (mehr).', 404);
+  const grund = pflichtgrund(objekt(eingabe));
+  for (const p of betroffen) {
+    p.berichte = p.berichte.map(b => (b.datei === datei ? { ...b, entfernt: { am: jetzt(), von: { konto, name: wer }, grund } } : b));
+    protokolliere(d, p.artikelId, wer, `Prüfbericht entfernt, ${p.pruefart} vom ${tagDe(p.datum)}: ${grund}`);
+  }
 }
 
 // --- Schlauchpflege ----------------------------------------------------
@@ -536,7 +582,7 @@ const SCHRITTE = ['schmutzig', 'gewaschen', 'einlagern'] as const;
  * "gewaschen" trägt die Prüfungen ohne feste Frist (Druckprüfung bei jeder
  * Wäsche) gleich mit ein. Schläuche aus `durchgefallen` werden dabei defekt.
  */
-export function schlauchpflege(d: Daten, eingabe: unknown, wer: string, konto = ''): void {
+export function schlauchpflege(d: Daten, eingabe: unknown, wer: string, konto = '', berichte: NeuerBericht[] = []): void {
   const roh = objekt(eingabe);
   const schritt = auswahl(roh.schritt, 'Schritt', SCHRITTE);
   const ids = idListe(roh.ids);
@@ -574,7 +620,7 @@ export function schlauchpflege(d: Daten, eingabe: unknown, wer: string, konto = 
       const arten = pruefartenVon(a, kategorieVon(d, a)).filter(p => p.intervallMonate === 0);
       if (arten.length === 0 && !bestanden) meldeMangelAn(d, a, 'Druckprüfung nicht bestanden', angaben.pruefer, angaben.datum, { konto, name: wer });
       for (const p of arten) {
-        trageEin(d, a, p, { ...angaben, bestanden }, { konto, name: wer });
+        trageEin(d, a, p, { ...angaben, bestanden }, { konto, name: wer }, [], berichte.map(b => abgelegt(b, { konto, name: wer })));
       }
     }
     return;
@@ -1031,6 +1077,21 @@ export function pruefeDaten(eingabe: unknown): Daten {
         return { am: zeitstempel(s.am), von: konto(s.von), grund: text(s.grund, 'Grund', { max: 500 }) };
       }),
       fassungen: fassungen(p.fassungen),
+      // Alles Folgende fehlt bis Version 1.15.0.
+      befaehigung: oderNull(p.befaehigung, x => {
+        const b = objekt(x, 'Befähigung');
+        return { art: auswahl(b.art, 'Befähigung', ['gueltig', 'ungueltig', 'fehlt', 'extern'] as const), text: text(b.text, 'Befähigung', lang) };
+      }),
+      bestaetigt: oderNull(p.bestaetigt, x => { const b = objekt(x, 'Bestätigung'); return { am: zeitstempel(b.am), von: konto(b.von) }; }),
+      berichte: liste(p.berichte ?? [], 'Prüfberichte').map(x => {
+        const b = objekt(x, 'Prüfbericht');
+        const [datei, summe] = [text(b.datei, 'Prüfbericht'), text(b.summe, 'Prüfsumme')];
+        if (!BILD_ID.test(datei) || !/^[0-9a-f]{64}$/.test(summe)) throw new Eingabefehler('Ein Prüfbericht ist falsch eingetragen.');
+        return {
+          datei, summe, art: auswahl(b.art, 'Prüfbericht', ['pdf', 'jpg'] as const), name: text(b.name, 'Prüfbericht'), am: zeitstempel(b.am), von: konto(b.von),
+          entfernt: oderNull(b.entfernt, y => { const e = objekt(y, 'Prüfbericht'); return { am: zeitstempel(e.am), von: konto(e.von), grund: text(e.grund, 'Grund', { max: 500 }) }; }),
+        };
+      }),
     };
   });
   const pruefungIds = new Set(pruefungen.map(p => p.id));
