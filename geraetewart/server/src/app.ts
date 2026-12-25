@@ -1,20 +1,25 @@
 import compression from 'compression';
-import express, { type Response } from 'express';
+import express, { type Request, type Response } from 'express';
 import helmet from 'helmet';
 import path from 'path';
-import { angemeldetAls, erzeugeToken, istSupervisor, loginBremse, pruefeAnmeldedaten, requireAuth } from './auth';
+import { erzeugeToken, identitaet, istSupervisor, loginSchluessel, loginBremse, pruefeAnmeldedaten, requireAuth } from './auth';
 import { ANMELDE_MODUS, BENUTZER, FEUERWEHR, PUBLIC_DIR } from './config';
 import { dienstName, loescheBenachrichtigung, loescheGruppe, speichereBenachrichtigung, speichereGruppe } from './domain/benachrichtigung';
 import * as bestand from './domain/bestand';
-import { Eingabefehler, id, liste, objekt } from './domain/eingabe';
-import { artikelAnsichten, heute, kennzahlen } from './domain/fristen';
+import { Eingabefehler, id, idListe, liste, objekt } from './domain/eingabe';
+import { heute } from './domain/fristen';
 import { importiere } from './domain/importieren';
+import { stufe, type Bereich, type Ich } from './domain/rechte';
+import * as rollen from './domain/rollen';
+import { sichtbarerStand, stufeBei } from './domain/sicht';
+import { istHaAdmin, ladeHaBenutzer } from './haBenutzer';
 import { ladeZiele, nachrichtenMoeglich, sendeTest } from './haNachrichten';
 import { sharepoint } from './sharepoint';
 import { aendere, ersetze, lade } from './speicher';
-import type { Daten } from './typen';
+import type { Daten, PersonAnsicht, RechteAnsicht, Stand } from './typen';
 import { asyncHandler } from './utils/asyncHandler';
 import { sperrText } from './utils/bremse';
+import { DatenDefektError } from './utils/fileStore';
 import { beispielBestand } from './vorlagen';
 
 export const app = express();
@@ -51,11 +56,11 @@ app.get('/api/health', (_req, res) => {
 });
 
 app.get('/api/sitzung', (req, res) => {
-  const name = angemeldetAls(req);
+  const person = identitaet(req);
   res.json({
     feuerwehr: FEUERWEHR,
-    angemeldet: name !== null,
-    benutzer: name ?? '',
+    angemeldet: person !== null,
+    benutzer: person?.name ?? '',
     // Ohne Benutzer kommt niemand rein – das soll die Anmeldemaske erklären.
     benutzerFehlen: ANMELDE_MODUS !== 'aus' && BENUTZER.length === 0,
   });
@@ -84,113 +89,206 @@ app.use('/api', requireAuth, express.json({ limit: '30mb' }), api);
 const wer = (res: Response): string => res.locals.wer as string;
 const nr = (roh: string): number => id(Number(roh));
 
-/** Alles, was die Oberfläche für ihre Listen braucht. */
-api.get('/stand', asyncHandler(async (_req, res) => {
-  const d = await lade();
-  const artikel = artikelAnsichten(d, heute());
-  res.json({
-    heute: heute(),
-    kategorien: d.kategorien,
-    standorte: d.standorte,
-    artikel,
-    maengel: d.maengel,
-    pruefungen: d.pruefungen,
-    material: d.material,
-    reservierungen: d.reservierungen,
-    gruppen: d.gruppen,
-    benachrichtigungen: d.benachrichtigungen,
-    sharepoint: sharepoint.eingerichtet,
-    kennzahlen: kennzahlen(artikel, d.material, heute()),
-  });
-}));
+const schluessel = (res: Response): string => res.locals.schluessel as string;
 
-/** Lebenslauf eines Artikels. */
-api.get('/artikel/:id/verlauf', asyncHandler(async (req, res) => {
-  const d = await lade();
-  const aid = nr(req.params.id);
-  res.json(d.verlauf.filter(v => v.artikelId === aid).reverse());
-}));
-
-type Aktion = (d: Daten, body: unknown, wer: string, id: number) => unknown;
-const aktion = (fn: Aktion) => asyncHandler(async (req, res) => {
-  const zielId = req.params.id === undefined ? 0 : nr(req.params.id);
-  res.json((await aendere(d => fn(d, req.body, wer(res), zielId))) ?? { ok: true });
-});
-
-api.post('/artikel', aktion((d, b, w) => bestand.legeArtikelAn(d, b, w)));
-api.post('/artikel/serie', aktion((d, b, w) => bestand.legeSerieAn(d, b, w)));
-api.put('/artikel/:id', aktion((d, b, w, i) => bestand.aendereArtikel(d, i, b, w)));
-api.delete('/artikel/:id', aktion((d, _b, _w, i) => bestand.loescheArtikel(d, i)));
-api.post('/artikel/:id/reaktivieren', aktion((d, _b, w, i) => bestand.reaktiviere(d, i, w)));
-api.post('/ausgeben', aktion((d, b, w) => bestand.gebeAus(d, b, w)));
-api.post('/rueckgabe', aktion((d, b, w) => bestand.nimmZurueck(d, b, w)));
-api.post('/umlagern', aktion((d, b, w) => bestand.lagereUm(d, b, w)));
-api.post('/ausmustern', aktion((d, b, w) => bestand.mustereAus(d, b, w)));
-api.post('/pruefungen', aktion((d, b, w) => bestand.pruefe(d, b, w)));
-api.delete('/pruefungen/:id', aktion((d, _b, w, i) => bestand.loeschePruefung(d, i, w)));
-api.post('/schlauchpflege', aktion((d, b, w) => bestand.schlauchpflege(d, b, w)));
-api.post('/maengel', aktion((d, b, w) => bestand.meldeMangel(d, b, w)));
-api.post('/maengel/:id/beheben', aktion((d, b, w, i) => bestand.behebeMangel(d, i, b, w)));
-api.post('/standorte', aktion((d, b) => bestand.speichereStandort(d, null, b)));
-api.put('/standorte/:id', aktion((d, b, _w, i) => bestand.speichereStandort(d, i, b)));
-api.delete('/standorte/:id', aktion((d, _b, _w, i) => bestand.loescheStandort(d, i)));
-api.post('/material', aktion((d, b) => bestand.speichereMaterial(d, null, b)));
-api.put('/material/:id', aktion((d, b, _w, i) => bestand.speichereMaterial(d, i, b)));
-api.delete('/material/:id', aktion((d, _b, _w, i) => bestand.loescheMaterial(d, i)));
-api.post('/material/:id/buchen', aktion((d, b, w, i) => bestand.bucheMaterial(d, i, b, w)));
-api.post('/reservierungen', aktion((d, b, w) => bestand.reserviere(d, b, w)));
-api.delete('/reservierungen/:id', aktion((d, _b, _w, i) => bestand.loescheReservierung(d, i)));
-api.post('/kategorien', aktion((d, b) => bestand.speichereKategorie(d, null, b)));
-api.put('/kategorien/:id', aktion((d, b, _w, i) => bestand.speichereKategorie(d, i, b)));
-api.delete('/kategorien/:id', aktion((d, _b, _w, i) => bestand.loescheKategorie(d, i)));
-
-api.get('/sicherung', asyncHandler(async (_req, res) => {
-  res.json(await lade());
-}));
-
+/**
+ * Steht vor allem anderen: Ist der jetzige Bestand beschädigt, hilft nur noch die Sicherung.
+ * Wer Administrator ist, lässt sich dann nicht nachlesen – es bleiben die von Home Assistant.
+ */
 api.post('/sicherung', asyncHandler(async (req, res) => {
+  const person = { schluessel: schluessel(res), name: wer(res) };
+  const alt = await lade().catch(err => {
+    if (err instanceof DatenDefektError) return null;
+    throw err;
+  });
+  const haAdmin = await istHaAdmin(person.schluessel);
+  if (!(alt ? rollen.ichVon(alt.rechte, person.schluessel, haAdmin).admin : haAdmin)) throw new Eingabefehler('Dafür fehlt dir das Recht.', 403);
   const neu = bestand.pruefeDaten(req.body);
+  rollen.rechteNachEinspielen(alt, neu, person);
   await ersetze(neu);
   console.log(`Sicherung eingespielt: ${neu.artikel.length} Artikel`);
   res.json({ artikel: neu.artikel.length });
 }));
 
-api.get('/sharepoint', asyncHandler(async (_req, res) => {
+// --- Rechte ------------------------------------------------------------
+
+/** Wer seit dem Start da war – so findet der Administrator auch Personen, die Home Assistant nicht verrät. */
+const gesehen = new Map<string, string>();
+
+api.use(asyncHandler(async (_req, res, next) => {
+  if (schluessel(res) && gesehen.size < 500) gesehen.set(schluessel(res), wer(res));
+  if ((await lade()).rechte.aktiv) res.locals.immerAdmin = await istHaAdmin(schluessel(res));
+  next();
+}));
+
+const ich = (d: Daten, res: Response): Ich => rollen.ichVon(d.rechte, schluessel(res), res.locals.immerAdmin === true);
+
+interface Anfrage { d: Daten; ich: Ich; body: unknown; id: number; schluessel: string }
+type Regel = (a: Anfrage) => boolean;
+
+/** Jeder Endpunkt nennt seine Regel; ohne sie lässt er sich gar nicht anlegen. */
+function verlange(a: Anfrage, regel: Regel): void {
+  // Auch bei Unbekanntem dieselbe Antwort, sonst verriete sie, was es gibt.
+  if (!a.ich.admin && !regel(a)) throw new Eingabefehler('Dafür fehlt dir das Recht.', 403);
+}
+
+const nurAdmin: Regel = () => false;
+const ab = (bereich: Bereich, n: number): Regel => a => stufe(a.ich, bereich) >= n;
+/** Das Recht muss bei jedem betroffenen Artikel gelten. */
+const abBei = (bereich: Bereich, n: number, welche: (a: Anfrage) => unknown[]): Regel => a =>
+  welche(a).every(aid => stufeBei(a.d, a.ich, bereich, a.d.artikel.find(x => x.id === aid)) >= n);
+const ausPfad = (a: Anfrage) => [a.id];
+const ausListe = (a: Anfrage) => idListe(objekt(a.body).ids);
+const inKategorie = (n: number): Regel => a => stufeBei(a.d, a.ich, 'bestand', { kategorieId: Number(objekt(a.body).kategorieId) }) >= n;
+
+const anfrage = (d: Daten, req: Request, res: Response): Anfrage => ({
+  d, ich: ich(d, res), body: req.body, id: req.params.id === undefined ? 0 : nr(req.params.id), schluessel: schluessel(res),
+});
+
+/** Für alles, was den Bestand nicht über `aktion` ändert. */
+const mitRecht = (regel: Regel, fn: (req: Request, res: Response, d: Daten) => Promise<void>) => asyncHandler(async (req, res) => {
+  const d = await lade();
+  verlange(anfrage(d, req, res), regel);
+  await fn(req, res, d);
+});
+
+type Aktion = (d: Daten, body: unknown, wer: string, id: number, schluessel: string) => unknown;
+const aktion = (regel: Regel, fn: Aktion) => asyncHandler(async (req, res) => {
+  const ergebnis = await aendere(d => {
+    const a = anfrage(d, req, res);
+    verlange(a, regel);
+    return fn(d, req.body, wer(res), a.id, a.schluessel);
+  });
+  // Nur die ID: Das ganze Objekt könnte Verborgenes enthalten, etwa Namen.
+  const neu = (ergebnis as { id?: number } | undefined)?.id;
+  res.json(neu === undefined ? { ok: true } : { id: neu });
+});
+
+// --- Bestand -----------------------------------------------------------
+
+/** Alles, was die Oberfläche für ihre Listen braucht – und die Person sehen darf. */
+api.get('/stand', asyncHandler(async (_req, res) => {
+  const d = await lade();
+  const i = ich(d, res);
+  const stand: Stand = {
+    ...sichtbarerStand(d, i, schluessel(res), heute()), rechteAktiv: d.rechte.aktiv, sharepoint: i.admin && sharepoint.eingerichtet,
+  };
+  res.json(stand);
+}));
+
+/** Lebenslauf eines Artikels. Darin steht alles im Klartext, auch Namen – also nur, wer das alles auch sonst sieht. */
+const verlaufSichtbar: Regel = a => abBei('ausgabe', 1, ausPfad)(a) && abBei('pruefungen', 2, ausPfad)(a) && abBei('maengel', 1, ausPfad)(a);
+api.get('/artikel/:id/verlauf', mitRecht(verlaufSichtbar, async (req, res, d) => {
+  const aid = nr(req.params.id);
+  res.json(d.verlauf.filter(v => v.artikelId === aid).reverse());
+}));
+
+api.post('/artikel', aktion(inKategorie(3), (d, b, w) => bestand.legeArtikelAn(d, b, w)));
+api.post('/artikel/serie', aktion(inKategorie(3), (d, b, w) => { bestand.legeSerieAn(d, b, w); }));
+// Beim Wechsel der Kategorie zählt die alte wie die neue.
+api.put('/artikel/:id', aktion(a => abBei('bestand', 3, ausPfad)(a) && inKategorie(3)(a), (d, b, w, i) => bestand.aendereArtikel(d, i, b, w)));
+api.delete('/artikel/:id', aktion(abBei('bestand', 4, ausPfad), (d, _b, _w, i) => bestand.loescheArtikel(d, i)));
+api.post('/artikel/:id/reaktivieren', aktion(abBei('bestand', 3, ausPfad), (d, _b, w, i) => bestand.reaktiviere(d, i, w)));
+api.post('/ausgeben', aktion(abBei('ausgabe', 2, ausListe), (d, b, w) => bestand.gebeAus(d, b, w)));
+api.post('/rueckgabe', aktion(abBei('ausgabe', 2, ausListe), (d, b, w) => bestand.nimmZurueck(d, b, w)));
+api.post('/umlagern', aktion(abBei('bestand', 2, ausListe), (d, b, w) => bestand.lagereUm(d, b, w)));
+api.post('/ausmustern', aktion(abBei('bestand', 3, ausListe), (d, b, w) => bestand.mustereAus(d, b, w)));
+api.post('/pruefungen', aktion(abBei('pruefungen', 3, a => liste(objekt(a.body).auftraege, 'Auswahl').map(x => objekt(x, 'Auswahl').artikelId)),
+  (d, b, w) => { bestand.pruefe(d, b, w); }));
+api.delete('/pruefungen/:id', aktion(abBei('pruefungen', 4, a => [a.d.pruefungen.find(p => p.id === a.id)?.artikelId]),
+  (d, _b, w, i) => bestand.loeschePruefung(d, i, w)));
+api.post('/schlauchpflege', aktion(a => abBei('pflege', objekt(a.body).schritt === 'schmutzig' ? 2 : 3, ausListe)(a),
+  (d, b, w) => bestand.schlauchpflege(d, b, w)));
+api.post('/maengel', aktion(abBei('maengel', 2, a => [objekt(a.body).artikelId]), (d, b, w) => bestand.meldeMangel(d, b, w)));
+api.post('/maengel/:id/beheben', aktion(abBei('maengel', 3, a => [a.d.maengel.find(m => m.id === a.id)?.artikelId]),
+  (d, b, w, i) => bestand.behebeMangel(d, i, b, w)));
+api.post('/standorte', aktion(ab('standorte', 2), (d, b) => bestand.speichereStandort(d, null, b)));
+api.put('/standorte/:id', aktion(ab('standorte', 2), (d, b, _w, i) => bestand.speichereStandort(d, i, b)));
+api.delete('/standorte/:id', aktion(ab('standorte', 2), (d, _b, _w, i) => bestand.loescheStandort(d, i)));
+api.post('/material', aktion(ab('material', 3), (d, b) => bestand.speichereMaterial(d, null, b)));
+api.put('/material/:id', aktion(ab('material', 3), (d, b, _w, i) => bestand.speichereMaterial(d, i, b)));
+api.delete('/material/:id', aktion(ab('material', 3), (d, _b, _w, i) => bestand.loescheMaterial(d, i)));
+api.post('/material/:id/buchen', aktion(ab('material', 2), (d, b, w, i) => bestand.bucheMaterial(d, i, b, w)));
+api.post('/reservierungen', aktion(ab('kalender', 2), (d, b, w, _i, s) => bestand.reserviere(d, b, w, s)));
+api.delete('/reservierungen/:id', aktion(a => ab('kalender', 3)(a)
+  || (ab('kalender', 2)(a) && a.schluessel !== '' && a.d.reservierungen.find(r => r.id === a.id)?.angelegtVon === a.schluessel),
+(d, _b, _w, i) => bestand.loescheReservierung(d, i)));
+api.post('/kategorien', aktion(ab('einstellungen', 1), (d, b) => bestand.speichereKategorie(d, null, b)));
+api.put('/kategorien/:id', aktion(ab('einstellungen', 1), (d, b, _w, i) => bestand.speichereKategorie(d, i, b)));
+api.delete('/kategorien/:id', aktion(ab('einstellungen', 1), (d, _b, _w, i) => bestand.loescheKategorie(d, i)));
+
+// --- Personen und Rechte -----------------------------------------------
+
+api.get('/rechte', mitRecht(nurAdmin, async (_req, res, d) => {
+  const ha = await ladeHaBenutzer();
+  const bekannt = new Map([...gesehen].map(([s, name]) => [s, { name, haAdmin: false }]));
+  // Mit eigener Anmeldung auch unter Home Assistant zählt nur diese.
+  if (ANMELDE_MODUS !== 'immer') for (const u of ha ?? []) bekannt.set(`ha:${u.id}`, { name: u.name, haAdmin: u.admin });
+  for (const b of BENUTZER) bekannt.set(loginSchluessel(b.name), { name: b.name, haAdmin: false });
+  if (schluessel(res) && !bekannt.has(schluessel(res))) bekannt.set(schluessel(res), { name: wer(res), haAdmin: false });
+
+  const personen: PersonAnsicht[] = [...bekannt].map(([s, { name, haAdmin }]) => {
+    const p = d.rechte.personen.find(x => x.schluessel === s);
+    return { schluessel: s, name, haAdmin, admin: p?.admin ?? false, rollenIds: p?.rollenIds ?? [], unbekannt: false };
+  });
+  for (const p of d.rechte.personen) if (!bekannt.has(p.schluessel)) personen.push({ ...p, haAdmin: false, unbekannt: true });
+  const antwort: RechteAnsicht = {
+    ...d.rechte, rollen: d.rechte.rollen.length > 0 ? d.rechte.rollen : rollen.standardRollen(d.kategorien),
+    personen: personen.sort((a, b) => a.name.localeCompare(b.name, 'de')), ich: schluessel(res), haLesbar: ha !== null,
+  };
+  res.json(antwort);
+}));
+const rechteAktion = (fn: Aktion) => aktion(nurAdmin, (d, ...rest) => { rollen.richteEin(d); return fn(d, ...rest); });
+api.put('/rechte', rechteAktion((d, b, w, _i, s) => rollen.schalteRechte(d, b, { schluessel: s, name: w })));
+api.put('/rechte/personen', rechteAktion((d, b) => rollen.speicherePerson(d, b)));
+api.post('/rechte/rollen', rechteAktion((d, b) => rollen.speichereRolle(d, null, b)));
+api.put('/rechte/rollen/:id', rechteAktion((d, b, _w, i) => rollen.speichereRolle(d, i, b)));
+api.delete('/rechte/rollen/:id', rechteAktion((d, _b, _w, i) => rollen.loescheRolle(d, i)));
+
+// --- Sicherung, Import, Nachrichten ------------------------------------
+
+api.get('/sicherung', mitRecht(nurAdmin, async (_req, res, d) => {
+  res.json(d);
+}));
+
+api.get('/sharepoint', mitRecht(nurAdmin, async (_req, res) => {
   res.json(await sharepoint.status());
 }));
-api.post('/sharepoint/hochladen', asyncHandler(async (_req, res) => {
+api.post('/sharepoint/hochladen', mitRecht(nurAdmin, async (_req, res) => {
   res.json(await sharepoint.jetzt());
 }));
 
 /** Zeigt, was ein Import täte, ohne etwas zu speichern. */
-api.post('/import/vorschau', asyncHandler(async (req, res) => {
-  res.json(importiere(structuredClone(await lade()), req.body, wer(res)));
+api.post('/import/vorschau', mitRecht(nurAdmin, async (req, res, d) => {
+  res.json(importiere(d, req.body, wer(res)));
 }));
 
-api.post('/import', asyncHandler(async (req, res) => {
+api.post('/import', mitRecht(nurAdmin, async (req, res) => {
   const ergebnis = await aendere(d => importiere(d, req.body, wer(res)), true);
   console.log(`Import: ${ergebnis.neu} Artikel neu, ${ergebnis.vorhanden} schon vorhanden`);
   res.json(ergebnis);
 }));
 
-api.get('/benachrichtigungen/ziele', asyncHandler(async (_req, res) => {
+api.get('/benachrichtigungen/ziele', mitRecht(ab('einstellungen', 1), async (_req, res) => {
   res.json({ moeglich: nachrichtenMoeglich(), ziele: nachrichtenMoeglich() ? await ladeZiele() : [] });
 }));
-api.post('/benachrichtigungen/test', asyncHandler(async (req, res) => {
+api.post('/benachrichtigungen/test', mitRecht(ab('einstellungen', 1), async (req, res) => {
   await sendeTest([...new Set(liste(objekt(req.body).dienste, 'Geräte').map(dienstName))]);
   res.json({ ok: true });
 }));
-api.post('/gruppen', aktion((d, b) => speichereGruppe(d, null, b)));
-api.put('/gruppen/:id', aktion((d, b, _w, i) => speichereGruppe(d, i, b)));
-api.delete('/gruppen/:id', aktion((d, _b, _w, i) => loescheGruppe(d, i)));
-api.post('/benachrichtigungen', aktion((d, b) => speichereBenachrichtigung(d, null, b)));
-api.put('/benachrichtigungen/:id', aktion((d, b, _w, i) => speichereBenachrichtigung(d, i, b)));
-api.delete('/benachrichtigungen/:id', aktion((d, _b, _w, i) => loescheBenachrichtigung(d, i)));
+api.post('/gruppen', aktion(ab('einstellungen', 1), (d, b) => speichereGruppe(d, null, b)));
+api.put('/gruppen/:id', aktion(ab('einstellungen', 1), (d, b, _w, i) => speichereGruppe(d, i, b)));
+api.delete('/gruppen/:id', aktion(ab('einstellungen', 1), (d, _b, _w, i) => loescheGruppe(d, i)));
+api.post('/benachrichtigungen', aktion(ab('einstellungen', 1), (d, b) => speichereBenachrichtigung(d, null, b)));
+api.put('/benachrichtigungen/:id', aktion(ab('einstellungen', 1), (d, b, _w, i) => speichereBenachrichtigung(d, i, b)));
+api.delete('/benachrichtigungen/:id', aktion(ab('einstellungen', 1), (d, _b, _w, i) => loescheBenachrichtigung(d, i)));
 
 /** Nur solange nichts erfasst ist – echte Daten kann das nie überschreiben. */
-api.post('/beispieldaten', aktion(d => {
+api.post('/beispieldaten', aktion(nurAdmin, d => {
   if (d.artikel.length > 0) throw new Eingabefehler('Es sind schon Artikel erfasst.', 409);
-  Object.assign(d, beispielBestand());
+  const neu = beispielBestand();
+  rollen.uebernimmRechte(d, neu);
+  Object.assign(d, neu);
 }));
 
 api.use((_req, res) => {

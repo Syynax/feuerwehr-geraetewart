@@ -46,12 +46,12 @@ test('Ein nachgemachter Ingress-Header hebelt die Anmeldung nicht aus', async ()
 });
 
 test('Anfragen vom Supervisor brauchen keine Anmeldung und bringen den Namen mit', async () => {
-  const { angemeldetAls } = await import('./auth');
+  const { identitaet } = await import('./auth');
   const anfrage = (remoteAddress: string) => ({
-    socket: { remoteAddress }, headers: { 'x-remote-user-display-name': Buffer.from('Jörg', 'utf-8').toString('latin1') },
+    socket: { remoteAddress }, headers: { 'x-remote-user-id': 'abc123', 'x-remote-user-display-name': Buffer.from('Jörg', 'utf-8').toString('latin1') },
   }) as unknown as Request;
-  assert.equal(angemeldetAls(anfrage('172.30.32.2')), 'Jörg');
-  assert.equal(angemeldetAls(anfrage('192.168.1.5')), null);
+  assert.deepEqual(identitaet(anfrage('172.30.32.2')), { name: 'Jörg', schluessel: 'ha:abc123' });
+  assert.equal(identitaet(anfrage('192.168.1.5')), null);
 });
 
 test('Anmelden: falsches und richtiges Passwort', async () => {

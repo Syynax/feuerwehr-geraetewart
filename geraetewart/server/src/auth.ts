@@ -92,30 +92,45 @@ export function anmeldungNoetig(req: Request): boolean {
   return !(ANMELDE_MODUS === 'nur_direktzugriff' && istSupervisor(req.socket.remoteAddress));
 }
 
-/** Name des in Home Assistant angemeldeten Benutzers, vom Supervisor mitgeschickt. */
-function haBenutzer(req: Request): string {
-  if (!istSupervisor(req.socket.remoteAddress)) return '';
+export interface Identitaet {
+  /** Anzeigename, kann leer sein. */
+  name: string;
+  /** Woran die Rechte hängen: "ha:<ID>" oder "login:<Benutzername>". Leer, wenn unbekannt ist, wer da ist. */
+  schluessel: string;
+}
+
+export const loginSchluessel = (name: string): string => `login:${name.toLowerCase()}`;
+
+/** In Home Assistant angemeldeter Benutzer, vom Supervisor mitgeschickt. */
+function haIdentitaet(req: Request): Identitaet {
+  if (!istSupervisor(req.socket.remoteAddress)) return { name: '', schluessel: '' };
   const kopf = req.headers['x-remote-user-display-name'] ?? req.headers['x-remote-user-name'];
-  // Node liest Header als latin1, der Supervisor schickt UTF-8.
-  return typeof kopf === 'string' ? Buffer.from(kopf, 'latin1').toString('utf-8').trim().slice(0, 80) : '';
+  const id = req.headers['x-remote-user-id'];
+  return {
+    // Node liest Header als latin1, der Supervisor schickt UTF-8.
+    name: typeof kopf === 'string' ? Buffer.from(kopf, 'latin1').toString('utf-8').trim().slice(0, 80) : '',
+    // Ein doppelt gesetzter Kopf käme als "a, b" an und zählt nicht.
+    schluessel: typeof id === 'string' && /^[\w-]{1,100}$/.test(id) ? `ha:${id}` : '',
+  };
 }
 
 /** Wer stellt die Anfrage? null = nicht angemeldet. */
-export function angemeldetAls(req: Request): string | null {
+export function identitaet(req: Request): Identitaet | null {
   const kopf = req.headers.authorization;
   const name = pruefeToken(kopf?.startsWith('Bearer ') ? kopf.slice(7).trim() : undefined);
-  if (name) return name;
-  return anmeldungNoetig(req) ? null : haBenutzer(req);
+  if (name) return { name, schluessel: loginSchluessel(name) };
+  return anmeldungNoetig(req) ? null : haIdentitaet(req);
 }
 
 export const loginBremse = erzeugeBremse(10, 15 * 60 * 1000);
 
 export function requireAuth(req: Request, res: Response, next: NextFunction): void {
-  const name = angemeldetAls(req);
-  if (name === null) {
+  const person = identitaet(req);
+  if (person === null) {
     res.status(401).json({ error: 'Nicht angemeldet' });
     return;
   }
-  res.locals.wer = name || 'Unbekannt';
+  res.locals.wer = person.name || 'Unbekannt';
+  res.locals.schluessel = person.schluessel;
   next();
 }

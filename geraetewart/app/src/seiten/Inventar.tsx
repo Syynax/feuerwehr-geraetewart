@@ -14,15 +14,18 @@ export function exportiere(stand: Stand, artikel: ArtikelAnsicht[], name: string
     artikel.map(a => {
       const t = termine(a).at(0);
       return [a.bezeichnung, a.nummer, stand.kategorien.find(k => k.id === a.kategorieId)!.name, STATUS_NAME[a.status],
-        standortName(stand, a.standortId), a.fach, a.ausgabe?.an ?? '', a.laenge, a.hersteller, a.seriennummer, a.baujahr, a.barcode,
+        standortName(stand, a.standortId), a.fach, a.ausgabe ? a.ausgabe.an || 'ja' : '', a.laenge, a.hersteller, a.seriennummer, a.baujahr, a.barcode,
         t?.name ?? '', t ? (t.datum ? datumDe(t.datum) : 'nie geprüft') : '', a.bemerkung];
     }));
 }
 
 /** Bestandsliste – dieselbe Seite für Schläuche und Geräte. */
 export function Inventar({ art }: { art: ArtikelArt }) {
-  const { stand, oeffne, oeffneAkte, tue, gehe } = useApp();
+  const { stand, darf, oeffne, oeffneAkte, tue, gehe } = useApp();
   const schlauch = art === 'schlauch';
+  const mitTermin = darf.irgendwo('pruefungen', 1, art);
+  const waehlbar = darf.irgendwo('bestand', 2, art) || darf.irgendwo('ausgabe', 2, art) || darf.irgendwo('pruefungen', 3, art)
+    || (schlauch && darf.irgendwo('pflege', 2, art));
   const [suche, setSuche] = useState('');
   const [kategorie, setKategorie] = useState('');
   const [standort, setStandort] = useState('');
@@ -45,9 +48,9 @@ export function Inventar({ art }: { art: ArtikelArt }) {
 
   return (
     <Seite titel={titel} aktionen={<>
-      {schlauch && <span className="nur-breit"><Knopf icon="droplet" onClick={() => gehe('pflege')}>Schlauchpflege</Knopf></span>}
+      {schlauch && darf.irgendwo('pflege', 1, art) && <span className="nur-breit"><Knopf icon="droplet" onClick={() => gehe('pflege')}>Schlauchpflege</Knopf></span>}
       <Knopf icon="file-csv" aria-label="Excel-Liste" onClick={() => exportiere(stand, liste, titel.toLowerCase())}><span className="nur-breit">Excel-Liste</span></Knopf>
-      <Knopf icon="plus" art="haupt" onClick={() => oeffne(<ArtikelFormular art={art} />)}>Anlegen</Knopf>
+      {darf.irgendwo('bestand', 3, art) && <Knopf icon="plus" art="haupt" onClick={() => oeffne(<ArtikelFormular art={art} />)}>Anlegen</Knopf>}
     </>}>
       <div className={`filter ${filterOffen ? 'offen' : ''}`}>
         <input type="search" placeholder="Suchen …" aria-label="Suchen" value={suche} onChange={e => setSuche(e.target.value)} />
@@ -75,15 +78,15 @@ export function Inventar({ art }: { art: ArtikelArt }) {
         <div className="sammelleiste" role="toolbar" aria-label="Auswahl">
           <strong>{gewaehlt.length} gewählt</strong>
           {status !== 'ausgemustert' && <>
-            {schlauch && <Knopf icon="droplet" onClick={async () => {
+            {schlauch && darf('pflege', 2, ...gewaehlt) && <Knopf icon="droplet" onClick={async () => {
               if (await tue('POST', '/schlauchpflege', { schritt: 'schmutzig', ids: auswahl.gewaehlt }, 'Zum Waschen gemeldet')) fertig();
             }}><span className="nur-breit">Zum Waschen</span><span className="nur-schmal">Waschen</span></Knopf>}
-            <Knopf icon="clipboard-check" onClick={() => oeffne(<PruefFormular artikel={gewaehlt} fertig={fertig} />)}>Prüfen</Knopf>
-            <Knopf icon="right-left" onClick={() => oeffne(<UmlagernFormular artikel={gewaehlt} fertig={fertig} />)}>Umlagern</Knopf>
-            <Knopf icon="user" onClick={() => oeffne(<AusgebenFormular artikel={gewaehlt} fertig={fertig} />)}>Ausgeben</Knopf>
-            <Knopf icon="box-archive" onClick={() => oeffne(<AusmusternFormular artikel={gewaehlt} fertig={fertig} />)}>Ausmustern</Knopf>
+            {darf('pruefungen', 3, ...gewaehlt) && <Knopf icon="clipboard-check" onClick={() => oeffne(<PruefFormular artikel={gewaehlt} fertig={fertig} />)}>Prüfen</Knopf>}
+            {darf('bestand', 2, ...gewaehlt) && <Knopf icon="right-left" onClick={() => oeffne(<UmlagernFormular artikel={gewaehlt} fertig={fertig} />)}>Umlagern</Knopf>}
+            {darf('ausgabe', 2, ...gewaehlt) && <Knopf icon="user" onClick={() => oeffne(<AusgebenFormular artikel={gewaehlt} fertig={fertig} />)}>Ausgeben</Knopf>}
+            {darf('bestand', 3, ...gewaehlt) && <Knopf icon="box-archive" onClick={() => oeffne(<AusmusternFormular artikel={gewaehlt} fertig={fertig} />)}>Ausmustern</Knopf>}
           </>}
-          <Knopf icon="qrcode" onClick={() => oeffne(<Etiketten artikel={gewaehlt} />)}>Etiketten</Knopf>
+          {darf('bestand', 3, ...gewaehlt) && <Knopf icon="qrcode" onClick={() => oeffne(<Etiketten artikel={gewaehlt} />)}>Etiketten</Knopf>}
           <Knopf icon="xmark" art="flach" aria-label="Auswahl aufheben" onClick={fertig} />
         </div>
       )}
@@ -94,15 +97,15 @@ export function Inventar({ art }: { art: ArtikelArt }) {
           <div className="karte tabelle">
             <table>
               <thead><tr>
-                <th className="wahl"><WahlFeld label="Alle wählen" text="Alle wählen" wert={auswahl.alle} setze={auswahl.schalteAlle} /></th>
-                <th>Name</th><th>Nummer</th>{schlauch && <th className="rechts">Länge</th>}<th>Standort</th><th>Status</th><th>Nächster Termin</th>
+                {waehlbar && <th className="wahl"><WahlFeld label="Alle wählen" text="Alle wählen" wert={auswahl.alle} setze={auswahl.schalteAlle} /></th>}
+                <th>Name</th><th>Nummer</th>{schlauch && <th className="rechts">Länge</th>}<th>Standort</th><th>Status</th>{mitTermin && <th>Nächster Termin</th>}
               </tr></thead>
               <tbody>
                 {liste.map(a => (
                   <tr key={a.id} className={auswahl.hat(a.id) ? 'gewaehlt' : ''} onClick={() => oeffneAkte(a.id)}>
-                    <td className="wahl" onClick={e => e.stopPropagation()}>
+                    {waehlbar && <td className="wahl" onClick={e => e.stopPropagation()}>
                       <WahlFeld label={`${artikelName(a)} wählen`} wert={auswahl.hat(a.id)} setze={() => auswahl.schalte(a.id)} />
-                    </td>
+                    </td>}
                     <td className="name">
                       <button type="button" className="textknopf">{a.bezeichnung}</button> <span className={`nur-schmal ${nummerKlasse(a)}`}>{a.nummer}</span>
                       <small className="nur-schmal">{[a.laenge && `${zahlDe(a.laenge)} m`, ort(stand, a)].filter(Boolean).join(' · ')}</small>
@@ -111,7 +114,7 @@ export function Inventar({ art }: { art: ArtikelArt }) {
                     {schlauch && <td className="nur-breit rechts">{a.laenge ? `${zahlDe(a.laenge)} m` : '–'}</td>}
                     <td className="nur-breit">{ort(stand, a)}</td>
                     <td><StatusMarke a={a} />{a.offeneMaengel > 0 && a.status !== 'defekt' && <> <span className="marke rot">Mangel</span></>}</td>
-                    <td><NaechsterTermin a={a} /></td>
+                    {mitTermin && <td><NaechsterTermin a={a} /></td>}
                   </tr>
                 ))}
               </tbody>

@@ -1,5 +1,15 @@
 # Änderungen
 
+## 1.5.0
+
+- **Rechtesystem** (neuer Menüpunkt „Personen & Rechte“): Jeder sieht nur noch, wofür er eine Rolle hat. Fertige Rollen gibt es
+  für Kamerad, Gruppenführer, Wehrführung, Prüfer, Schlauchwart, Atemschutzgerätewart und Gerätewart; sie lassen sich ändern
+  und durch eigene ergänzen, auch nur für bestimmte Kategorien.
+- Verborgenes schickt das Add-on gar nicht erst an den Browser, und jede Änderung wird geprüft.
+- **Nach dem Update ist es aus**, es ändert sich also zunächst nichts. Wer es einschaltet, wird Administrator. Administratoren
+  von Home Assistant dürfen immer alles, damit sich niemand aussperrt.
+- Eigene Fahrzeugreservierungen lassen sich ohne weitere Rechte wieder löschen, fremde nicht.
+
 ## 1.4.0
 
 - **Sicherung nach SharePoint:** Das Add-on lädt jeden Tag eine Sicherung auf eine SharePoint-Website hoch, angemeldet über eine

@@ -13,8 +13,8 @@ function useStandortOptionen(): [string | number, string][] {
 
 /** Anlegen (einzeln oder als Serie) und Bearbeiten. */
 export function ArtikelFormular({ art, artikel }: { art: ArtikelArt; artikel?: ArtikelAnsicht }) {
-  const { stand, sende } = useApp();
-  const kategorien = stand.kategorien.filter(k => k.art === art);
+  const { stand, darf, sende } = useApp();
+  const kategorien = stand.kategorien.filter(k => k.art === art && darf('bestand', 3, { kategorieId: k.id }));
   const standortOptionen = useStandortOptionen();
   const name = art === 'schlauch' ? 'Schlauch' : 'Gerät';
 

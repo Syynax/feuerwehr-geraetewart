@@ -1,6 +1,6 @@
 import { HA_API, HA_SENSOREN, SUPERVISOR_TOKEN } from './config';
-import { artikelAnsichten, heute, kennzahlen, type Kennzahlen } from './domain/fristen';
-import type { Daten } from './typen';
+import { artikelAnsichten, heute, kennzahlen } from './domain/fristen';
+import type { Daten, Kennzahlen } from './typen';
 
 /**
  * Meldet die Kennzahlen als Sensoren an Home Assistant. Damit lassen sich

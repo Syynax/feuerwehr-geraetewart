@@ -5,7 +5,7 @@ import { useApp } from '../kontext';
 import { ArtikelName, Knopf, Leer, Schalter, Seite } from '../ui';
 
 export function Maengel() {
-  const { stand, oeffne, oeffneAkte } = useApp();
+  const { stand, darf, oeffne, oeffneAkte } = useApp();
   const [ansicht, setAnsicht] = useState<'offen' | 'behoben'>('offen');
   const artikel = new Map(stand.artikel.map(a => [a.id, a]));
   const liste = stand.maengel
@@ -15,7 +15,7 @@ export function Maengel() {
   return (
     <Seite titel="Mängel">
       <Schalter label="Ansicht" wert={ansicht} setze={setAnsicht} optionen={[{ wert: 'offen', text: 'Offen' }, { wert: 'behoben', text: 'Behoben' }]} />
-      <p className="blass">Neuen Mangel melden: Gerät oben suchen oder scannen, dann „Mangel melden“.</p>
+      {darf.irgendwo('maengel', 2) && <p className="blass">Neuen Mangel melden: Gerät oben suchen oder scannen, dann „Mangel melden“.</p>}
       {liste.length === 0 ? <Leer>{ansicht === 'offen' ? 'Keine offenen Mängel.' : 'Noch nichts behoben.'}</Leer> : (
         <section className="karte"><ul className="liste klickbar">
           {liste.map(m => {
@@ -30,7 +30,7 @@ export function Maengel() {
                     {m.behobenAm && <small>Behoben {datumDe(m.behobenAm)} von {m.behobenVon}{m.massnahme && `: ${m.massnahme}`}</small>}
                   </div>
                 </button>
-                {!m.behobenAm && <Knopf icon="check" onClick={() => oeffne(<BehebenFormular mangel={m} name={artikelName(a)} />)}>Beheben</Knopf>}
+                {!m.behobenAm && darf('maengel', 3, a) && <Knopf icon="check" onClick={() => oeffne(<BehebenFormular mangel={m} name={artikelName(a)} />)}>Beheben</Knopf>}
               </li>
             );
           })}

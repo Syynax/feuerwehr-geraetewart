@@ -1,0 +1,271 @@
+import assert from 'node:assert/strict';
+import crypto from 'crypto';
+import fs from 'fs';
+import http from 'http';
+import type { AddressInfo } from 'net';
+import test, { after, before } from 'node:test';
+import os from 'os';
+import path from 'path';
+import type { Daten, RechteAnsicht, Stand } from './typen';
+
+/** config liest die Umgebung beim Laden – sie muss vor dem Import stehen. */
+const ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'geraetewart-rechte-'));
+const datei = path.join(ordner, 'geraetewart.json');
+const NAMEN = ['Chefin', 'Kai', 'Schlauch', 'Fuehrung', 'Niemand', 'Geraet'];
+fs.writeFileSync(path.join(ordner, 'options.json'), JSON.stringify({
+  anmeldung: 'nur_direktzugriff', benutzer: NAMEN.map(name => ({ name, passwort: 'geheim' })),
+}));
+process.env.OPTIONS_FILE = path.join(ordner, 'options.json');
+process.env.DATA_FILE = datei;
+
+/** Home Assistant, soweit wir es brauchen: ein WebSocket, der die Benutzer nennt. */
+const haFragen: any[] = [];
+const ha = http.createServer().on('upgrade', (req, socket) => {
+  const antwort = (o: unknown) => {
+    const text = Buffer.from(JSON.stringify(o));
+    const kopf = text.length < 126 ? Buffer.from([0x81, text.length]) : Buffer.from([0x81, 126, text.length >> 8, text.length & 255]);
+    socket.write(Buffer.concat([kopf, text]));
+  };
+  const schluessel = crypto.createHash('sha1').update(`${req.headers['sec-websocket-key']}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64');
+  socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${schluessel}\r\n\r\n`);
+  antwort({ type: 'auth_required' });
+  socket.on('error', () => {});
+  socket.on('data', (d: Buffer) => {
+    if ((d[0] & 15) !== 1) return void socket.end();
+    const maske = d.subarray(2, 6);
+    const frage = JSON.parse(Buffer.from(d.subarray(6, 6 + (d[1] & 127)).map((b, i) => b ^ maske[i % 4])).toString());
+    haFragen.push({ url: req.url, ...frage });
+    if (frage.type === 'auth') return antwort({ type: 'auth_ok' });
+    const u = (id: string, name: string, mehr = {}) => ({ id, name, is_owner: false, is_active: true, system_generated: false, group_ids: ['system-users'], ...mehr });
+    antwort({ id: frage.id, type: 'result', success: true, result: [
+      u('a1', 'Besitzer', { is_owner: true }), u('a2', 'Admin', { group_ids: ['system-admin'] }), u('b1', 'Kamerad'),
+      u('x1', 'Supervisor', { system_generated: true, group_ids: ['system-admin'] }), u('x2', 'Weg', { is_active: false }),
+    ] });
+  });
+});
+
+let basis = '';
+let api: any;
+let schliessen = () => {};
+const token: Record<string, string> = {};
+const ruf = async (wer: string, methode: string, pfad: string, body?: unknown) => {
+  const r = await fetch(basis + pfad, {
+    method: methode, headers: { 'content-type': 'application/json', authorization: `Bearer ${token[wer]}` }, body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return { status: r.status, daten: await r.json() as any };
+};
+const stand = async (wer: string): Promise<Stand> => (await ruf(wer, 'GET', '/stand')).daten;
+const daten = (): Daten => JSON.parse(fs.readFileSync(datei, 'utf-8'));
+const rechte = async (): Promise<RechteAnsicht> => (await ruf('Chefin', 'GET', '/rechte')).daten;
+const teileZu = async (wer: string, ...rollen: string[]) => {
+  const alle = (await rechte()).rollen;
+  const r = await ruf('Chefin', 'PUT', '/rechte/personen', {
+    schluessel: `login:${wer.toLowerCase()}`, name: wer, admin: false, rollenIds: rollen.map(n => alle.find(x => x.name === n)!.id),
+  });
+  assert.equal(r.status, 200, JSON.stringify(r.daten));
+};
+
+before(async () => {
+  await new Promise<void>(r => { ha.listen(0, () => r()); });
+  process.env.HA_API = `http://127.0.0.1:${(ha.address() as AddressInfo).port}/core/api`;
+  process.env.SUPERVISOR_TOKEN = 'supertoken';
+  const { app } = await import('./app');
+  const { erzeugeToken } = await import('./auth');
+  for (const n of NAMEN) token[n] = erzeugeToken(n);
+  const server = app.listen(0);
+  await new Promise(r => server.once('listening', r));
+  basis = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
+  api = (app as any)._router.stack.map((l: any) => l.handle).filter((h: any) => h.stack).pop();
+  schliessen = () => { server.close(); ha.close(); ha.closeAllConnections(); };
+  assert.equal((await ruf('Kai', 'POST', '/beispieldaten')).status, 200);
+});
+after(() => { schliessen(); fs.rmSync(ordner, { recursive: true }); });
+
+test('Ausgeschaltet darf wie bisher jeder alles', async () => {
+  const s = await stand('Kai');
+  assert.deepEqual([s.rechteAktiv, s.ich.admin], [false, true]);
+  assert.equal(s.artikel.length, daten().artikel.length);
+  assert.ok(s.pruefungen.length > 0 && s.artikel.some(a => a.ausgabe?.an));
+});
+
+test('Wer einschaltet, wird Administrator; alle anderen sehen zunächst nichts', async () => {
+  assert.equal((await ruf('Chefin', 'PUT', '/rechte', { aktiv: true, ohneRolle: null })).status, 200);
+  assert.equal((await stand('Chefin')).ich.admin, true);
+  const s = await stand('Niemand');
+  assert.deepEqual(s.ich, { admin: false, rollen: [] });
+  for (const [feld, wert] of Object.entries(s)) if (Array.isArray(wert)) assert.equal(wert.length, 0, feld);
+  assert.ok(Object.values(s.kennzahlen).every(n => n === 0));
+});
+
+test('Ohne Rolle ist jeder Endpunkt zu', async () => {
+  const d = daten();
+  const ids: Record<string, number> = {
+    artikel: d.artikel[0].id, pruefungen: d.pruefungen[0].id, maengel: d.maengel[0].id, standorte: d.standorte[0].id, material: d.material[0].id,
+    reservierungen: d.reservierungen[0].id, kategorien: d.kategorien[0].id, rechte: 1,
+  };
+  const body = { ids: [d.artikel[0].id], artikelId: d.artikel[0].id, kategorieId: d.kategorien[0].id, auftraege: [{ artikelId: d.artikel[0].id }], schritt: 'schmutzig', dienste: ['x'] };
+  const vorher = fs.readFileSync(datei, 'utf-8');
+  const wege = api.stack.filter((l: any) => l.route).flatMap((l: any) => Object.keys(l.route.methods).map(m => [m.toUpperCase(), l.route.path]));
+  assert.ok(wege.length > 40, `nur ${wege.length} Endpunkte gefunden`);
+  for (const [m, p] of wege) {
+    if (p === '/stand') continue;
+    const pfad = p.replace(':id', String(ids[p.split('/')[1]] ?? 1));
+    assert.equal((await ruf('Niemand', m, pfad, m === 'GET' ? undefined : body)).status, 403, `${m} ${pfad}`);
+  }
+  assert.equal(fs.readFileSync(datei, 'utf-8'), vorher);
+});
+
+test('Kamerad sieht den Bestand, aber keine Namen, und darf nur melden', async () => {
+  await teileZu('Kai', 'Kamerad');
+  const { daten: s } = await ruf('Kai', 'GET', '/stand');
+  const d = daten();
+  assert.equal(s.artikel.length, d.artikel.length);
+  assert.equal(s.pruefungen.length, 0);
+  assert.ok(s.material.every((m: any) => m.buchungen.length === 0));
+  const ausgegeben = d.artikel.filter(a => a.ausgabe);
+  assert.ok(ausgegeben.length > 0);
+  for (const a of ausgegeben) {
+    assert.ok(!JSON.stringify(s.artikel).includes(a.ausgabe!.an), a.ausgabe!.an);
+    assert.equal(s.artikel.find((x: any) => x.id === a.id).ausgabe.an, '');
+  }
+  assert.equal(s.kennzahlen.rueckgabe, 0);
+  const artikelId = d.artikel[0].id;
+  assert.equal((await ruf('Kai', 'GET', `/artikel/${artikelId}/verlauf`)).status, 403);
+  assert.equal((await ruf('Kai', 'POST', '/maengel', { artikelId, beschreibung: 'Riss' })).status, 200);
+  assert.equal((await ruf('Kai', 'POST', `/maengel/${daten().maengel.at(-1)!.id}/beheben`, {})).status, 403);
+  assert.equal((await ruf('Kai', 'POST', '/pruefungen', { auftraege: [{ artikelId, pruefartId: 1 }] })).status, 403);
+  const buchung = await ruf('Kai', 'POST', `/material/${d.material[0].id}/buchen`, { menge: 1 });
+  assert.deepEqual(buchung, { status: 200, daten: { id: d.material[0].id } });
+});
+
+test('Schlauchwart sieht und ändert nur Schläuche', async () => {
+  await teileZu('Schlauch', 'Schlauchwart');
+  const s = await stand('Schlauch');
+  const d = daten();
+  const schlauchKat = new Set(d.kategorien.filter(k => k.art === 'schlauch').map(k => k.id));
+  const schlaeuche = d.artikel.filter(a => schlauchKat.has(a.kategorieId));
+  const geraet = d.artikel.find(a => !schlauchKat.has(a.kategorieId))!;
+  assert.deepEqual(s.artikel.map(a => a.id), schlaeuche.map(a => a.id));
+  assert.ok(s.kategorien.every(k => k.art === 'schlauch'));
+  assert.ok([...s.pruefungen, ...s.maengel].every(x => schlaeuche.some(a => a.id === x.artikelId)));
+  assert.deepEqual([s.material, s.reservierungen, s.gruppen, s.benachrichtigungen], [[], [], [], []]);
+
+  const { id, ...felder } = schlaeuche[0];
+  assert.equal((await ruf('Schlauch', 'PUT', `/artikel/${id}`, { ...felder, fach: 'R1' })).status, 200);
+  assert.equal((await ruf('Schlauch', 'PUT', `/artikel/${id}`, { ...felder, kategorieId: geraet.kategorieId })).status, 403);
+  assert.equal((await ruf('Schlauch', 'PUT', `/artikel/${geraet.id}`, { ...felder, nummer: 'Z-1' })).status, 403);
+  assert.equal((await ruf('Schlauch', 'POST', '/umlagern', { ids: [id, geraet.id], standortId: d.standorte[0].id })).status, 403);
+  assert.equal((await ruf('Schlauch', 'DELETE', `/artikel/${id}`)).status, 403);
+  // Unbekanntes und Verborgenes sind nicht zu unterscheiden.
+  assert.deepEqual(await ruf('Schlauch', 'POST', '/umlagern', { ids: [999999] }), await ruf('Schlauch', 'POST', '/umlagern', { ids: [geraet.id] }));
+});
+
+test('Mehrere Rollen ergänzen sich, vermischen sich aber nicht', async () => {
+  await teileZu('Schlauch', 'Schlauchwart', 'Kamerad');
+  const d = daten();
+  const s = await stand('Schlauch');
+  assert.equal(s.artikel.length, d.artikel.length);
+  const geraet = s.artikel.find(a => a.art === 'geraet')!;
+  assert.equal((await ruf('Schlauch', 'POST', '/umlagern', { ids: [geraet.id] })).status, 403);
+  assert.ok(s.artikel.filter(a => a.art === 'geraet').every(a => !a.ausgabe?.an));
+});
+
+test('Eigene Reservierungen darf man löschen, fremde nur mit Recht', async () => {
+  await teileZu('Fuehrung', 'Gruppenführer');
+  const fahrzeug = daten().standorte.find(s => s.art === 'fahrzeug')!.id;
+  const reserviere = (wer: string, tag: string) => ruf(wer, 'POST', '/reservierungen', { standortId: fahrzeug, von: `${tag}T10:00`, bis: `${tag}T12:00`, zweck: 'Übung' });
+  const eigene = await reserviere('Fuehrung', '2031-01-01');
+  const fremde = await reserviere('Chefin', '2031-01-02');
+  assert.deepEqual([eigene.status, fremde.status], [200, 200]);
+  assert.equal((await reserviere('Kai', '2031-01-03')).status, 403);
+  const s = await stand('Fuehrung');
+  assert.deepEqual([eigene, fremde].map(r => s.reservierungen.find(x => x.id === r.daten.id)!.eigene), [true, false]);
+  assert.ok(!JSON.stringify(s).includes('login:'));
+  assert.equal((await ruf('Fuehrung', 'DELETE', `/reservierungen/${fremde.daten.id}`)).status, 403);
+  assert.equal((await ruf('Fuehrung', 'DELETE', `/reservierungen/${eigene.daten.id}`)).status, 200);
+});
+
+test('Gerätewart richtet ein, kommt aber nicht an Sicherung und Rechte', async () => {
+  await teileZu('Geraet', 'Gerätewart');
+  const d = daten();
+  assert.equal((await stand('Geraet')).artikel.length, d.artikel.length);
+  assert.equal((await ruf('Geraet', 'GET', `/artikel/${d.artikel[0].id}/verlauf`)).status, 200);
+  assert.equal((await ruf('Geraet', 'POST', '/kategorien', { name: 'Neu', art: 'geraet', praefix: 'N', pruefarten: [] })).status, 200);
+  for (const [m, p] of [['GET', '/sicherung'], ['POST', '/sicherung'], ['POST', '/import'], ['GET', '/rechte'], ['PUT', '/rechte'], ['PUT', '/rechte/personen'], ['GET', '/sharepoint']]) {
+    assert.equal((await ruf('Geraet', m, p, m === 'GET' ? undefined : {})).status, 403, `${m} ${p}`);
+  }
+});
+
+test('Personen kommen aus Home Assistant und der Konfiguration; Systemkonten nicht', async () => {
+  const r = await rechte();
+  assert.equal(r.haLesbar, true);
+  assert.deepEqual(r.personen.filter(p => p.schluessel.startsWith('ha:')).map(p => [p.name, p.haAdmin]), [['Admin', true], ['Besitzer', true], ['Kamerad', false]]);
+  assert.equal(r.personen.filter(p => p.schluessel.startsWith('login:')).length, NAMEN.length);
+  assert.deepEqual(haFragen.slice(0, 2), [{ url: '/core/websocket', type: 'auth', access_token: 'supertoken' }, { url: '/core/websocket', id: 1, type: 'config/auth/list' }]);
+  const { istHaAdmin } = await import('./haBenutzer');
+  assert.deepEqual(await Promise.all(['ha:a1', 'ha:a2', 'ha:b1', 'ha:x1', 'login:a1', ''].map(istHaAdmin)), [true, true, false, false, false, false]);
+});
+
+test('Niemand sperrt sich aus: letzter Administrator, benutzte Rollen', async () => {
+  assert.equal((await ruf('Chefin', 'PUT', '/rechte/personen', { schluessel: 'login:chefin', name: 'Chefin', admin: false, rollenIds: [] })).status, 409);
+  const kamerad = (await rechte()).rollen.find(r => r.name === 'Kamerad')!;
+  assert.equal((await ruf('Chefin', 'DELETE', `/rechte/rollen/${kamerad.id}`)).status, 409);
+});
+
+test('Eigene Rolle nur für eine Kategorie; prüfen heißt auch ansehen', async () => {
+  const kat = daten().kategorien.find(k => k.name === 'Tragbare Leiter')!.id;
+  const { rollen: [vorlage] } = await rechte();
+  const stufen = Object.fromEntries(Object.keys(vorlage.stufen).map(b => [b, 0]));
+  const neu = await ruf('Chefin', 'POST', '/rechte/rollen', { name: 'Leiterprüfer', beschreibung: '', fuer: [kat], stufen: { ...stufen, pruefungen: 3 } });
+  assert.equal(neu.status, 200);
+  assert.equal((await ruf('Chefin', 'POST', '/rechte/rollen', { name: 'leer', beschreibung: '', fuer: [], stufen })).status, 400);
+  assert.equal((await ruf('Chefin', 'POST', '/rechte/rollen', { name: 'zu viel', beschreibung: '', fuer: 'alle', stufen: { ...stufen, pflege: 9 } })).status, 400);
+  await teileZu('Niemand', 'Leiterprüfer');
+  const s = await stand('Niemand');
+  assert.ok(s.artikel.length > 0 && s.artikel.every(a => a.kategorieId === kat));
+  await teileZu('Niemand');
+  assert.equal((await stand('Niemand')).artikel.length, 0);
+});
+
+test('Rolle für alle ohne Rolle', async () => {
+  const kamerad = (await rechte()).rollen.find(r => r.name === 'Kamerad')!.id;
+  await ruf('Chefin', 'PUT', '/rechte', { aktiv: true, ohneRolle: kamerad });
+  assert.ok((await stand('Niemand')).artikel.length > 0);
+  await ruf('Chefin', 'PUT', '/rechte', { aktiv: true, ohneRolle: null });
+  assert.equal((await stand('Niemand')).artikel.length, 0);
+});
+
+test('Eine alte Sicherung öffnet nichts und behält die Zuordnung', async () => {
+  const { rechte: _weg, ...alt } = (await ruf('Chefin', 'GET', '/sicherung')).daten;
+  assert.equal((await ruf('Chefin', 'POST', '/sicherung', alt)).status, 200);
+  assert.equal(daten().rechte.aktiv, true);
+  assert.equal((await stand('Niemand')).artikel.length, 0);
+  assert.ok((await stand('Kai')).artikel.length > 0);
+});
+
+test('Einspielen: Kategorien werden am Namen wiedererkannt; nach Neuinstallation gilt die Sicherung', async () => {
+  const { leererBestand } = await import('./vorlagen');
+  const { rechteNachEinspielen, standardRollen, ichVon } = await import('./domain/rollen');
+  const alt = leererBestand();
+  alt.rechte = { aktiv: true, rollen: standardRollen(alt.kategorien), personen: [], ohneRolle: null };
+  const neu = leererBestand();
+  neu.kategorien.forEach(k => { k.id += 5000; });
+  neu.kategorien = neu.kategorien.filter(k => k.name !== 'Atemschutzmaske');
+  rechteNachEinspielen(alt, neu, { schluessel: '', name: '' });
+  assert.deepEqual(neu.rechte.rollen.find(r => r.name === 'Atemschutzgerätewart')!.fuer, [neu.kategorien.find(k => k.name === 'Pressluftatmer')!.id]);
+
+  const frisch = leererBestand();
+  rechteNachEinspielen(frisch, neu, { schluessel: 'ha:neu', name: 'Neu' });
+  assert.equal(neu.rechte.aktiv, true);
+  assert.equal(ichVon(neu.rechte, 'ha:neu', false).admin, true);
+  assert.equal(ichVon(neu.rechte, 'ha:andere', false).admin, false);
+  assert.equal(ichVon(neu.rechte, 'ha:andere', true).admin, true);
+  rechteNachEinspielen(frisch, neu, { schluessel: '', name: '' });
+  assert.equal(neu.rechte.aktiv, false);
+});
+
+test('Ausschalten öffnet wieder alles und vergisst die Rollen nicht', async () => {
+  await ruf('Chefin', 'PUT', '/rechte', { aktiv: false, ohneRolle: null });
+  assert.equal((await stand('Niemand')).ich.admin, true);
+  assert.ok(daten().rechte.personen.length > 1);
+});

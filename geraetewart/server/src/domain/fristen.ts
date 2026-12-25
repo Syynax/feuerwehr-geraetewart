@@ -1,4 +1,4 @@
-import type { Artikel, ArtikelAnsicht, Daten, Dringlichkeit, Faelligkeit, Kategorie, Material, Pruefung } from '../typen';
+import type { Artikel, ArtikelAnsicht, Daten, Dringlichkeit, Faelligkeit, Kategorie, Kennzahlen, Material, Pruefung } from '../typen';
 
 /** Name zuerst, Nummer dahinter – in Meldungen und Nachrichten überall gleich. */
 export const artikelName = (a: Pick<Artikel, 'bezeichnung' | 'nummer'>): string => `${a.bezeichnung} (${a.nummer})`;
@@ -88,17 +88,6 @@ export function artikelAnsichten(daten: Daten, stichtag: string): ArtikelAnsicht
       offeneMaengel: maengel.get(a.id) ?? 0,
     };
   });
-}
-
-export interface Kennzahlen {
-  ueberfaellig: number;
-  bald: number;
-  maengel: number;
-  schlaeucheInPflege: number;
-  /** Verbrauchsmaterial unter Mindestbestand. */
-  material: number;
-  /** Ausgegebenes, dessen Rückgabetermin vorbei ist. */
-  rueckgabe: number;
 }
 
 export const nachbestellen = (m: Material): boolean => m.bestand < m.mindestbestand;

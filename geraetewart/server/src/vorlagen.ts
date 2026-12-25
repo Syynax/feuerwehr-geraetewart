@@ -4,6 +4,7 @@ import {
   speichereMaterial, speichereStandort,
 } from './domain/bestand';
 import { heute, plusTage } from './domain/fristen';
+import { OHNE_RECHTE } from './domain/rollen';
 
 /**
  * Startausstattung an Kategorien. Die Abstände orientieren sich am DGUV
@@ -46,7 +47,7 @@ const VORLAGEN: [name: string, art: ArtikelArt, praefix: string, maxAlter: numbe
 export function leererBestand(): Daten {
   const d: Daten = {
     version: 1, naechsteId: 1, kategorien: [], standorte: [], artikel: [], pruefungen: [], maengel: [],
-    material: [], reservierungen: [], verlauf: [], gruppen: [], benachrichtigungen: [],
+    material: [], reservierungen: [], verlauf: [], gruppen: [], benachrichtigungen: [], rechte: OHNE_RECHTE(),
   };
   for (const [name, art, praefix, maxAlterJahre, pruefungen] of VORLAGEN) {
     d.kategorien.push({

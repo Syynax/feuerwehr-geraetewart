@@ -14,7 +14,7 @@ Verwaltet Schläuche, Geräte und Prüffristen einer Feuerwehr. Läuft als Add-o
 | **Fahrzeuge & Lager** | Beladung nach Geräteräumen, druckbare Beladeliste |
 | **Material / Kalender** | Verbrauchsmaterial mit Mindestbestand, Fahrzeugreservierung |
 
-Dazu Ausgabe an Personen, eine Akte mit lückenlosem Verlauf je Artikel und Sensoren für Automationen in Home Assistant.
+Dazu ein Rechtesystem mit Rollen, bei dem jeder nur sieht, was er sehen darf, Ausgabe an Personen, eine Akte mit lückenlosem Verlauf je Artikel und Sensoren für Automationen in Home Assistant.
 
 ![Schlauchpflege](docs/schlauchpflege.png)
 

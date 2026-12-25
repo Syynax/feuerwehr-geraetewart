@@ -9,12 +9,14 @@ import { Frist, Knopf, Leer, Schalter, Seite, WahlFeld, nummerKlasse, useAuswahl
 type Ansicht = 'ueberfaellig' | 'bald' | 'alle' | 'buch';
 
 export function Pruefungen({ start }: { start?: string }) {
-  const { gehe } = useApp();
-  const ansicht: Ansicht = start === 'ueberfaellig' || start === 'bald' || start === 'buch' ? start : 'alle';
+  const { darf, gehe } = useApp();
+  const mitBuch = darf.irgendwo('pruefungen', 2);
+  const ansicht: Ansicht = start === 'ueberfaellig' || start === 'bald' || (start === 'buch' && mitBuch) ? start : 'alle';
   return (
     <Seite titel="Prüfungen">
       <Schalter label="Ansicht" wert={ansicht} setze={a => gehe(`pruefungen/${a}`)} optionen={[
-        { wert: 'alle', text: <>Alle<span className="nur-breit"> Fristen</span></> }, { wert: 'ueberfaellig', text: 'Überfällig' }, { wert: 'bald', text: <><span className="nur-breit">Nächste </span>30 Tage</> }, { wert: 'buch', text: 'Prüfbuch' },
+        { wert: 'alle', text: <>Alle<span className="nur-breit"> Fristen</span></> }, { wert: 'ueberfaellig', text: 'Überfällig' }, { wert: 'bald', text: <><span className="nur-breit">Nächste </span>30 Tage</> },
+        ...(mitBuch ? [{ wert: 'buch' as const, text: 'Prüfbuch' }] : []),
       ]} />
       {ansicht === 'buch' ? <Pruefbuch /> : <Fristen key={ansicht} ansicht={ansicht} />}
     </Seite>
@@ -24,12 +26,12 @@ export function Pruefungen({ start }: { start?: string }) {
 const schluessel = (t: Termin) => `${t.artikel.id}-${t.pruefartId}`;
 
 function Fristen({ ansicht }: { ansicht: 'ueberfaellig' | 'bald' | 'alle' }) {
-  const { stand, oeffne, oeffneAkte } = useApp();
+  const { stand, darf, oeffne, oeffneAkte } = useApp();
   const [suche, setSuche] = useState('');
   const liste = stand.artikel.flatMap(termine)
     .filter(t => (ansicht === 'alle' || t.dringlichkeit === ansicht) && (passt(stand, t.artikel, suche) || t.name.toLowerCase().includes(suche.toLowerCase())))
     .sort(nachDringlichkeit);
-  const pruefbar = liste.filter(t => t.pruefartId !== null);
+  const pruefbar = liste.filter(t => t.pruefartId !== null && darf('pruefungen', 3, t.artikel));
   const auswahl = useAuswahl(pruefbar.map(schluessel));
   const gewaehlt = pruefbar.filter(t => auswahl.hat(schluessel(t)));
 
@@ -51,16 +53,16 @@ function Fristen({ ansicht }: { ansicht: 'ueberfaellig' | 'bald' | 'alle' }) {
       <div className="karte tabelle">
         <table>
           <thead><tr>
-            <th className="wahl"><WahlFeld label="Alle wählen" text="Alle wählen" wert={auswahl.alle} setze={auswahl.schalteAlle} /></th>
+            {pruefbar.length > 0 && <th className="wahl"><WahlFeld label="Alle wählen" text="Alle wählen" wert={auswahl.alle} setze={auswahl.schalteAlle} /></th>}
             <th>Fällig</th><th>Name</th><th>Nummer</th><th>Prüfung</th><th>Standort</th><th />
           </tr></thead>
           <tbody>
             {liste.map(t => (
               <tr key={schluessel(t)} className={auswahl.hat(schluessel(t)) ? 'gewaehlt' : ''} onClick={() => oeffneAkte(t.artikel.id)}>
-                <td className="wahl" onClick={e => e.stopPropagation()}>
-                  {t.pruefartId !== null && <WahlFeld label={`${artikelName(t.artikel)} ${t.name} wählen`}
+                {pruefbar.length > 0 && <td className="wahl" onClick={e => e.stopPropagation()}>
+                  {pruefbar.includes(t) && <WahlFeld label={`${artikelName(t.artikel)} ${t.name} wählen`}
                     wert={auswahl.hat(schluessel(t))} setze={() => auswahl.schalte(schluessel(t))} />}
-                </td>
+                </td>}
                 <td><Frist datum={t.datum} dringlichkeit={t.dringlichkeit} /></td>
                 <td className="name">
                   <button type="button" className="textknopf">{t.artikel.bezeichnung}</button> <span className={`nur-schmal ${nummerKlasse(t.artikel)}`}>{t.artikel.nummer}</span>
@@ -71,8 +73,8 @@ function Fristen({ ansicht }: { ansicht: 'ueberfaellig' | 'bald' | 'alle' }) {
                 <td className="nur-breit">{ort(stand, t.artikel)}</td>
                 <td className="aktion rechts" onClick={e => e.stopPropagation()}>
                   {t.pruefartId === null
-                    ? <Knopf onClick={() => oeffne(<AusmusternFormular artikel={[t.artikel]} />)}>Ausmustern</Knopf>
-                    : <Knopf onClick={() => pruefe([t])}>Prüfen</Knopf>}
+                    ? darf('bestand', 3, t.artikel) && <Knopf onClick={() => oeffne(<AusmusternFormular artikel={[t.artikel]} />)}>Ausmustern</Knopf>
+                    : pruefbar.includes(t) && <Knopf onClick={() => pruefe([t])}>Prüfen</Knopf>}
                 </td>
               </tr>
             ))}

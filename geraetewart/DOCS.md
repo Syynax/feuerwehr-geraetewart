@@ -65,12 +65,44 @@ Die Datei hat dasselbe Format wie eine Sicherung. Vor dem Übernehmen zeigt eine
 | `automatische_sicherung`, `sicherungen_behalten` | Tägliche Kopie der Daten und wie viele davon bleiben |
 | `sharepoint_…` | Sicherung täglich nach SharePoint hochladen, siehe unten |
 
-Der Punkt in der Seitenleiste ist für **alle Benutzer** von Home Assistant sichtbar. Wer ihn öffnet, darf alles: auch löschen,
-Einstellungen ändern und Sicherungen einspielen. Soll das nicht jeder, `anmeldung` auf `immer` stellen und nur den gewünschten
-Personen unter `benutzer` einen Zugang geben. Erscheint der Punkt nach dem Update nicht, Home Assistant einmal neu starten.
+Der Punkt in der Seitenleiste ist für **alle Benutzer** von Home Assistant sichtbar. Solange das Rechtesystem aus ist, darf jeder
+alles, der ihn öffnet: auch löschen, Einstellungen ändern und Sicherungen einspielen. Wer was sehen und tun darf, steht unter
+[Personen & Rechte](#personen--rechte). Erscheint der Punkt nach dem Update nicht, Home Assistant einmal neu starten.
 
 Für Kameraden ohne Home-Assistant-Konto unter `benutzer` Zugänge anlegen und unter **Netzwerk** den Port 8099 freigeben. Aus dem Internet nur über einen
 Reverse Proxy mit https erreichbar machen.
+
+## Personen & Rechte
+
+Nach dem Update ist das Rechtesystem **aus**, es ändert sich also zunächst nichts. So schaltet man es ein:
+
+1. **Personen & Rechte** öffnen. Dort stehen alle Benutzer von Home Assistant und die aus der Option `benutzer`.
+2. Jeder Person eine oder mehrere Rollen geben.
+3. **Rechtesystem einschalten.** Wer das tut, wird Administrator. Personen ohne Rolle sehen dann nichts, oder das, was die dort
+   gewählte Standardrolle erlaubt.
+
+| Rolle | Wofür |
+| --- | --- |
+| Kamerad | Sieht, was wo liegt und ob es einsatzbereit ist. Meldet Mängel und gebrauchte Schläuche, bucht Material. Keine Namen aus Ausgabe und Prüfbuch |
+| Gruppenführer | Wie Kamerad, sieht außerdem, wer etwas ausgeliehen hat, und reserviert Fahrzeuge |
+| Wehrführung | Sieht alles samt Prüfbuch, meldet Mängel und verwaltet den Fahrzeugkalender. Ändert nichts am Bestand |
+| Prüfer | Trägt Prüfungen ein und behebt Mängel |
+| Schlauchwart | Alles rund um Schläuche, sieht keine Geräte |
+| Atemschutzgerätewart | Nur die Kategorien des Atemschutzes |
+| Gerätewart | Ganzer Bestand, Material, Prüffristen und Benachrichtigungen |
+| Administrator | Darf alles. Nur er kann endgültig löschen, importieren, Sicherungen einspielen und Rechte vergeben |
+
+Rollen lassen sich ändern, löschen und selbst anlegen, auch nur für bestimmte Kategorien. Bei mehreren Rollen gilt alles, was
+eine davon erlaubt.
+
+- Was jemand nicht sehen darf, schickt das Programm **gar nicht erst an den Browser**. Jede Änderung wird zusätzlich geprüft.
+- Der **Verlauf** in der Akte nennt alles im Klartext. Ihn sieht nur, wer auch Ausgabe, Prüfbuch und Mängel sehen darf.
+- **Ausgesperrt?** Administratoren von Home Assistant dürfen immer alles, wenn sie das Programm über die Seitenleiste öffnen.
+  Bei `anmeldung: immer` zählt nur die eigene Anmeldung: Dann den Namen des Administrators wieder unter `benutzer` eintragen.
+- Rechte hängen bei `benutzer` am **Namen**. Bekommt eine andere Person denselben Namen, erbt sie die Rechte.
+- **Sicherung einspielen** ändert bei eingeschaltetem Rechtesystem nichts an Rollen und Personen.
+- Zwei Wege führen am Rechtesystem vorbei: **Benachrichtigungen** gehen an alle, die dort eingetragen sind, und die **Sensoren**
+  mit den Zahlen sieht jeder Benutzer von Home Assistant. Namen stehen in den Sensoren nicht. Abschalten: `ha_sensoren`.
 
 ## Benachrichtigungen
 

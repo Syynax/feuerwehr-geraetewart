@@ -8,18 +8,22 @@ import { ArtikelName, Dialog, Formular, Haken, Icon, Knopf, Leer, Seite, useAusw
 
 /** Der Weg eines gebrauchten Schlauchs in drei Schritten. */
 export function Schlauchpflege() {
-  const { stand, oeffne, oeffneAkte, tue, meldung } = useApp();
-  const mit = (status: string) => stand.artikel.filter(a => a.art === 'schlauch' && a.status === status).sort(nachName);
+  const { stand, darf, oeffne, oeffneAkte, tue, meldung } = useApp();
+  const melden = darf.irgendwo('pflege', 2, 'schlauch');
+  const waschbar = darf.irgendwo('pflege', 3, 'schlauch');
+  const mit = (status: string) => stand.artikel.filter(a => a.art === 'schlauch' && a.status === status && darf('pflege', 1, a)).sort(nachName);
+  const darfWaschen = (a: ArtikelAnsicht) => darf('pflege', 3, a);
   const schmutzig = mit('schmutzig');
   const trocknet = mit('trocknet');
-  const waschen = useAuswahl(schmutzig.map(a => a.id));
-  const trocken = useAuswahl(trocknet.map(a => a.id));
+  const waschen = useAuswahl(schmutzig.filter(darfWaschen).map(a => a.id));
+  const trocken = useAuswahl(trocknet.filter(darfWaschen).map(a => a.id));
 
   // Ein Scan macht je nach Zustand des Schlauchs das Naheliegende.
   const gescannt = (code: string) => {
     const a = findeCode(stand, code);
     if (!a) return meldung(`„${code.trim()}“ ist nicht bekannt.`, true);
     if (a.art !== 'schlauch') return meldung(`${artikelName(a)} ist kein Schlauch.`, true);
+    if (!darf('pflege', a.status === 'einsatzbereit' ? 2 : 3, a)) return meldung(`${artikelName(a)}: Dafür fehlt dir das Recht.`, true);
     if (a.status === 'einsatzbereit') {
       void tue('POST', '/schlauchpflege', { schritt: 'schmutzig', ids: [a.id] }, `${artikelName(a)} muss gewaschen werden`);
     } else if (a.status === 'schmutzig') {
@@ -35,12 +39,13 @@ export function Schlauchpflege() {
 
   const spalte = (liste: ArtikelAnsicht[], auswahl: ReturnType<typeof useAuswahl<number>>, leer: string) => (
     liste.length === 0 ? <Leer>{leer}</Leer> : <>
-      <div className="alle"><Haken label={`Alle ${liste.length}`} wert={auswahl.alle} setze={auswahl.schalteAlle} /></div>
+      {waschbar && <div className="alle"><Haken label={`Alle ${liste.length}`} wert={auswahl.alle} setze={auswahl.schalteAlle} /></div>}
       <ul className="liste">
         {liste.map(a => (
           <li key={a.id}>
-            <Haken wert={auswahl.hat(a.id)} setze={() => auswahl.schalte(a.id)}
-              label={<><ArtikelName a={a} /><small>{ort(stand, a)}</small></>} />
+            {darfWaschen(a)
+              ? <Haken wert={auswahl.hat(a.id)} setze={() => auswahl.schalte(a.id)} label={<><ArtikelName a={a} /><small>{ort(stand, a)}</small></>} />
+              : <div><ArtikelName a={a} /><small>{ort(stand, a)}</small></div>}
             <Knopf icon="folder-open" art="flach" aria-label={`Akte ${artikelName(a)}`} onClick={() => oeffneAkte(a.id)} />
           </li>
         ))}
@@ -50,25 +55,25 @@ export function Schlauchpflege() {
 
   return (
     <Seite titel="Schlauchpflege">
-      <ScanFeld platzhalter="Scannen oder Nummer eingeben" treffer={gescannt} />
+      {melden && <ScanFeld platzhalter="Scannen oder Nummer eingeben" treffer={gescannt} />}
       <div className="schritte">
-        <section className="karte">
+        {melden && <section className="karte">
           <h2><b>1</b> Gebraucht</h2>
           <p className="blass">Nach Einsatz oder Übung: Welche Schläuche müssen gewaschen werden?</p>
           <Knopf icon="plus" art="haupt" onClick={() => oeffne(<GebrauchtDialog />)}>Schläuche auswählen</Knopf>
           <p className="blass">Oder oben einfach nacheinander scannen.</p>
-        </section>
+        </section>}
         <section className="karte">
           <h2><b>2</b> Waschen & prüfen</h2>
           {spalte(schmutzig, waschen, 'Nichts zu waschen.')}
-          {schmutzig.length > 0 && <Knopf icon="check" art="haupt" disabled={waschen.gewaehlt.length === 0} onClick={() =>
+          {waschbar && schmutzig.length > 0 && <Knopf icon="check" art="haupt" disabled={waschen.gewaehlt.length === 0} onClick={() =>
             oeffne(<WaschFormular artikel={schmutzig.filter(a => waschen.hat(a.id))} fertig={waschen.leere} />)}>
             Gewaschen & geprüft ({waschen.gewaehlt.length})</Knopf>}
         </section>
         <section className="karte">
           <h2><b>3</b> Trocknen</h2>
           {spalte(trocknet, trocken, 'Nichts am Trocknen.')}
-          {trocknet.length > 0 && <Knopf icon="box" art="haupt" disabled={trocken.gewaehlt.length === 0} onClick={() =>
+          {waschbar && trocknet.length > 0 && <Knopf icon="box" art="haupt" disabled={trocken.gewaehlt.length === 0} onClick={() =>
             oeffne(<EinlagernDialog ids={trocken.gewaehlt} fertig={trocken.leere} />)}>
             Trocken, einlagern ({trocken.gewaehlt.length})</Knopf>}
         </section>
@@ -78,9 +83,9 @@ export function Schlauchpflege() {
 }
 
 export function GebrauchtDialog({ standortId }: { standortId?: number }) {
-  const { stand, tue, schliesse } = useApp();
+  const { stand, darf, tue, schliesse } = useApp();
   const [standort, setStandort] = useState(String(standortId ?? ''));
-  const liste = stand.artikel.filter(a => a.art === 'schlauch' && a.status === 'einsatzbereit' && !a.ausgabe
+  const liste = stand.artikel.filter(a => a.art === 'schlauch' && a.status === 'einsatzbereit' && !a.ausgabe && darf('pflege', 2, a)
     && (!standort || a.standortId === Number(standort))).sort(nachName);
   const auswahl = useAuswahl(liste.map(a => a.id));
   return (

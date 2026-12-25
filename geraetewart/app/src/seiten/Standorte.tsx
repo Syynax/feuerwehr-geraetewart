@@ -8,12 +8,12 @@ import { ReservierenFormular } from './Kalender';
 import { GebrauchtDialog } from './Schlauchpflege';
 
 export function Standorte({ gewaehlt }: { gewaehlt?: string }) {
-  const { stand, oeffne, gehe } = useApp();
+  const { stand, darf, oeffne, gehe } = useApp();
   const standort = stand.standorte.find(s => s.id === Number(gewaehlt));
   if (standort) return <Beladung key={standort.id} standort={standort} />;
 
   return (
-    <Seite titel="Fahrzeuge & Lager" aktionen={<Knopf icon="plus" art="haupt" onClick={() => oeffne(<StandortFormular />)}>Anlegen</Knopf>}>
+    <Seite titel="Fahrzeuge & Lager" aktionen={darf('standorte', 2) && <Knopf icon="plus" art="haupt" onClick={() => oeffne(<StandortFormular />)}>Anlegen</Knopf>}>
       {stand.standorte.length === 0 && <Leer icon="truck">Noch nichts angelegt.</Leer>}
       <div className="karten">
         {[...stand.standorte].sort((a, b) => a.art.localeCompare(b.art) || a.name.localeCompare(b.name, 'de')).map(s => {
@@ -32,9 +32,11 @@ export function Standorte({ gewaehlt }: { gewaehlt?: string }) {
   );
 }
 
+const NUR_TEIL = 'Hier steht nur, was zu deiner Rolle gehört – nicht die ganze Beladung.';
+
 /** Beladung eines Fahrzeugs, nach Geräteräumen sortiert. */
 function Beladung({ standort }: { standort: Standort }) {
-  const { stand, sitzung, oeffne, oeffneAkte, gehe } = useApp();
+  const { stand, darf, sitzung, oeffne, oeffneAkte, gehe } = useApp();
   const [drucken, setDrucken] = useState(false);
   const hier = stand.artikel.filter(a => a.standortId === standort.id && a.status !== 'ausgemustert').sort(nachName);
   const material = stand.material.filter(m => m.standortId === standort.id);
@@ -45,13 +47,14 @@ function Beladung({ standort }: { standort: Standort }) {
 
   return (
     <Seite titel={<><Knopf icon="arrow-left" art="flach" aria-label="Zurück" onClick={() => gehe('standorte')} />{standort.name}</>} aktionen={<>
-      {hier.some(a => a.art === 'schlauch') && <Knopf icon="droplet" onClick={() => oeffne(<GebrauchtDialog standortId={standort.id} />)}>Schläuche gebraucht</Knopf>}
-      {fahrzeug && <Knopf icon="calendar-plus" onClick={() => oeffne(<ReservierenFormular standortId={standort.id} />)}>Reservieren</Knopf>}
+      {hier.some(a => a.art === 'schlauch' && darf('pflege', 2, a)) && <Knopf icon="droplet" onClick={() => oeffne(<GebrauchtDialog standortId={standort.id} />)}>Schläuche gebraucht</Knopf>}
+      {fahrzeug && darf('kalender', 2) && <Knopf icon="calendar-plus" onClick={() => oeffne(<ReservierenFormular standortId={standort.id} />)}>Reservieren</Knopf>}
       <Knopf icon="print" onClick={() => setDrucken(true)}>Liste drucken</Knopf>
-      <Knopf icon="pen" onClick={() => oeffne(<StandortFormular standort={standort} />)}>Bearbeiten</Knopf>
+      {darf('standorte', 2) && <Knopf icon="pen" onClick={() => oeffne(<StandortFormular standort={standort} />)}>Bearbeiten</Knopf>}
     </>}>
       <p className="blass">{[standort.info, standort.kennzeichen].filter(Boolean).join(' · ')}</p>
-      {hier.length === 0 && <Leer icon="box-open">Hier liegt noch nichts. Artikel lassen sich in den Listen auswählen und umlagern.</Leer>}
+      {!darf.siehtAlles && <p className="blass">{NUR_TEIL}</p>}
+      {hier.length === 0 && <Leer icon="box-open">{darf.irgendwo('bestand', 2) ? 'Hier liegt noch nichts. Artikel lassen sich in den Listen auswählen und umlagern.' : 'Hier liegt nichts.'}</Leer>}
       {sortiert.map(([fach, artikel]) => (
         <section key={fach} className="karte">
           <h2>{fach || (fahrzeug ? 'Ohne Geräteraum' : 'Ohne Fach')} <small>{artikel.length}</small></h2>
@@ -72,7 +75,7 @@ function Beladung({ standort }: { standort: Standort }) {
       )}
       {drucken && (
         <Druck fertig={() => setDrucken(false)}>
-          <h1>{sitzung.feuerwehr} – {standort.name}</h1><p>{[standort.info, standort.kennzeichen].filter(Boolean).join(' · ')} · Stand {datumDe(stand.heute)}</p>
+          <h1>{sitzung.feuerwehr} – {standort.name}</h1><p>{[standort.info, standort.kennzeichen].filter(Boolean).join(' · ')} · Stand {datumDe(stand.heute)}</p>{!darf.siehtAlles && <p>{NUR_TEIL}</p>}
           {sortiert.map(([fach, artikel]) => (
             <table key={fach}>
               <thead><tr><th colSpan={3}>{fach || 'Ohne Fach'}</th><th>da</th></tr></thead>

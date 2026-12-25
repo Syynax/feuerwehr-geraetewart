@@ -172,6 +172,9 @@ section.karte > .knopf { align-self: flex-start; }
 .liste.klickbar > li > button:first-child {
   flex: 1; min-width: 0; min-height: 52px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 6px; text-align: left; border: 0; background: none; border-radius: 6px;
 }
+/* Wie eine Zeile zum Antippen, nur ohne Ziel. */
+.liste.klickbar > li > .zeile { flex-direction: row; align-items: center; gap: 10px; padding: 8px 0; }
+.zeile > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .liste.klickbar > li > button:first-child:hover { background: var(--flaeche-2); }
 .liste button > div { flex-basis: 180px; }
 
@@ -214,6 +217,7 @@ input[type='checkbox'] { width: 20px; height: 20px; margin: 0; accent-color: var
 /* --- Eingaben --- */
 input:not([type='checkbox']), select, textarea { min-height: 42px; padding: 8px 10px; background: var(--flaeche); border: 1px solid var(--linie-stark); border-radius: 6px; }
 .felder { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+.felder.weit { grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
 .feld { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .feld > span { font-weight: 600; font-size: .92rem; }
 .feld input, .feld select, .feld textarea { width: 100%; }
@@ -336,7 +340,7 @@ dialog footer { position: sticky; bottom: 0; display: flex; justify-content: fle
 }
 @media (max-width: 560px) {
   .liste.klickbar > li:has(> .knopf + .knopf) { flex-wrap: wrap; padding: 4px 0 12px; }
-  .liste.klickbar > li:has(> .knopf + .knopf) > button:first-child { flex-basis: 100%; }
+  .liste.klickbar > li:has(> .knopf + .knopf) > :is(button, .zeile):first-child { flex-basis: 100%; }
   .liste.klickbar > li:has(> .knopf + .knopf) > .knopf { flex: 1; }
 }
 @media (max-width: 350px) {

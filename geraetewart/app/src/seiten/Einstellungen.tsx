@@ -16,7 +16,8 @@ export function wendeSchemaAn(s: Schema = liesSchema()): void {
 }
 
 export function Einstellungen() {
-  const { stand, sitzung, oeffne, sende, meldung } = useApp();
+  const { stand, darf, sitzung, oeffne, sende, meldung } = useApp();
+  const { admin, rollen } = stand.ich;
   const datei = useRef<HTMLInputElement>(null);
   const [schema, setSchema] = useState(liesSchema);
 
@@ -45,6 +46,7 @@ export function Einstellungen() {
 
   return (
     <Seite titel="Einstellungen">
+      {darf('einstellungen', 1) && <>
       <Benachrichtigungen />
 
       <section className="karte">
@@ -65,7 +67,9 @@ export function Einstellungen() {
         </details>
         <Knopf icon="plus" onClick={() => oeffne(<KategorieFormular />)}>Kategorie anlegen</Knopf>
       </section>
+      </>}
 
+      {admin && <>
       <Datenimport />
 
       <section className="karte">
@@ -81,12 +85,20 @@ export function Einstellungen() {
         </div>
         <SharepointUpload />
       </section>
+      </>}
 
       <section className="karte">
         <h2>Darstellung</h2>
         <Schalter<Schema> label="Farbschema" wert={schema} setze={s => { setSchema(s); merker.setze(FARBSCHEMA, s); wendeSchemaAn(s); }}
           optionen={[{ wert: 'auto', text: 'Automatisch' }, { wert: 'hell', text: 'Hell' }, { wert: 'dunkel', text: 'Dunkel' }]} />
       </section>
+
+      {stand.rechteAktiv && (
+        <section className="karte">
+          <h2>Deine Rolle</h2>
+          <p>{admin ? 'Administrator – du darfst alles.' : rollen.map(r => r.name).join(', ') || 'Noch keine.'}</p>
+        </section>
+      )}
 
       {merker.lies('geraetewart.token') && (
         <section className="karte">

@@ -10,15 +10,17 @@ import { BehebenFormular, MangelFormular, PruefFormular } from './pruefen';
 
 /** Geräteakte: alles zu einem Artikel an einer Stelle. */
 export function Akte({ artikelId }: { artikelId: number }) {
-  const { stand, sende, tue, oeffne, schliesse } = useApp();
+  const { stand, darf, sende, tue, oeffne, schliesse } = useApp();
   const a = stand.artikel.find(x => x.id === artikelId);
+  const mitVerlauf = Boolean(a && darf('ausgabe', 1, a) && darf('pruefungen', 2, a) && darf('maengel', 1, a));
   const [verlauf, setVerlauf] = useState<Ereignis[]>([]);
   useEffect(() => {
+    if (!mitVerlauf) return;
     let aktiv = true;
     // `stand` wechselt nach jeder Änderung – dann ist auch der Verlauf neu.
     ruf<Ereignis[]>('GET', `/artikel/${artikelId}/verlauf`).then(v => { if (aktiv) setVerlauf(v); }, () => {});
     return () => { aktiv = false; };
-  }, [artikelId, stand]);
+  }, [artikelId, stand, mitVerlauf]);
   if (!a) return <Dialog titel="Nicht gefunden"><div className="inhalt">Diesen Artikel gibt es nicht mehr.</div></Dialog>;
 
   const kategorie = stand.kategorien.find(k => k.id === a.kategorieId)!;
@@ -39,28 +41,28 @@ export function Akte({ artikelId }: { artikelId: number }) {
 
         <div className="knoepfe">
           {aktiv && <>
-            <Knopf icon="clipboard-check" art="haupt" onClick={() => oeffne(<PruefFormular artikel={[a]} />)}>Prüfen</Knopf>
-            <Knopf icon="triangle-exclamation" onClick={() => oeffne(<MangelFormular artikel={a} />)}>Mangel melden</Knopf>
-            <Knopf icon="right-left" onClick={() => oeffne(<UmlagernFormular artikel={[a]} />)}>Umlagern</Knopf>
-            {a.ausgabe
+            {darf('pruefungen', 3, a) && <Knopf icon="clipboard-check" art="haupt" onClick={() => oeffne(<PruefFormular artikel={[a]} />)}>Prüfen</Knopf>}
+            {darf('maengel', 2, a) && <Knopf icon="triangle-exclamation" onClick={() => oeffne(<MangelFormular artikel={a} />)}>Mangel melden</Knopf>}
+            {darf('bestand', 2, a) && <Knopf icon="right-left" onClick={() => oeffne(<UmlagernFormular artikel={[a]} />)}>Umlagern</Knopf>}
+            {darf('ausgabe', 2, a) && (a.ausgabe
               ? <Knopf icon="arrow-rotate-left" onClick={() => void tue('POST', '/rueckgabe', { ids: [a.id] }, 'Zurückgenommen')}>Zurücknehmen</Knopf>
-              : a.status === 'einsatzbereit' && <Knopf icon="user" onClick={() => oeffne(<AusgebenFormular artikel={[a]} />)}>Ausgeben</Knopf>}
+              : a.status === 'einsatzbereit' && <Knopf icon="user" onClick={() => oeffne(<AusgebenFormular artikel={[a]} />)}>Ausgeben</Knopf>)}
           </>}
-          <Knopf icon="pen" onClick={() => oeffne(<ArtikelFormular art={a.art} artikel={a} />)}>Bearbeiten</Knopf>
-          <Knopf icon="qrcode" onClick={() => oeffne(<Etiketten artikel={[a]} />)}>Etikett</Knopf>
+          {darf('bestand', 3, a) && <><Knopf icon="pen" onClick={() => oeffne(<ArtikelFormular art={a.art} artikel={a} />)}>Bearbeiten</Knopf>
+          <Knopf icon="qrcode" onClick={() => oeffne(<Etiketten artikel={[a]} />)}>Etikett</Knopf></>}
         </div>
 
         {maengel.map(m => (
           <div key={m.id} className="hinweis rot">
             <Icon name="wrench" />
             <div><strong>{m.beschreibung}</strong><br /><small>{datumDe(m.gemeldetAm)}, {m.gemeldetVon}</small></div>
-            <Knopf onClick={() => oeffne(<BehebenFormular mangel={m} name={artikelName(a)} />)}>Beheben</Knopf>
+            {darf('maengel', 3, a) && <Knopf onClick={() => oeffne(<BehebenFormular mangel={m} name={artikelName(a)} />)}>Beheben</Knopf>}
           </div>
         ))}
         {a.ausgabe && (
           <div className={`hinweis ${rueckgabeVorbei ? 'rot' : 'blau'}`}>
             <Icon name="user" />
-            <div>Ausgegeben an <strong>{a.ausgabe.an}</strong> seit {datumDe(a.ausgabe.seit)}
+            <div>Ausgegeben {a.ausgabe.an && <>an <strong>{a.ausgabe.an}</strong> </>}seit {datumDe(a.ausgabe.seit)}
               {a.ausgabe.rueckgabeBis && <>, Rückgabe bis {datumDe(a.ausgabe.rueckgabeBis)}</>}</div>
           </div>
         )}
@@ -96,30 +98,30 @@ export function Akte({ artikelId }: { artikelId: number }) {
                 )}
               </div>
               <span className={`marke ${p.bestanden ? 'gruen' : 'rot'}`}>{p.bestanden ? 'Bestanden' : 'Durchgefallen'}</span>
-              <Knopf icon="trash" art="flach" aria-label="Prüfung löschen" onClick={() => oeffne(
+              {darf('pruefungen', 4, a) && <Knopf icon="trash" art="flach" aria-label="Prüfung löschen" onClick={() => oeffne(
                 <Formular titel="Prüfung löschen?" knopf="Löschen" art="gefahr" absenden={() => sende('DELETE', `/pruefungen/${p.id}`, undefined, 'Prüfung gelöscht')}>
                   <p>{p.pruefart} vom {datumDe(p.datum)}. Die Frist wird neu berechnet, das Löschen steht im Verlauf.</p>
-                </Formular>)} />
+                </Formular>)} />}
             </li>
           ))}
         </ul>
 
-        <details>
+        {mitVerlauf && <details>
           <summary>Verlauf ({verlauf.length})</summary>
           <ul className="liste verlauf">{verlauf.map(v => <li key={v.id}><div><span className="umbruch">{v.text}</span><small>{zeitDe(v.zeit)} · {v.wer}</small></div></li>)}</ul>
-        </details>
+        </details>}
 
         <div className="knoepfe">
-          {aktiv
+          {darf('bestand', 3, a) && (aktiv
             ? <Knopf icon="box-archive" art="flach" onClick={() => oeffne(<AusmusternFormular artikel={[a]} />)}>Ausmustern</Knopf>
-            : <Knopf icon="arrow-rotate-left" onClick={() => void tue('POST', `/artikel/${a.id}/reaktivieren`, {}, 'Wieder im Bestand')}>Wieder in Dienst nehmen</Knopf>}
-          <Knopf icon="trash" art="flach" onClick={() => oeffne(
+            : <Knopf icon="arrow-rotate-left" onClick={() => void tue('POST', `/artikel/${a.id}/reaktivieren`, {}, 'Wieder im Bestand')}>Wieder in Dienst nehmen</Knopf>)}
+          {darf('bestand', 4, a) && <Knopf icon="trash" art="flach" onClick={() => oeffne(
             <Formular titel={`${artikelName(a)} endgültig löschen?`} knopf="Endgültig löschen" art="gefahr" absenden={async () => {
               await sende('DELETE', `/artikel/${a.id}`, undefined, `${artikelName(a)} gelöscht`);
               schliesse(); // auch die Akte darunter
             }}>
               <p>Damit gehen auch alle Prüfungen, Mängel und der Verlauf verloren. Für ausgediente Geräte ist „Ausmustern“ der richtige Weg.</p>
-            </Formular>)}>Löschen</Knopf>
+            </Formular>)}>Löschen</Knopf>}
         </div>
       </div>
     </Dialog>

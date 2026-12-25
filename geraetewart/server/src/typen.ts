@@ -1,3 +1,5 @@
+import type { Ich, Rolle } from './domain/rechte';
+
 /** Datumsangaben sind immer "JJJJ-MM-TT", Zeitpunkte ISO mit Uhrzeit. */
 
 export type ArtikelArt = 'schlauch' | 'geraet';
@@ -123,6 +125,28 @@ export interface Reservierung {
   bis: string;
   zweck: string;
   wer: string;
+  /** Schlüssel der Person, die sie eingetragen hat – die darf sie auch wieder löschen. Leer bei älteren. */
+  angelegtVon: string;
+}
+
+export type { Bereich, Geltung, Ich, Rolle, Stufen } from './domain/rechte';
+
+export interface Person {
+  /** "ha:<ID in Home Assistant>" oder "login:<Benutzername>" */
+  schluessel: string;
+  /** Zuletzt bekannter Name, nur zur Anzeige. */
+  name: string;
+  admin: boolean;
+  rollenIds: number[];
+}
+
+export interface Rechte {
+  /** Aus: Jeder, der hereinkommt, darf alles. */
+  aktiv: boolean;
+  rollen: Rolle[];
+  personen: Person[];
+  /** Gilt für alle ohne eigene Rolle. null = sie sehen nichts. */
+  ohneRolle: number | null;
 }
 
 export const THEMEN = ['ueberfaellig', 'bald', 'maengel', 'material', 'rueckgabe'] as const;
@@ -175,6 +199,7 @@ export interface Daten {
   verlauf: Ereignis[];
   gruppen: Gruppe[];
   benachrichtigungen: Benachrichtigung[];
+  rechte: Rechte;
 }
 
 /** Notify-Dienst in Home Assistant, der Nachrichten annimmt. */
@@ -219,4 +244,55 @@ export interface ArtikelAnsicht extends Artikel {
   faelligkeiten: Faelligkeit[];
   ausmustern: { datum: string; dringlichkeit: Dringlichkeit } | null;
   offeneMaengel: number;
+}
+
+export interface Kennzahlen {
+  ueberfaellig: number;
+  bald: number;
+  maengel: number;
+  schlaeucheInPflege: number;
+  /** Verbrauchsmaterial unter Mindestbestand. */
+  material: number;
+  /** Ausgegebenes, dessen Rückgabetermin vorbei ist. */
+  rueckgabe: number;
+}
+
+export interface ReservierungAnsicht extends Omit<Reservierung, 'angelegtVon'> {
+  /** Von der angemeldeten Person eingetragen. */
+  eigene: boolean;
+}
+
+/** Alles für die Oberfläche, beschränkt auf das, was die angemeldete Person sehen darf. */
+export interface Stand {
+  ich: Ich;
+  rechteAktiv: boolean;
+  heute: string;
+  kategorien: Kategorie[];
+  standorte: Standort[];
+  artikel: ArtikelAnsicht[];
+  maengel: Mangel[];
+  pruefungen: Pruefung[];
+  material: Material[];
+  reservierungen: ReservierungAnsicht[];
+  gruppen: Gruppe[];
+  benachrichtigungen: Benachrichtigung[];
+  /** Ist der Upload nach SharePoint eingerichtet? */
+  sharepoint: boolean;
+  kennzahlen: Kennzahlen;
+}
+
+export interface PersonAnsicht extends Person {
+  /** Administrator in Home Assistant: darf immer alles, damit sich niemand aussperrt. */
+  haAdmin: boolean;
+  /** Weder in Home Assistant noch in der Konfiguration des Add-ons (mehr) zu finden. */
+  unbekannt: boolean;
+}
+
+/** Für die Seite „Personen & Rechte“. */
+export interface RechteAnsicht extends Omit<Rechte, 'personen'> {
+  personen: PersonAnsicht[];
+  /** Eigener Schlüssel, leer ohne Anmeldung. */
+  ich: string;
+  /** false = Home Assistant verrät seine Benutzer nicht; dann erscheint, wer das Programm geöffnet hat. */
+  haLesbar: boolean;
 }

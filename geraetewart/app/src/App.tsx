@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type React
 import { ABGEMELDET, merker, ruf, setzeToken, type Methode } from './api';
 import { Akte } from './dialoge/Akte';
 import { findeCode, nachName, ort, passt } from './hilfen';
-import { Kontext, useApp, type AppKontext } from './kontext';
+import { Kontext, erzeugeDarf, useApp, type AppKontext, type Darf } from './kontext';
 import { Scanner } from './Scanner';
 import { Einstellungen, wendeSchemaAn } from './seiten/Einstellungen';
 import { Inventar } from './seiten/Inventar';
@@ -10,11 +10,12 @@ import { Kalender } from './seiten/Kalender';
 import { Maengel } from './seiten/Maengel';
 import { Material } from './seiten/Material';
 import { Pruefungen } from './seiten/Pruefungen';
+import { Rechte } from './seiten/Rechte';
 import { Schlauchpflege } from './seiten/Schlauchpflege';
 import { Standorte } from './seiten/Standorte';
 import { Uebersicht } from './seiten/Uebersicht';
 import type { Sitzung, Stand } from './typen';
-import { ArtikelName, Feld, Icon, Knopf, StatusMarke } from './ui';
+import { ArtikelName, Feld, Icon, Knopf, Leer, Seite, StatusMarke } from './ui';
 
 wendeSchemaAn();
 
@@ -79,8 +80,21 @@ const MENUE: [ziel: string, name: string, icon: string][] = [
   ['standorte', 'Fahrzeuge & Lager', 'truck'],
   ['material', 'Material', 'boxes-stacked'],
   ['kalender', 'Kalender', 'calendar-days'],
+  ['rechte', 'Personen & Rechte', 'user-shield'],
   ['einstellungen', 'Einstellungen', 'gear'],
 ];
+/** Was hier fehlt, sieht jeder. Unter „Einstellungen“ bleibt dann nur die Darstellung. */
+const SICHTBAR: Record<string, (darf: Darf, admin: boolean) => boolean> = {
+  schlaeuche: darf => darf.irgendwo('bestand', 1, 'schlauch'),
+  pflege: darf => darf.irgendwo('pflege', 1, 'schlauch'),
+  geraete: darf => darf.irgendwo('bestand', 1, 'geraet'),
+  pruefungen: darf => darf.irgendwo('pruefungen', 1),
+  maengel: darf => darf.irgendwo('maengel', 1),
+  standorte: darf => darf('standorte', 1),
+  material: darf => darf('material', 1),
+  kalender: darf => darf('kalender', 1),
+  rechte: (_darf, admin) => admin,
+};
 /** Auf dem Handy unten sichtbar, der Rest steht im Menü. */
 const UNTEN: Record<string, string> = { '': 'Übersicht', schlaeuche: 'Schläuche', pflege: 'Pflege', geraete: 'Geräte', pruefungen: 'Prüfungen' };
 
@@ -127,6 +141,7 @@ function seite([bereich, zusatz]: string[]): ReactNode {
     case 'standorte': return <Standorte gewaehlt={zusatz} />;
     case 'material': return <Material />;
     case 'kalender': return <Kalender />;
+    case 'rechte': return <Rechte />;
     case 'einstellungen': return <Einstellungen />;
     default: return <Uebersicht />;
   }
@@ -175,7 +190,7 @@ function Verwaltung({ sitzung }: { sitzung: Sitzung }) {
       await lade().catch(() => meldung('Gespeichert, aber die Anzeige ist nicht aktuell. Bitte neu laden.', true));
     };
     return {
-      stand, sitzung, meldung, oeffne, sende,
+      stand, sitzung, meldung, oeffne, sende, darf: erzeugeDarf(stand.ich, stand.kategorien),
       tue: (...args) => sende(...args).then(() => true, (e: Error) => { meldung(e.message, true); return false; }),
       schliesse: () => setDialoge(alt => alt.slice(0, -1)),
       oeffneAkte: id => oeffne(<Akte artikelId={id} />),
@@ -186,6 +201,8 @@ function Verwaltung({ sitzung }: { sitzung: Sitzung }) {
   if (fehler && !stand) return <Stoerung text={fehler} nochmal={versuche} />;
   if (!kontext) return null;
 
+  const sichtbar = (pfad: string) => SICHTBAR[pfad]?.(kontext.darf, kontext.stand.ich.admin) ?? true;
+  const menue = MENUE.filter(([p]) => sichtbar(p));
   const z = kontext.stand.kennzahlen;
   const zaehler: Record<string, number> = { pflege: z.schlaeucheInPflege, pruefungen: z.ueberfaellig, maengel: z.maengel, material: z.material };
   const eintrag = ([pfad, name, icon]: typeof MENUE[number]) => (
@@ -194,7 +211,7 @@ function Verwaltung({ sitzung }: { sitzung: Sitzung }) {
     </a>
   );
   // Im eingeklappten Menü sieht man die Zähler nicht, deshalb ein Punkt am Knopf.
-  const offenes = offen ? [] : MENUE.filter(([p]) => zaehler[p] > 0);
+  const offenes = offen ? [] : menue.filter(([p]) => zaehler[p] > 0);
   const punkt = offenes.length > 0 && <b className={offenes.some(([p]) => !(p in UNTEN)) ? '' : 'nur-breit'} />;
 
   return (
@@ -203,13 +220,13 @@ function Verwaltung({ sitzung }: { sitzung: Sitzung }) {
         <button type="button" className="menueknopf" aria-label={offen ? 'Menü einklappen' : ['Menü ausklappen', ...offenes.map(([p, name]) => `${name}: ${zaehler[p]}`)].join(', ')} aria-expanded={offen}
           aria-controls="hauptmenue" onClick={schalte}><Icon name={ueber ? 'xmark' : 'bars'} />{punkt}</button>
         <a className="marke-kopf" href="#/" aria-label="Gerätewart, zur Übersicht"><Icon name="fire-extinguisher" /><span>Gerätewart<small>{sitzung.feuerwehr}</small></span></a>
-        <Schnellsuche />
+        {kontext.darf.irgendwo('bestand', 1) && <Schnellsuche />}
       </header>
       {ueber && <div className="abdunkeln" onClick={menueZu} />}
-      <nav id="hauptmenue" className={`seitenleiste ${offen ? '' : 'zu'}`} aria-label="Hauptmenü">{MENUE.map(eintrag)}</nav>
-      <main>{seite(ziel)}</main>
+      <nav id="hauptmenue" className={`seitenleiste ${offen ? '' : 'zu'}`} aria-label="Hauptmenü">{menue.map(eintrag)}</nav>
+      <main>{sichtbar(ziel[0]) ? seite(ziel) : <Seite titel="Kein Zugriff"><Leer icon="lock">Dafür fehlt dir das Recht. Zuständig ist, wer bei euch den Gerätewart verwaltet.</Leer></Seite>}</main>
       <nav className="fussleiste" aria-label="Schnellzugriff">
-        {MENUE.filter(([p]) => p in UNTEN).map(([p, , icon]) => eintrag([p, UNTEN[p], icon]))}
+        {menue.filter(([p]) => p in UNTEN).map(([p, , icon]) => eintrag([p, UNTEN[p], icon]))}
       </nav>
       {dialoge.map(d => <Fragment key={d.id}>{d.inhalt}</Fragment>)}
       {hinweis && <Hinweis key={hinweis.nr} {...hinweis} weg={() => setHinweis(null)} />}

@@ -8,6 +8,7 @@ import {
 } from './eingabe';
 import { benachrichtigungFelder, gruppeFelder } from './benachrichtigung';
 import { artikelName, heute } from './fristen';
+import { pruefeRechte } from './rollen';
 
 /**
  * Alle Änderungen am Bestand. Die Funktionen verändern `daten` direkt und
@@ -515,7 +516,7 @@ export function bucheMaterial(d: Daten, materialId: number, eingabe: unknown, we
 
 // --- Fahrzeugkalender ---------------------------------------------------
 
-export function reserviere(d: Daten, eingabe: unknown, wer: string): Reservierung {
+export function reserviere(d: Daten, eingabe: unknown, wer: string, angelegtVon = ''): Reservierung {
   const roh = objekt(eingabe);
   const fahrzeug = finde(d.standorte, id(roh.standortId, 'Fahrzeug'), 'Dieses Fahrzeug');
   if (fahrzeug.art !== 'fahrzeug') throw new Eingabefehler('Reservieren lassen sich nur Fahrzeuge.');
@@ -528,6 +529,7 @@ export function reserviere(d: Daten, eingabe: unknown, wer: string): Reservierun
     id: neueId(d), standortId: fahrzeug.id, von, bis,
     zweck: text(roh.zweck, 'Zweck', { pflicht: true, max: 200 }),
     wer: text(roh.wer, 'Wer', { max: 80 }) || wer,
+    angelegtVon,
   };
   d.reservierungen.push(neu);
   return neu;
@@ -685,7 +687,7 @@ export function pruefeDaten(eingabe: unknown): Daten {
     const r = objekt(w, 'Reservierung');
     return {
       id: eindeutig(r.id), standortId: standortRef(r.standortId), von: zeitpunkt(r.von, 'Von'), bis: zeitpunkt(r.bis, 'Bis'),
-      zweck: text(r.zweck, 'Zweck'), wer: text(r.wer, 'Benutzer'),
+      zweck: text(r.zweck, 'Zweck'), wer: text(r.wer, 'Benutzer'), angelegtVon: text(r.angelegtVon ?? '', 'Benutzer'),
     };
   });
   const verlauf = liste(roh.verlauf, 'Verlauf').map(w => {
@@ -707,5 +709,5 @@ export function pruefeDaten(eingabe: unknown): Daten {
   let naechsteId = ganzzahl(roh.naechsteId, 'Nächste ID', 1, Number.MAX_SAFE_INTEGER);
   for (const n of ids) if (n >= naechsteId) naechsteId = n + 1;
 
-  return { version: 1, naechsteId, kategorien, standorte, artikel, pruefungen, maengel, material, reservierungen, verlauf, gruppen, benachrichtigungen };
+  return { version: 1, naechsteId, kategorien, standorte, artikel, pruefungen, maengel, material, reservierungen, verlauf, gruppen, benachrichtigungen, rechte: pruefeRechte(roh.rechte, kategorien) };
 }

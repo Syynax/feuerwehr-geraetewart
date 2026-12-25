@@ -5,22 +5,24 @@ import type { Material as MaterialTyp } from '../typen';
 import { Feld, Formular, Knopf, Leer, Seite, Wahl } from '../ui';
 
 export function Material() {
-  const { stand, oeffne } = useApp();
+  const { stand, darf, oeffne } = useApp();
+  const aendern = darf('material', 3);
   const liste = [...stand.material].sort((a, b) => a.name.localeCompare(b.name, 'de'));
   return (
-    <Seite titel="Verbrauchsmaterial" aktionen={<Knopf icon="plus" art="haupt" onClick={() => oeffne(<MaterialFormular />)}>Anlegen</Knopf>}>
+    <Seite titel="Verbrauchsmaterial" aktionen={aendern && <Knopf icon="plus" art="haupt" onClick={() => oeffne(<MaterialFormular />)}>Anlegen</Knopf>}>
       {liste.length === 0 ? <Leer icon="box-open">Noch nichts angelegt – zum Beispiel Ölbindemittel, Schaummittel oder Handschuhe.</Leer> : (
         <section className="karte"><ul className="liste klickbar">
-          {liste.map(m => (
-            <li key={m.id}>
-              <button type="button" onClick={() => oeffne(<MaterialFormular material={m} />)}>
-                <div><strong>{m.name}</strong><small>{standortName(stand, m.standortId)} · mindestens {zahlDe(m.mindestbestand)}</small></div>
-                <span className={`marke ${m.bestand < m.mindestbestand ? 'rot' : 'gruen'}`}>{zahlDe(m.bestand)} {m.einheit}</span>
-              </button>
-              <Knopf icon="minus" onClick={() => oeffne(<BuchenFormular material={m} richtung={-1} />)}>Entnehmen</Knopf>
-              <Knopf icon="plus" onClick={() => oeffne(<BuchenFormular material={m} richtung={1} />)}>Auffüllen</Knopf>
-            </li>
-          ))}
+          {liste.map(m => {
+            const zeile = <>
+              <div><strong>{m.name}</strong><small>{standortName(stand, m.standortId)} · mindestens {zahlDe(m.mindestbestand)}</small></div>
+              <span className={`marke ${m.bestand < m.mindestbestand ? 'rot' : 'gruen'}`}>{zahlDe(m.bestand)} {m.einheit}</span>
+            </>;
+            return <li key={m.id}>
+              {aendern ? <button type="button" onClick={() => oeffne(<MaterialFormular material={m} />)}>{zeile}</button> : <div className="zeile">{zeile}</div>}
+              {darf('material', 2) && <><Knopf icon="minus" onClick={() => oeffne(<BuchenFormular material={m} richtung={-1} />)}>Entnehmen</Knopf>
+              <Knopf icon="plus" onClick={() => oeffne(<BuchenFormular material={m} richtung={1} />)}>Auffüllen</Knopf></>}
+            </li>;
+          })}
         </ul></section>
       )}
     </Seite>

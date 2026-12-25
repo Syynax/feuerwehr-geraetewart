@@ -6,7 +6,7 @@ import { Feld, Formular, Knopf, Leer, Schalter, Seite, usePruefer, Wahl } from '
 const tag = (z: string) => new Date(z).toLocaleDateString('de-DE', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
 
 export function Kalender() {
-  const { stand, sende, oeffne } = useApp();
+  const { stand, darf, sende, oeffne } = useApp();
   const [ansicht, setAnsicht] = useState<'kommend' | 'vergangen'>('kommend');
   const fahrzeuge = stand.standorte.filter(s => s.art === 'fahrzeug');
   const kommend = ansicht === 'kommend';
@@ -14,10 +14,10 @@ export function Kalender() {
     .sort((a, b) => (kommend ? 1 : -1) * a.von.localeCompare(b.von));
   const tage = [...new Set(liste.map(r => r.von.slice(0, 10)))];
   return (
-    <Seite titel="Fahrzeugkalender" aktionen={
+    <Seite titel="Fahrzeugkalender" aktionen={darf('kalender', 2) &&
       <Knopf icon="plus" art="haupt" disabled={fahrzeuge.length === 0} onClick={() => oeffne(<ReservierenFormular />)}>Reservieren</Knopf>}>
       <Schalter label="Zeitraum" wert={ansicht} setze={setAnsicht} optionen={[{ wert: 'kommend', text: 'Kommende' }, { wert: 'vergangen', text: 'Vergangene' }]} />
-      {liste.length === 0 && <Leer icon="calendar">{fahrzeuge.length === 0 ? 'Bitte zuerst ein Fahrzeug anlegen.' : 'Keine Reservierungen.'}</Leer>}
+      {liste.length === 0 && <Leer icon="calendar">{fahrzeuge.length === 0 && darf('standorte', 2) ? 'Bitte zuerst ein Fahrzeug anlegen.' : 'Keine Reservierungen.'}</Leer>}
       {tage.map(t => (
         <section key={t} className="karte">
           <h2>{tag(`${t}T00:00`)}</h2>
@@ -28,10 +28,10 @@ export function Kalender() {
                   <strong>{stand.standorte.find(s => s.id === r.standortId)?.name} · {r.zweck}</strong>
                   <small>{r.von.slice(11)} bis {r.bis.startsWith(t) ? '' : `${datumDe(r.bis)}, `}{r.bis.slice(11)} Uhr · {r.wer}</small>
                 </div>
-                <Knopf icon="trash" art="flach" aria-label="Reservierung löschen" onClick={() => oeffne(
+                {(darf('kalender', 3) || (r.eigene && darf('kalender', 2))) && <Knopf icon="trash" art="flach" aria-label="Reservierung löschen" onClick={() => oeffne(
                   <Formular titel="Reservierung löschen?" knopf="Löschen" art="gefahr" absenden={() => sende('DELETE', `/reservierungen/${r.id}`, undefined, 'Reservierung gelöscht')}>
                     <p>{r.zweck}, {datumDe(r.von)}</p>
-                  </Formular>)} />
+                  </Formular>)} />}
               </li>
             ))}
           </ul>

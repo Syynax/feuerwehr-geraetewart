@@ -168,7 +168,7 @@ export function NaechsterTermin({ a }: { a: ArtikelAnsicht }) {
 const STATUS_FARBE = { einsatzbereit: 'gruen', schmutzig: 'gelb', trocknet: 'blau', defekt: 'rot', ausgemustert: 'grau' };
 
 export function StatusMarke({ a }: { a: ArtikelAnsicht }) {
-  if (a.ausgabe && a.status === 'einsatzbereit') return <span className="marke blau"><Icon name="user" /> {a.ausgabe.an}</span>;
+  if (a.ausgabe && a.status === 'einsatzbereit') return <span className="marke blau"><Icon name="user" /> {a.ausgabe.an || 'Ausgegeben'}</span>;
   return <span className={`marke ${STATUS_FARBE[a.status]}`}>{STATUS_NAME[a.status]}</span>;
 }
 
