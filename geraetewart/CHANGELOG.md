@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.11.1
+
+- **Handy**: In der Leiste unten steht jetzt „Fahrzeuge“ (Fahrzeuge & Lager) statt „Geräte“. Die Geräte sind weiter im Menü.
+
 ## 1.11.0
 
 - **Fristen je Gerät**: In der Akte unter „Fristen bearbeiten“ lassen sich Abstand, letzte Prüfung und nächster Termin für ein

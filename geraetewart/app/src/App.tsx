@@ -107,8 +107,8 @@ const SICHTBAR: Record<string, (darf: Darf, admin: boolean) => boolean> = {
   anlernen: darf => darf.irgendwo('bestand', 3),
   rechte: (_darf, admin) => admin,
 };
-/** Auf dem Handy unten sichtbar, der Rest steht im Menü. */
-const UNTEN: Record<string, string> = { '': 'Übersicht', schlaeuche: 'Schläuche', pflege: 'Pflege', geraete: 'Geräte', pruefungen: 'Prüfungen' };
+/** Auf dem Handy unten sichtbar, in dieser Reihenfolge; der Rest steht im Menü. */
+const UNTEN: Record<string, string> = { '': 'Übersicht', schlaeuche: 'Schläuche', pflege: 'Pflege', standorte: 'Fahrzeuge', pruefungen: 'Prüfungen' };
 
 const MENUE_ZU = 'geraetewart.menueZu';
 /** Handy und Tablet, auch quer: Das Menü liegt über dem Inhalt. Gleiche Grenze wie in index.css. */
@@ -240,7 +240,7 @@ function Verwaltung({ sitzung }: { sitzung: Sitzung }) {
       <nav id="hauptmenue" className={`seitenleiste ${offen ? '' : 'zu'}`} aria-label="Hauptmenü">{menue.map(eintrag)}</nav>
       <main>{sichtbar(ziel[0]) ? seite(ziel) : <Seite titel="Kein Zugriff"><Leer icon="lock">Dafür fehlt dir das Recht. Zuständig ist, wer bei euch den Gerätewart verwaltet.</Leer></Seite>}</main>
       <nav className="fussleiste" aria-label="Schnellzugriff">
-        {menue.filter(([p]) => p in UNTEN).map(([p, , icon]) => eintrag([p, UNTEN[p], icon]))}
+        {Object.entries(UNTEN).flatMap(([p, kurz]) => menue.filter(m => m[0] === p).map(([, , icon]) => eintrag([p, kurz, icon])))}
       </nav>
       {dialoge.map(d => <Fragment key={d.id}>{d.inhalt}</Fragment>)}
       {hinweis && <Hinweis key={hinweis.nr} {...hinweis} weg={() => setHinweis(null)} />}
