@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ABGEMELDET, merker, ruf, setzeToken, type Methode } from './api';
 import { Akte } from './dialoge/Akte';
+import { Einfuehrung, EinfuehrungsAngebot } from './Einfuehrung';
 import { findeCode, nachName, ort, passt, zeitDe } from './hilfen';
 import { starteHandscanner, useHandscanner } from './handscanner';
 import { Kontext, erzeugeDarf, useApp, type AppKontext, type Darf } from './kontext';
@@ -116,8 +117,8 @@ const MENUE_ZU = 'geraetewart.menueZu';
 /** Handy und Tablet, auch quer: Das Menü liegt über dem Inhalt. Gleiche Grenze wie in index.css. */
 const SCHMAL = matchMedia('(max-width: 960px)');
 
-/** Am PC wird gemerkt, ob das Menü eingeklappt ist; auf dem Handy startet es immer zu. */
-function useMenue() {
+/** Am PC wird gemerkt, ob das Menü eingeklappt ist; auf dem Handy startet es immer zu. `auf`: gerade in jedem Fall offen. */
+function useMenue(auf: boolean) {
   const [schmal, setSchmal] = useState(SCHMAL.matches);
   const [zu, setZu] = useState(() => merker.lies(MENUE_ZU) !== null);
   const [ueber, setUeber] = useState(false);
@@ -132,8 +133,8 @@ function useMenue() {
     };
   }, []);
   return {
-    offen: schmal ? ueber : !zu,
-    ueber: schmal && ueber,
+    offen: auf || (schmal ? ueber : !zu),
+    ueber: schmal && (auf || ueber),
     schalte: () => {
       if (schmal) return setUeber(!ueber);
       merker.setze(MENUE_ZU, zu ? null : '1');
@@ -170,7 +171,9 @@ function Verwaltung({ sitzung }: { sitzung: Sitzung }) {
   const [fehler, setFehler] = useState('');
   const [ziel, setZiel] = useState(liesZiel);
   const [dialoge, setDialoge] = useState<{ id: number; inhalt: ReactNode }[]>([]);
-  const { offen, ueber, schalte, schliesse: menueZu } = useMenue();
+  const [einfuehrung, setEinfuehrung] = useState(false);
+  const [menueAuf, setMenueAuf] = useState(false);
+  const { offen, ueber, schalte, schliesse: menueZu } = useMenue(menueAuf);
   const [hinweis, setHinweis] = useState<{ text: string; fehler: boolean; nr: number } | null>(null);
   const naechste = useRef(0);
   const letzter = useRef('');
@@ -233,6 +236,9 @@ function Verwaltung({ sitzung }: { sitzung: Sitzung }) {
 
   const sichtbar = (pfad: string) => SICHTBAR[pfad]?.(kontext.darf, kontext.stand.ich.admin) ?? true;
   const menue = MENUE.filter(([p]) => sichtbar(p));
+  const { admin, rollen } = kontext.stand.ich;
+  const hatRolle = admin || rollen.length > 0;
+  const starteEinfuehrung = () => { menueZu(); setEinfuehrung(true); };
   const z = kontext.stand.kennzahlen;
   const zaehler: Record<string, number> = { pflege: z.schlaeucheInPflege, pruefungen: z.ueberfaellig, maengel: z.maengel, material: z.material };
   const eintrag = ([pfad, name, icon]: typeof MENUE[number]) => (
@@ -253,12 +259,18 @@ function Verwaltung({ sitzung }: { sitzung: Sitzung }) {
         {kontext.darf.irgendwo('bestand', 1) && <Schnellsuche />}
       </header>
       {ueber && <div className="abdunkeln" onClick={menueZu} />}
-      <nav id="hauptmenue" className={`seitenleiste ${offen ? '' : 'zu'}`} aria-label="Hauptmenü">{menue.map(eintrag)}</nav>
-      <main>{getrenntSeit && <p className="hinweis gelb" role="status"><Icon name="triangle-exclamation" /> Keine Verbindung seit {zeitDe(getrenntSeit)}. Die Anzeige ist nicht aktuell.</p>}{sichtbar(ziel[0]) ? seite(ziel) : <Seite titel="Kein Zugriff"><Leer icon="lock">Dafür fehlt dir das Recht. Zuständig ist, wer bei euch den Gerätewart verwaltet.</Leer></Seite>}</main>
+      <nav id="hauptmenue" className={`seitenleiste ${offen ? '' : 'zu'}`} aria-label="Hauptmenü">
+        {menue.map(eintrag)}
+        {hatRolle && <button type="button" onClick={starteEinfuehrung}><Icon name="circle-question" /><span>Kurze Einführung</span></button>}
+      </nav>
+      <main>{getrenntSeit && <p className="hinweis gelb" role="status"><Icon name="triangle-exclamation" /> Keine Verbindung seit {zeitDe(getrenntSeit)}. Die Anzeige ist nicht aktuell.</p>}
+        {hatRolle && !einfuehrung && ziel[0] === '' && <EinfuehrungsAngebot starte={starteEinfuehrung} />}
+        {sichtbar(ziel[0]) ? seite(ziel) : <Seite titel="Kein Zugriff"><Leer icon="lock">Dafür fehlt dir das Recht. Zuständig ist, wer bei euch den Gerätewart verwaltet.</Leer></Seite>}</main>
       <nav className="fussleiste" aria-label="Schnellzugriff">
         {Object.entries(UNTEN).flatMap(([p, kurz]) => menue.filter(m => m[0] === p).map(([, , icon]) => eintrag([p, kurz, icon])))}
       </nav>
       {dialoge.map(d => <Fragment key={d.id}>{d.inhalt}</Fragment>)}
+      {einfuehrung && <Einfuehrung setzeDialoge={setDialoge} setzeMenue={setMenueAuf} beenden={() => setEinfuehrung(false)} />}
       {hinweis && <Hinweis key={hinweis.nr} {...hinweis} weg={() => setHinweis(null)} />}
     </Kontext.Provider>
   );

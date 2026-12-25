@@ -19,6 +19,13 @@ export function useHandscanner(fn: Empfaenger | null): void {
   }, []);
 }
 
+let gesperrt = false;
+/** Während der Einführung löst kein Scan etwas aus. Liefert die Funktion zum Freigeben. */
+export function sperreHandscanner(): () => void {
+  gesperrt = true;
+  return () => { gesperrt = false; };
+}
+
 /** Höchstens so viele Millisekunden liegen zwischen zwei Zeichen. So schnell tippt niemand mehrere Tasten hintereinander. */
 const TAKT = 50;
 /** Scanner ohne Enter am Ende: ab dieser Länge genügt die Pause danach. */
@@ -63,6 +70,7 @@ export function starteHandscanner(): () => void {
     const code = scannerAmerikanisch() ? umgerechnet(roh) : roh;
     puffer = '';
     geliefert = performance.now();
+    if (gesperrt) return;
     if (feld?.isConnected && !istNebensache(feld)) {
       // Der Cursor steht in einem richtigen Eingabefeld, etwa „Seriennummer“: Da gehört der Code hin.
       if (code !== roh) {

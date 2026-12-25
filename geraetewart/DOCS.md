@@ -11,6 +11,10 @@
 
 Zum Ausprobieren gibt es auf der leeren Startseite **Beispieldaten laden**.
 
+Beim ersten Öffnen bietet die Übersicht jeder Person eine **kurze Einführung** an. Sie zeigt in etwa einer Minute die wichtigsten
+Knöpfe, passend zu den eigenen Rechten, und speichert dabei nichts. Später startet sie im Menü ganz unten über **Kurze Einführung**.
+Gemerkt wird das im Browser, auf einem neuen Gerät kommt die Frage also noch einmal.
+
 ## Prüffristen
 
 Die Fristen hängen an der Kategorie (**Einstellungen**) und gelten für alle Artikel darin. Eine Änderung wirkt sofort.
