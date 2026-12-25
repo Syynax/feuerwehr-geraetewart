@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ruf } from '../api';
+import { BilderDialog, MangelBilder } from '../bilder';
 import { abstandText, artikelName, datumDe, findeCode, ort, zahlDe, zeitDe } from '../hilfen';
 import { useHandscanner } from '../handscanner';
 import { useApp } from '../kontext';
@@ -63,7 +64,8 @@ export function Akte({ artikelId }: { artikelId: number }) {
         {maengel.map(m => (
           <div key={m.id} className="hinweis rot">
             <Icon name="wrench" />
-            <div><strong>{m.beschreibung}</strong><br /><small>{datumDe(m.gemeldetAm)}, {m.gemeldetVon}</small></div>
+            <div><strong>{m.beschreibung}</strong><br /><small>{datumDe(m.gemeldetAm)}, {m.gemeldetVon}</small><MangelBilder mangel={m} /></div>
+            {m.bilder.length === 0 && darf('maengel', 2, a) && <Knopf icon="camera" art="flach" aria-label="Bild hinzufügen" onClick={() => oeffne(<BilderDialog mangelId={m.id} />)} />}
             {darf('maengel', 3, a) && <Knopf onClick={() => oeffne(<BehebenFormular mangel={m} name={artikelName(a)} />)}>Beheben</Knopf>}
           </div>
         ))}

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { BildWahl, MangelBilder } from '../bilder';
 import { artikelName, aufzaehlung, zuZahl } from '../hilfen';
 import { useApp } from '../kontext';
 import type { ArtikelAnsicht, Mangel } from '../typen';
@@ -133,11 +134,13 @@ export function MangelFormular({ artikel }: { artikel: ArtikelAnsicht }) {
   const [beschreibung, setBeschreibung] = useState('');
   const [von, setVon] = usePruefer();
   const [imDienst, setImDienst] = useState(false);
+  const [bilder, setBilder] = useState<string[]>([]);
   return (
     <Formular titel={`Mangel melden: ${artikel.bezeichnung}`} knopf="Mangel melden" absenden={() =>
-      sende('POST', '/maengel', { artikelId: artikel.id, beschreibung, gemeldetVon: von, einsatzbereit: imDienst }, 'Mangel gemeldet')}>
+      sende('POST', '/maengel', { artikelId: artikel.id, beschreibung, gemeldetVon: von, einsatzbereit: imDienst, bilder }, 'Mangel gemeldet')}>
       <Welches a={artikel} />
       <Textfeld label="Was ist kaputt?" required autoFocus wert={beschreibung} setze={setBeschreibung} maxLength={2000} />
+      <BildWahl bilder={bilder} setze={setBilder} />
       <Feld label="Gemeldet von" required wert={von} setze={setVon} maxLength={80} />
       <Haken label="Kleinigkeit – bleibt trotzdem einsatzbereit" wert={imDienst} setze={setImDienst} />
     </Formular>
@@ -152,6 +155,7 @@ export function BehebenFormular({ mangel, name }: { mangel: Mangel; name: string
     <Formular titel={`Mangel beheben: ${name}`} knopf="Ist behoben" absenden={() =>
       sende('POST', `/maengel/${mangel.id}/beheben`, { massnahme, behobenVon: von }, 'Mangel behoben')}>
       <p>{mangel.beschreibung}</p>
+      <MangelBilder mangel={mangel} />
       <Textfeld label="Was wurde gemacht?" autoFocus wert={massnahme} setze={setMassnahme} maxLength={2000} />
       <Feld label="Behoben von" required wert={von} setze={setVon} maxLength={80} />
     </Formular>

@@ -286,6 +286,17 @@ dialog footer { position: sticky; bottom: 0; display: flex; justify-content: fle
 .etiketten b { font-size: 12pt; font-weight: 400; }
 .etiketten small { font-size: 6.5pt; color: #333; }
 
+.bilder { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.bilder > * { position: relative; width: 88px; height: 88px; padding: 0; border: 1px solid var(--linie); border-radius: 8px; overflow: hidden; background: var(--flaeche-2); cursor: pointer; }
+.bilder img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* Sichtbar klein, damit das Bild zu sehen bleibt; antippen lässt sich die ganze Ecke. */
+.bilder .knopf { position: absolute; top: -4px; right: -4px; width: 44px; min-width: 0; height: 44px; min-height: 0; padding: 0; background: rgb(0 0 0 / .7) padding-box; border: 9px solid transparent; border-radius: 50%; color: #fff; }
+.hinweis:has(.bilder) { flex-wrap: wrap; }
+.hinweis:has(.bilder) > div { flex-basis: 210px; }
+.ohne-bild { display: grid; place-items: center; width: 100%; min-height: 88px; font-size: .85rem; color: var(--blass); }
+.grossbild { margin: 12px 0; }
+.grossbild img { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; border-radius: 8px; }
+
 /* --- Schmal --- */
 @media (max-width: 1100px) {
   .spalten, .schritte { grid-template-columns: 1fr; }

@@ -20,6 +20,8 @@ Die Fristen hängen an der Kategorie und gelten für alle Artikel darin. Eine Ä
 
 - **Rot**: Termin vorbei oder noch nie geprüft. **Gelb**: in den nächsten 30 Tagen fällig.
 - Nur eine **bestandene** Prüfung setzt die Frist zurück. Eine nicht bestandene legt einen Mangel an, das Gerät gilt als defekt.
+- An einen **Mangel** passen bis zu fünf Bilder: beim Melden **Foto aufnehmen** oder **Bild auswählen**, später über die Akte
+  oder unter „Mängel“. Sie werden vor dem Hochladen verkleinert, der Aufnahmeort fällt dabei weg.
 - Der Abstand reicht von vierteljährlich bis alle 10 Jahre, andere Werte gehen über „anderer Abstand“.
 - „Ohne feste Frist“ erzeugt keinen Termin. Bei Druckschläuchen gehört die Prüfung so zu jeder Wäsche.
 - Mit einem **Höchstalter** erscheint die Ausmusterung zum Ende des entsprechenden Jahres als Termin.
@@ -182,9 +184,11 @@ actions:
 
 ## Datensicherung
 
-Alles liegt im Add-on unter `/data/geraetewart.json`, tägliche Kopien daneben in `/data/sicherungen`. Beides ist in den
-Sicherungen von Home Assistant enthalten, wenn das Add-on mit gesichert wird. **Beim Deinstallieren kann alles gelöscht werden** –
-vorher unter **Einstellungen → Sicherung herunterladen**.
+Alles liegt im Add-on unter `/data/geraetewart.json`, die Bilder in `/data/bilder`, tägliche Kopien des Bestands ohne Bilder in
+`/data/sicherungen`. Das alles ist in den Sicherungen von Home Assistant enthalten, wenn das Add-on mit gesichert wird.
+**Beim Deinstallieren kann alles gelöscht werden** – vorher unter **Einstellungen → Sicherung herunterladen**. Diese Datei enthält auch die Bilder.
+
+Bilder gelöschter Geräte verschwinden von selbst, sobald auch keine der täglichen Kopien sie mehr nennt.
 
 Ist die Datei beschädigt, startet das Add-on absichtlich nicht, damit nichts überschrieben wird. Der Grund steht im Protokoll.
 
@@ -206,6 +210,9 @@ denn sie enthalten Namen. Dann in Home Assistant beim Add-on unter **Konfigurati
 Nach dem Speichern und Neustarten unter **Einstellungen → Datensicherung** auf **Jetzt hochladen** tippen. Danach geschieht es
 jeden Tag von selbst. Jede Datei hat Datum und Uhrzeit im Namen; das Add-on überschreibt und löscht in SharePoint nichts, alte
 Dateien also gelegentlich selbst entfernen. Zurück geht es mit Herunterladen aus SharePoint und **Sicherung einspielen**.
+
+Bilder von Mängeln liegen dort im Unterordner `Bilder`, jedes wird nur einmal hochgeladen. Beim Einspielen die Sicherungsdatei
+und die Bilder zusammen auswählen. Wer ein Bild im Add-on löscht, muss es in SharePoint selbst entfernen.
 
 Klappt es mehrmals nicht, kommt tagsüber eine Nachricht: an alle, bei denen das unter **Benachrichtigungen** angekreuzt ist,
 sonst an die Glocke in Home Assistant. Der Schlüssel läuft nach höchstens 24 Monaten ab. Rechtzeitig einen neuen anlegen und

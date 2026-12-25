@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { merker, ruf, setzeToken } from '../api';
+import { liesSicherung, schickeBilder, sicherungMitBildern } from '../bilder';
 import { ABSTAENDE, abstandText, ladeHerunter, zuZahl } from '../hilfen';
 import { useApp } from '../kontext';
 import type { ArtikelArt, Kategorie } from '../typen';
@@ -24,24 +25,30 @@ export function Einstellungen() {
 
   const sichere = async () => {
     try {
-      ladeHerunter(`geraetewart-sicherung-${stand.heute}.json`, JSON.stringify(await ruf('GET', '/sicherung'), null, 2), 'application/json');
+      ladeHerunter(`geraetewart-sicherung-${stand.heute}.json`, await sicherungMitBildern(await ruf('GET', '/sicherung')), 'application/json');
     } catch (err) {
       meldung(err instanceof Error ? err.message : String(err), true);
     }
   };
 
-  const waehleDatei = async (f: File | undefined) => {
-    if (!f) return;
-    let inhalt: { artikel?: unknown[] };
+  const waehleDatei = async (dateien: File[]) => {
+    if (dateien.length === 0) return;
+    let s: Awaited<ReturnType<typeof liesSicherung>>;
     try {
-      inhalt = JSON.parse(await f.text()) as typeof inhalt;
-    } catch {
-      return meldung('Das ist keine gültige Sicherungsdatei.', true);
+      s = await liesSicherung(dateien);
+    } catch (err) {
+      return meldung(err instanceof SyntaxError || err instanceof TypeError ? 'Das ist keine gültige Sicherungsdatei.' : (err as Error).message, true);
     }
+    const { name, inhalt, bilder, fehlend } = s;
     oeffne(
-      <Formular titel="Sicherung einspielen?" knopf="Einspielen" art="gefahr" absenden={() => sende('POST', '/sicherung', inhalt, 'Sicherung eingespielt')}>
-        <p>Der jetzige Bestand ({stand.artikel.length} Artikel) wird durch „{f.name}“ ersetzt
-          ({Array.isArray(inhalt.artikel) ? inhalt.artikel.length : 0} Artikel). Der alte Stand bleibt als Datei im Add-on liegen.</p>
+      <Formular titel="Sicherung einspielen?" knopf="Einspielen" art="gefahr" absenden={async () => {
+        await sende('POST', '/sicherung', inhalt, 'Sicherung eingespielt');
+        const fehler = await schickeBilder(bilder);
+        if (fehler > 0) meldung(`Sicherung eingespielt, aber ${fehler} von ${bilder.size} Bildern kamen nicht an.`, true);
+      }}>
+        <p>Der jetzige Bestand ({stand.artikel.length} Artikel) wird durch „{name}“ ersetzt
+          ({Array.isArray(inhalt.artikel) ? inhalt.artikel.length : 0} Artikel{bilder.size > 0 && `, ${bilder.size} Bilder`}). Der alte Stand bleibt als Datei im Add-on liegen.</p>
+        {fehlend > 0 && <p className="hinweis gelb">{fehlend} Bilder sind nicht dabei. Bei einer Sicherung aus SharePoint die Dateien aus dem Ordner „Bilder“ mit auswählen. Was im Add-on noch liegt, bleibt erhalten.</p>}
       </Formular>);
   };
 
@@ -86,8 +93,8 @@ export function Einstellungen() {
         <div className="knoepfe">
           <Knopf icon="download" onClick={() => void sichere()}>Sicherung herunterladen</Knopf>
           <Knopf icon="upload" onClick={() => datei.current?.click()}>Sicherung einspielen</Knopf>
-          <input ref={datei} type="file" accept=".json,application/json" hidden onChange={e => {
-            void waehleDatei(e.target.files?.[0]);
+          <input ref={datei} type="file" accept=".json,application/json,.jpg,image/jpeg" multiple hidden onChange={e => {
+            void waehleDatei([...(e.target.files ?? [])]);
             e.target.value = '';
           }} />
         </div>

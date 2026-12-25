@@ -60,9 +60,10 @@ beforeEach(() => { anfragen = []; dateien = new Map(); ordner = new Set(); login
 
 const ANGABEN = { website: 'https://firma.sharepoint.com/sites/Sicherungen/SitePages/Home.aspx', mandant: 'mandant', anwendung: 'app', schluessel: 'streng+geheim&', ordner: 'Feuerwehr/Gerätewart' };
 let nr = 0;
+const bilder = new Map<string, Buffer>();
 const baue = (d: Daten = beispielBestand(), angaben: Partial<typeof ANGABEN> = {}) => {
   const statusDatei = path.join(tmp, `status-${nr++}.json`);
-  const neu = () => sp.erzeugeSharepoint({ angaben: { ...ANGABEN, ...angaben }, statusDatei, lade: async () => d, melde });
+  const neu = () => sp.erzeugeSharepoint({ angaben: { ...ANGABEN, ...angaben }, statusDatei, lade: async () => d, melde, bild: async id => bilder.get(id) ?? null });
   return { d, statusDatei, neu, s: neu() };
 };
 const um = (tag: number, stunde: number, minute = 0) => new Date(2026, 11, tag, stunde, minute);
@@ -79,6 +80,28 @@ test('Lädt einmal am Tag hoch, legt den Ordner an und die Datei lässt sich wie
   assert.ok(anfragen.slice(1).every(a => a.auth === 'Bearer tok'));
   await s.takt(um(21, 0, 5));
   assert.equal(dateien.size, 2, 'die vom Vortag bleibt');
+});
+
+test('Bilder gehen vor der Sicherung hoch, jedes nur einmal je Ziel', async () => {
+  const [a, b, weg] = ['a', 'b', 'c'].map(x => x.repeat(32));
+  bilder.set(a, Buffer.from('BildA')).set(b, Buffer.from('BildB'));
+  const { d, s, statusDatei } = baue();
+  d.maengel[0].bilder = [a, weg];
+  await s.takt(um(20, 9));
+  const pfad = (id: string, basis = 'Feuerwehr/Gerätewart') => `${basis}/Bilder/${id}.jpg`;
+  assert.deepEqual([...dateien.keys()], [pfad(a), 'Feuerwehr/Gerätewart/geraetewart-2026-12-20-0900.json']);
+  assert.equal(dateien.get(pfad(a)), 'BildA');
+  d.maengel[0].bilder.push(b);
+  anfragen = [];
+  graphStatus = 503;
+  await s.takt(um(21, 9));
+  graphStatus = 200;
+  await s.takt(um(21, 10));
+  assert.ok(dateien.has(pfad(b)));
+  assert.ok(!anfragen.some(x => x.was.startsWith('PUT') && x.was.includes(a)), 'nicht noch einmal');
+  const anderswo = sp.erzeugeSharepoint({ angaben: { ...ANGABEN, ordner: 'Neu' }, statusDatei, lade: async () => d, melde, bild: async id => bilder.get(id) ?? null });
+  await anderswo.jetzt(um(21, 11));
+  assert.ok(dateien.has(pfad(a, 'Neu')) && dateien.has(pfad(b, 'Neu')), 'neuer Ordner bekommt alle');
 });
 
 test('Von Hand entsteht eine weitere Datei, der Stand nennt sie ohne die Zugangsdaten', async () => {

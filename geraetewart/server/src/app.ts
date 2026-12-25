@@ -12,6 +12,7 @@ import { importiere } from './domain/importieren';
 import { stufe, type Bereich, type Ich } from './domain/rechte';
 import * as rollen from './domain/rollen';
 import { sichtbarerStand, stufeBei } from './domain/sicht';
+import { liesBild, loescheBilder, speichereBilder, stelleBildWiederHer } from './bilder';
 import { istHaAdmin, ladeHaBenutzer, pruefeHaAnmeldung } from './haBenutzer';
 import { ladeZiele, nachrichtenMoeglich, sendeTest } from './haNachrichten';
 import { sharepoint } from './sharepoint';
@@ -134,7 +135,7 @@ api.use(asyncHandler(async (_req, res, next) => {
 
 const ich = (d: Daten, res: Response): Ich => rollen.ichVon(d.rechte, schluessel(res), res.locals.immerAdmin === true);
 
-interface Anfrage { d: Daten; ich: Ich; body: unknown; id: number; schluessel: string }
+interface Anfrage { d: Daten; ich: Ich; body: unknown; id: number; schluessel: string; bild: string }
 type Regel = (a: Anfrage) => boolean;
 
 /** Jeder Endpunkt nennt seine Regel; ohne sie lässt er sich gar nicht anlegen. */
@@ -154,6 +155,7 @@ const inKategorie = (n: number): Regel => a => stufeBei(a.d, a.ich, 'bestand', {
 
 const anfrage = (d: Daten, req: Request, res: Response): Anfrage => ({
   d, ich: ich(d, res), body: req.body, id: req.params.id === undefined ? 0 : nr(req.params.id), schluessel: schluessel(res),
+  bild: req.params.bild ?? '',
 });
 
 /** Für alles, was den Bestand nicht über `aktion` ändert. */
@@ -211,8 +213,47 @@ api.delete('/pruefungen/:id', aktion(abBei('pruefungen', 4, a => [a.d.pruefungen
   (d, _b, w, i) => bestand.loeschePruefung(d, i, w)));
 api.post('/schlauchpflege', aktion(a => abBei('pflege', objekt(a.body).schritt === 'schmutzig' ? 2 : 3, ausListe)(a),
   (d, b, w) => bestand.schlauchpflege(d, b, w)));
-api.post('/maengel', aktion(abBei('maengel', 2, a => [objekt(a.body).artikelId]), (d, b, w) => bestand.meldeMangel(d, b, w)));
-api.post('/maengel/:id/beheben', aktion(abBei('maengel', 3, a => [a.d.maengel.find(m => m.id === a.id)?.artikelId]),
+/** Bilder müssen auf der Platte liegen, bevor der Mangel sie nennt. Klappt der nicht, verschwinden sie wieder. */
+const mitBildern = (regel: Regel, fn: (d: Daten, body: unknown, wer: string, id: number, bilder: string[]) => { id: number } | void) =>
+  mitRecht(regel, async (req, res) => {
+    const bilder = await speichereBilder(objekt(req.body).bilder);
+    try {
+      const neu = await aendere(d => {
+        const a = anfrage(d, req, res);
+        verlange(a, regel);
+        return fn(d, req.body, wer(res), a.id, bilder);
+      });
+      res.json(neu ? { id: neu.id } : { ok: true });
+    } catch (err) {
+      await loescheBilder(bilder);
+      throw err;
+    }
+  });
+const vomMangel = (a: Anfrage) => [a.d.maengel.find(m => m.id === a.id)?.artikelId];
+const vomBild = (a: Anfrage) => [a.d.maengel.find(m => m.bilder.includes(a.bild))?.artikelId];
+api.post('/maengel', mitBildern(abBei('maengel', 2, a => [objekt(a.body).artikelId]), (d, b, w, _i, bilder) => bestand.meldeMangel(d, b, w, bilder)));
+api.post('/maengel/:id/bilder', mitBildern(abBei('maengel', 2, vomMangel), (d, _b, w, i, bilder) => bestand.haengeBilderAn(d, i, bilder, w)));
+api.get('/bilder/:bild', mitRecht(abBei('maengel', 1, vomBild), async (req, res) => {
+  const inhalt = await liesBild(req.params.bild);
+  if (!inhalt) throw new Eingabefehler('Dieses Bild ist nicht mehr vorhanden.', 404);
+  res.setHeader('Cache-Control', 'private, max-age=3600');
+  res.type('jpeg').send(inhalt);
+}));
+api.delete('/bilder/:bild', mitRecht(abBei('maengel', 3, vomBild), async (req, res) => {
+  await aendere(d => {
+    verlange(anfrage(d, req, res), abBei('maengel', 3, vomBild));
+    bestand.entferneBild(d, req.params.bild, wer(res));
+  });
+  await loescheBilder([req.params.bild]);
+  res.json({ ok: true });
+}));
+/** Einzeln nach dem Einspielen einer Sicherung, damit nie alle zugleich in den Speicher müssen. */
+api.put('/bilder/:bild', mitRecht(nurAdmin, async (req, res, d) => {
+  if (!d.maengel.some(m => m.bilder.includes(req.params.bild))) throw new Eingabefehler('Zu diesem Bild gibt es keinen Mangel.', 404);
+  await stelleBildWiederHer(req.params.bild, objekt(req.body).inhalt);
+  res.json({ ok: true });
+}));
+api.post('/maengel/:id/beheben', aktion(abBei('maengel', 3, vomMangel),
   (d, b, w, i) => bestand.behebeMangel(d, i, b, w)));
 api.post('/standorte', aktion(ab('standorte', 2), (d, b) => bestand.speichereStandort(d, null, b)));
 api.put('/standorte/:id', aktion(ab('standorte', 2), (d, b, _w, i) => bestand.speichereStandort(d, i, b)));
@@ -234,8 +275,8 @@ api.delete('/kategorien/:id', aktion(ab('einstellungen', 1), (d, _b, _w, i) => b
 api.get('/rechte', mitRecht(nurAdmin, async (_req, res, d) => {
   const ha = await ladeHaBenutzer();
   const bekannt = new Map([...gesehen].map(([s, name]) => [s, { name, haAdmin: false }]));
-  // Mit eigener Anmeldung auch unter Home Assistant zählt nur diese.
-  if (ANMELDE_MODUS !== 'immer') for (const u of ha ?? []) bekannt.set(`ha:${u.id}`, { name: u.name, haAdmin: u.admin });
+  // Mit eigener Anmeldung auch unter Home Assistant zählt nur diese – es sei denn, sie nimmt dessen Zugangsdaten.
+  if (ANMELDE_MODUS !== 'immer' || HA_ANMELDUNG) for (const u of ha ?? []) bekannt.set(`ha:${u.id}`, { name: u.name, haAdmin: u.admin });
   for (const b of BENUTZER) bekannt.set(loginSchluessel(b.name), { name: b.name, haAdmin: false });
   if (schluessel(res) && !bekannt.has(schluessel(res))) bekannt.set(schluessel(res), { name: wer(res), haAdmin: false });
 

@@ -95,6 +95,8 @@ export interface Mangel {
   behobenAm: string | null;
   behobenVon: string;
   massnahme: string;
+  /** IDs der Bilder, die Dateien liegen daneben. */
+  bilder: string[];
 }
 
 export interface Ereignis {

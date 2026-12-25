@@ -8,6 +8,7 @@ import {
 } from './eingabe';
 import { benachrichtigungFelder, gruppeFelder } from './benachrichtigung';
 import { artikelName, heute } from './fristen';
+import { BILDER_JE_MANGEL, BILD_ID } from './bildregeln';
 import { mitPraefix, naechsteNummer } from './nummern';
 import { pruefeRechte } from './rollen';
 
@@ -383,14 +384,17 @@ const offeneMaengel = (d: Daten, artikelId: number) =>
 function meldeMangelAn(d: Daten, a: Artikel, beschreibung: string, von: string, am: string): Mangel {
   const mangel: Mangel = {
     id: neueId(d), artikelId: a.id, beschreibung, gemeldetVon: von, gemeldetAm: am,
-    behobenAm: null, behobenVon: '', massnahme: '',
+    behobenAm: null, behobenVon: '', massnahme: '', bilder: [],
   };
   d.maengel.push(mangel);
   a.status = 'defekt';
   return mangel;
 }
 
-export function meldeMangel(d: Daten, eingabe: unknown, wer: string): Mangel {
+const bilderText = (n: number) => (n === 1 ? 'Ein Bild' : `${n} Bilder`);
+
+/** `bilder`: IDs der schon gespeicherten Dateien. */
+export function meldeMangel(d: Daten, eingabe: unknown, wer: string, bilder: string[] = []): Mangel {
   const roh = objekt(eingabe);
   const a = aktiv(d, findeArtikel(d, id(roh.artikelId, 'Artikel')));
   const beschreibung = text(roh.beschreibung, 'Beschreibung', { pflicht: true, max: 2000 });
@@ -400,8 +404,24 @@ export function meldeMangel(d: Daten, eingabe: unknown, wer: string): Mangel {
   const mangel = meldeMangelAn(d, a, beschreibung, von, heute());
   // Kleiner Schönheitsfehler: Mangel notieren, Gerät bleibt im Dienst.
   if (einsatzbereitBleiben) a.status = vorher;
-  protokolliere(d, a.id, wer, `Mangel gemeldet: ${beschreibung}`);
+  mangel.bilder = bilder;
+  protokolliere(d, a.id, wer, `Mangel gemeldet: ${beschreibung}${bilder.length > 0 ? ` (${bilderText(bilder.length)})` : ''}`);
   return mangel;
+}
+
+export function haengeBilderAn(d: Daten, mangelId: number, bilder: string[], wer: string): void {
+  const m = finde(d.maengel, mangelId, 'Diesen Mangel');
+  if (bilder.length === 0) throw new Eingabefehler('Es ist kein Bild ausgewählt.');
+  if (m.bilder.length + bilder.length > BILDER_JE_MANGEL) throw new Eingabefehler(`Höchstens ${BILDER_JE_MANGEL} Bilder je Mangel.`, 409);
+  m.bilder.push(...bilder);
+  protokolliere(d, m.artikelId, wer, `${bilderText(bilder.length)} zum Mangel: ${m.beschreibung}`);
+}
+
+export function entferneBild(d: Daten, bild: string, wer: string): void {
+  const m = d.maengel.find(x => x.bilder.includes(bild));
+  if (!m) throw new Eingabefehler('Dieses Bild gibt es nicht (mehr).', 404);
+  m.bilder = m.bilder.filter(b => b !== bild);
+  protokolliere(d, m.artikelId, wer, `Bild gelöscht, Mangel: ${m.beschreibung}`);
 }
 
 export function behebeMangel(d: Daten, mangelId: number, eingabe: unknown, wer: string): void {
@@ -676,6 +696,14 @@ export function pruefeDaten(eingabe: unknown): Daten {
       }),
     };
   });
+  const bildIds = new Set<string>();
+  const bildRef = (wert: unknown): string => {
+    const b = text(wert, 'Bild');
+    // Ein Bild gehört zu genau einem Mangel – daran hängt, wer es sehen darf.
+    if (!BILD_ID.test(b) || bildIds.has(b)) throw new Eingabefehler('Ein Bild ist falsch oder doppelt eingetragen.');
+    bildIds.add(b);
+    return b;
+  };
   const maengel: Mangel[] = liste(roh.maengel, 'Mängel').map(w => {
     const m = objekt(w, 'Mangel');
     return {
@@ -683,6 +711,7 @@ export function pruefeDaten(eingabe: unknown): Daten {
       beschreibung: text(m.beschreibung, 'Beschreibung', lang), gemeldetVon: text(m.gemeldetVon, 'Gemeldet von'),
       gemeldetAm: datum(m.gemeldetAm, 'Gemeldet am'), behobenAm: oderNull(m.behobenAm, x => datum(x, 'Behoben am')),
       behobenVon: text(m.behobenVon, 'Behoben von'), massnahme: text(m.massnahme, 'Maßnahme', lang),
+      bilder: liste(m.bilder ?? [], 'Bilder').map(bildRef),
     };
   });
   const standortRef = (wert: unknown): number => {

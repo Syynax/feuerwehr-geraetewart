@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { ruf } from '../api';
+import { liesSicherung, schickeBilder } from '../bilder';
 import { zahlDe } from '../hilfen';
 import { useApp } from '../kontext';
 import type { Importergebnis } from '../typen';
@@ -11,17 +12,22 @@ export function Datenimport() {
 
   const waehle = async (f: File | undefined) => {
     if (!f) return;
-    let inhalt: unknown;
+    let s: Awaited<ReturnType<typeof liesSicherung>>;
     try {
-      inhalt = JSON.parse(await f.text());
+      s = await liesSicherung([f]);
     } catch {
       return meldung('Das ist keine gültige Importdatei.', true);
     }
+    const { inhalt, bilder } = s;
     try {
       const v = await ruf<Importergebnis>('POST', '/import/vorschau', inhalt);
       oeffne(
         <Formular titel="Daten importieren?" knopf={v.neu || v.material ? 'Übernehmen' : 'Nichts zu übernehmen'} gesperrt={!v.neu && !v.material}
-          absenden={() => sende('POST', '/import', inhalt, `${zahlDe(v.neu)} Artikel importiert`)}>
+          absenden={async () => {
+            await sende('POST', '/import', inhalt, `${zahlDe(v.neu)} Artikel importiert`);
+            // Bilder zu übersprungenen Artikeln nimmt der Server nicht an, das ist kein Fehler.
+            await schickeBilder(bilder);
+          }}>
           <p>Aus „{f.name}“ kommen <strong>{zahlDe(v.neu)} Artikel</strong>{v.material > 0 && ` und ${zahlDe(v.material)}× Material`} dazu.
             Der vorhandene Bestand bleibt erhalten und wird vorher gesichert.</p>
           {v.vorhanden > 0 && <p className="hinweis gelb">{zahlDe(v.vorhanden)} Artikel werden übersprungen, weil es die Nummer oder den Barcode schon gibt.</p>}

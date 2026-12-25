@@ -92,7 +92,8 @@ export function importiere(d: Daten, eingabe: unknown, wer: string): Importergeb
     // Prüfungen zu einer inzwischen gelöschten Prüfart bleiben als Historie lesbar.
     ...p, pruefartId: pruefartIds.get(p.pruefartId) ?? neueId(),
   })));
-  d.maengel.push(...uebertrage(quelle.maengel));
+  const bilder = new Set(d.maengel.flatMap(m => m.bilder));
+  d.maengel.push(...uebertrage(quelle.maengel).map(m => ({ ...m, bilder: m.bilder.filter(b => !bilder.has(b)) })));
   d.verlauf.push(...uebertrage(quelle.verlauf));
   for (const id of artikelIds.values()) d.verlauf.push({ id: neueId(), artikelId: id, zeit, wer, text: 'Importiert' });
   d.material.push(...material.map(m => ({ ...m, id: neueId(), standortId: standort(m.standortId) })));

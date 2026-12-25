@@ -1,5 +1,13 @@
 # Änderungen
 
+## 1.9.0
+
+- **Bilder am Mangel**: Beim Melden lassen sich bis zu fünf Bilder anhängen, direkt mit der Kamera aufgenommen oder aus den
+  vorhandenen ausgewählt. Nachreichen geht auch später. Zu sehen sind sie in der Akte, unter „Mängel“ und beim Beheben.
+- Das Handy verkleinert die Bilder vor dem Hochladen, Angaben wie der Aufnahmeort fallen dabei weg.
+- Ein Bild sieht nur, wer auch den Mangel sehen darf. Löschen kann es, wer Mängel beheben darf.
+- „Sicherung herunterladen“ enthält die Bilder. Ist SharePoint eingerichtet, gehen sie dort in den Unterordner „Bilder“.
+
 ## 1.8.0
 
 - **Anmelden mit Home Assistant**: Wer das Programm direkt über den Port öffnet, nimmt Benutzername und Passwort von Home Assistant

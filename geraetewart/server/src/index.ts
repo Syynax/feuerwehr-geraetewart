@@ -1,6 +1,7 @@
 import fs from 'fs/promises';
 import path from 'path';
 import { app } from './app';
+import { starteBilderAufraeumen } from './bilder';
 import { ANMELDE_MODUS, AUTOMATISCHE_SICHERUNG, BENUTZER, DATA_FILE, PORT, SICHERUNGEN_BEHALTEN } from './config';
 import { starteNachrichten } from './haNachrichten';
 import { starteSensoren } from './haSensoren';
@@ -21,6 +22,7 @@ async function start() {
     starteSicherungsTakt(DATA_FILE, SICHERUNGEN_BEHALTEN);
     await raeumeImportSicherungen(DATA_FILE, SICHERUNGEN_BEHALTEN);
   }
+  starteBilderAufraeumen();
   starteSharepoint();
   const sensoren = starteSensoren(lade);
   const nachrichten = starteNachrichten(daten, lade, aendere);

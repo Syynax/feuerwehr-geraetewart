@@ -84,10 +84,12 @@ function FotoKnopf({ treffer }: { treffer: (code: string) => void }) {
   </>;
 }
 
-/** Kamera-Scan. Schliesst nach dem ersten Treffer, mit `serie` bleibt er offen. */
-export function Scanner({ titel = 'Code scannen', serie, treffer, children }: {
-  titel?: string; serie?: boolean; treffer: (code: string) => void; children?: ReactNode;
+/** Kamera-Scan. Schliesst nach dem ersten Treffer, mit `serie` bleibt er offen. Mit `aufnahme` statt `treffer` macht er ein Foto. */
+export function Scanner({ titel = 'Code scannen', serie, treffer = () => {}, aufnahme, children }: {
+  titel?: string; serie?: boolean; treffer?: (code: string) => void; aufnahme?: (video: HTMLVideoElement) => void; children?: ReactNode;
 }) {
+  const foto = Boolean(aufnahme);
+  const [bereit, setBereit] = useState(false);
   const { schliesse } = useApp();
   const video = useRef<HTMLVideoElement>(null);
   const spur = useRef<MediaStreamTrack | null>(null);
@@ -111,7 +113,7 @@ export function Scanner({ titel = 'Code scannen', serie, treffer, children }: {
     treffer(code);
   };
   // Auch bei offener Kamera darf der Scanner am PC benutzt werden.
-  useHandscanner(uebernimm);
+  useHandscanner(foto ? null : uebernimm);
   const melde = useRef(uebernimm);
   useEffect(() => { melde.current = uebernimm; });
 
@@ -137,7 +139,7 @@ export function Scanner({ titel = 'Code scannen', serie, treffer, children }: {
       if (!navigator.mediaDevices?.getUserMedia) {
         throw new Error('Das Live-Bild geht nur über https. „Foto machen“ geht trotzdem, oder du tippst den Code ein.');
       }
-      const [erkenner, kamera] = await Promise.all([ladeErkenner(), oeffneKamera(kameraId)]);
+      const [erkenner, kamera] = await Promise.all([foto ? null : ladeErkenner(), oeffneKamera(kameraId)]);
       strom = kamera;
       if (!aktiv) return kamera.getTracks().forEach(t => t.stop());
       video.current!.srcObject = kamera;
@@ -145,6 +147,7 @@ export function Scanner({ titel = 'Code scannen', serie, treffer, children }: {
 
       const [track] = kamera.getVideoTracks();
       spur.current = track;
+      setBereit(true);
       const f = (track.getCapabilities?.() ?? {}) as Faehigkeiten;
       const jetzt = track.getSettings() as Einstellung;
       setKann(f);
@@ -158,6 +161,7 @@ export function Scanner({ titel = 'Code scannen', serie, treffer, children }: {
       if (!aktiv) return;
       setKameras((hinten.length > 0 ? hinten : alle).map(g => g.deviceId));
 
+      if (!erkenner) return;
       // Derselbe Code zählt erst wieder, wenn er kurz aus dem Bild war.
       let zuletzt = '';
       let gesehen = '';
@@ -186,10 +190,11 @@ export function Scanner({ titel = 'Code scannen', serie, treffer, children }: {
     });
     return () => {
       aktiv = false;
+      setBereit(false);
       clearTimeout(timer);
       strom?.getTracks().forEach(t => t.stop());
     };
-  }, [kameraId]);
+  }, [kameraId, foto]);
 
   // Nach dem Antippen bleibt die Schärfe kurz stehen, dann regelt die Kamera wieder selbst – sonst wäre der nächste Aufkleber unscharf.
   useEffect(() => {
@@ -235,7 +240,7 @@ export function Scanner({ titel = 'Code scannen', serie, treffer, children }: {
               <video ref={video} muted playsInline onPointerDown={kannFokus ? tippe : undefined} />
               {ziel && <span key={ziel.nr} className="fokus" style={{ left: ziel.x, top: ziel.y }} />}
             </div>
-            {kannFokus && <p className="blass">Unscharf? Im Bild auf den Code tippen.</p>}
+            {kannFokus && <p className="blass">Unscharf? Im Bild auf {foto ? 'die Stelle' : 'den Code'} tippen.</p>}
             {kann.zoom && kann.zoom.max > kann.zoom.min && <Regler name="Zoom" icon="magnifying-glass-plus" bereich={{ ...kann.zoom, max: Math.min(kann.zoom.max, 8 * (kann.zoom.min || 1)) }} wert={ist.zoom ?? kann.zoom.min} setze={zoom => void stelleEin({ zoom })} />}
             {vonHand && <Regler name="Schärfe" icon="crosshairs" bereich={vonHand} wert={ist.focusDistance ?? vonHand.min}
               setze={focusDistance => { setZiel(null); void stelleEin({ focusMode: 'manual', focusDistance }); }} />}
@@ -243,8 +248,12 @@ export function Scanner({ titel = 'Code scannen', serie, treffer, children }: {
         <div className="knoepfe">
           {!fehler && kann.torch && <Knopf icon="lightbulb" aria-pressed={Boolean(ist.torch)} onClick={() => void stelleEin({ torch: !ist.torch })}>Licht</Knopf>}
           {!fehler && kameras.length > 1 && <Knopf icon="camera-rotate" onClick={wechsle}>Andere Kamera</Knopf>}
-          <FotoKnopf treffer={uebernimm} />
+          {!foto && <FotoKnopf treffer={uebernimm} />}
         </div>
+        {aufnahme && !fehler && <Knopf icon="camera" art="haupt" disabled={!bereit} onClick={() => {
+          aufnahme(video.current!);
+          schliesse();
+        }}>Auslösen</Knopf>}
         {children ?? (serie && <p className="blass" aria-live="polite">{letzter ? `Zuletzt: ${letzter}` : 'Ein Code nach dem anderen vor die Kamera halten.'}</p>)}
       </div>
     </Dialog>

@@ -29,6 +29,13 @@ export function setzeToken(neu: string | null): void {
 
 export type Methode = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
+/** Bilder brauchen die Anmeldung im Kopf, ein einfaches <img src> schickt sie nicht mit. */
+export async function ladeBild(id: string): Promise<Blob> {
+  const antwort = await fetch(`${BASIS}/bilder/${id}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!antwort.ok) throw new Error(`Fehler ${antwort.status}`);
+  return antwort.blob();
+}
+
 export async function ruf<T = unknown>(methode: Methode, pfad: string, body?: unknown): Promise<T> {
   let antwort: Response;
   try {

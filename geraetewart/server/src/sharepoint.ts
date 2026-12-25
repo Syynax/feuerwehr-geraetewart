@@ -1,4 +1,5 @@
 import path from 'path';
+import { liesBild } from './bilder';
 import { DATA_FILE, GRAPH_API, LOGIN_API, SHAREPOINT, type SharepointAngaben } from './config';
 import { Eingabefehler } from './domain/eingabe';
 import { heute } from './domain/fristen';
@@ -24,8 +25,11 @@ interface Ablauf {
   /** Automatische Versuche in Folge, die nicht geklappt haben. */
   fehlversuche: number;
   gemeldetAm: string | null;
+  /** Bilder, die schon dort liegen, und wo „dort“ war. Jedes wird nur einmal hochgeladen. */
+  bilder: string[];
+  bilderZiel: string;
 }
-const ANFANG: Ablauf = { zuletzt: null, fehler: null, fehlversuche: 0, gemeldetAm: null };
+const ANFANG: Ablauf = { zuletzt: null, fehler: null, fehlversuche: 0, gemeldetAm: null, bilder: [], bilderZiel: '' };
 
 const NAMEN: [feld: keyof SharepointAngaben, name: string][] = [
   ['website', 'Website'], ['mandant', 'Mandanten-ID'], ['anwendung', 'Anwendungs-ID'], ['schluessel', 'Schlüssel'],
@@ -95,8 +99,9 @@ function graphFehler(status: number): Eingabefehler {
   return new Eingabefehler(text, 502);
 }
 
-async function ladeHoch(a: SharepointAngaben, name: string, inhalt: string): Promise<string> {
-  const ordner = ordnerTeile(a.ordner);
+/** Meldet sich an und liefert die Funktion zum Hochladen. */
+async function verbinde(a: SharepointAngaben) {
+  const basis = ordnerTeile(a.ordner);
   const pfad = websitePfad(a.website);
   const kopf = { Authorization: `Bearer ${await meldeAn(a)}` };
 
@@ -105,23 +110,27 @@ async function ladeHoch(a: SharepointAngaben, name: string, inhalt: string): Pro
   const wurzel = `${GRAPH_API}/sites/${((await site.json()) as { id: string }).id}/drive/root`;
   const adresse = (teile: string[]) => (teile.length > 0 ? `${wurzel}:/${teile.map(encodeURIComponent).join('/')}:` : wurzel);
 
-  const sende = () => hole(`${adresse([...ordner, name])}/content`, {
-    method: 'PUT', headers: { ...kopf, 'Content-Type': 'text/plain' }, body: inhalt,
-  }, 120);
-  let r = await sende();
-  if (r.status === 404 && ordner.length > 0) {
-    // Den Ordner gibt es noch nicht.
-    for (let i = 0; i < ordner.length; i++) {
-      const neu = await hole(`${adresse(ordner.slice(0, i))}/children`, {
-        method: 'POST', headers: { ...kopf, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: ordner[i], folder: {}, '@microsoft.graph.conflictBehavior': 'fail' }),
-      }, 30);
-      if (!neu.ok && neu.status !== 409) throw graphFehler(neu.status);
+  return async (unterordner: string[], name: string, inhalt: string | Buffer): Promise<string> => {
+    const ordner = [...basis, ...unterordner];
+    const sende = () => hole(`${adresse([...ordner, name])}/content`, {
+      method: 'PUT', headers: { ...kopf, 'Content-Type': typeof inhalt === 'string' ? 'text/plain' : 'image/jpeg' },
+      body: typeof inhalt === 'string' ? inhalt : new Uint8Array(inhalt),
+    }, 120);
+    let r = await sende();
+    if (r.status === 404 && ordner.length > 0) {
+      // Den Ordner gibt es noch nicht.
+      for (let i = 0; i < ordner.length; i++) {
+        const neu = await hole(`${adresse(ordner.slice(0, i))}/children`, {
+          method: 'POST', headers: { ...kopf, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: ordner[i], folder: {}, '@microsoft.graph.conflictBehavior': 'fail' }),
+        }, 30);
+        if (!neu.ok && neu.status !== 409) throw graphFehler(neu.status);
+      }
+      r = await sende();
     }
-    r = await sende();
-  }
-  if (!r.ok) throw graphFehler(r.status);
-  return ((await r.json().catch(() => null)) as { webUrl?: string } | null)?.webUrl ?? '';
+    if (!r.ok) throw graphFehler(r.status);
+    return ((await r.json().catch(() => null)) as { webUrl?: string } | null)?.webUrl ?? '';
+  };
 }
 
 const zwei = (n: number) => String(n).padStart(2, '0');
@@ -132,9 +141,10 @@ interface Umgebung {
   lade: () => Promise<Daten>;
   /** Liefert, ob die Nachricht angekommen ist. */
   melde: (d: Daten, text: string) => Promise<boolean>;
+  bild: (id: string) => Promise<Buffer | null>;
 }
 
-export function erzeugeSharepoint({ angaben, statusDatei, lade: ladeDaten, melde }: Umgebung) {
+export function erzeugeSharepoint({ angaben, statusDatei, lade: ladeDaten, melde, bild }: Umgebung) {
   const fehlt = NAMEN.filter(([feld]) => !angaben[feld]).map(([, name]) => name);
   let laeuft = false;
 
@@ -148,10 +158,20 @@ export function erzeugeSharepoint({ angaben, statusDatei, lade: ladeDaten, melde
 
   const versuche = async (d: Daten, jetzt: Date, automatisch: boolean): Promise<Ablauf> => {
     const alt = await lies();
+    const bilderZiel = `${angaben.website}|${angaben.ordner}`;
+    const bilder = alt.bilderZiel === bilderZiel ? [...alt.bilder] : [];
     let neu: Ablauf;
     try {
       const datei = `geraetewart-${heute(jetzt)}-${zwei(jetzt.getHours())}${zwei(jetzt.getMinutes())}.json`;
-      const link = await ladeHoch(angaben, datei, JSON.stringify(d, null, 2));
+      const ladeHoch = await verbinde(angaben);
+      // Zuerst die Bilder: Liegt die Sicherung dort, sind auch alle da, die sie nennt.
+      for (const id of d.maengel.flatMap(m => m.bilder)) {
+        const inhalt = bilder.includes(id) ? null : await bild(id);
+        if (!inhalt) continue;
+        await ladeHoch(['Bilder'], `${id}.jpg`, inhalt);
+        bilder.push(id);
+      }
+      const link = await ladeHoch([], datei, JSON.stringify(d, null, 2));
       neu = { ...ANFANG, zuletzt: { zeit: jetzt.toISOString(), datei, link } };
       console.log(`Sicherung nach SharePoint hochgeladen: ${datei}`);
     } catch (err) {
@@ -159,6 +179,7 @@ export function erzeugeSharepoint({ angaben, statusDatei, lade: ladeDaten, melde
       console.warn('Sicherung nicht nach SharePoint hochgeladen:', err instanceof Error ? err.message : err);
       neu = { ...alt, fehler: { zeit: jetzt.toISOString(), text }, fehlversuche: alt.fehlversuche + (automatisch ? 1 : 0) };
     }
+    neu = { ...neu, bilder, bilderZiel };
     await saveJsonFile(statusDatei, neu);
     return neu;
   };
@@ -211,7 +232,7 @@ export function erzeugeSharepoint({ angaben, statusDatei, lade: ladeDaten, melde
 }
 
 export const sharepoint = erzeugeSharepoint({
-  angaben: SHAREPOINT, statusDatei: path.join(path.dirname(DATA_FILE), 'sharepoint.json'), lade, melde: meldeUploadFehler,
+  angaben: SHAREPOINT, statusDatei: path.join(path.dirname(DATA_FILE), 'sharepoint.json'), lade, melde: meldeUploadFehler, bild: liesBild,
 });
 
 export function starteSharepoint(): void {
