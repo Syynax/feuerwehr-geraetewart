@@ -1,6 +1,6 @@
 {
   "name": "geraetewart-server",
-  "version": "1.11.4",
+  "version": "1.12.0",
   "description": "Backend des Home-Assistant-Add-ons Gerätewart",
   "private": true,
   "main": "dist/index.js",

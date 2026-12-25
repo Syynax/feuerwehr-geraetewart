@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.12.0
+
+- **Kurze Einführung**: Wer das Programm zum ersten Mal öffnet, bekommt auf der Übersicht eine Einführung angeboten. Sie zeigt in etwa einer Minute die wichtigsten Knöpfe, passend zu den eigenen Rechten, und speichert dabei nichts.
+- Im Menü ganz unten lässt sie sich jederzeit neu starten.
+
 ## 1.11.4
 
 - **Ausgeben ausblenden**: Wer nichts verleiht, schaltet die Funktion unter Einstellungen → Ausgeben an Personen ab. Was noch
