@@ -55,6 +55,8 @@ export interface Artikel {
   /** Gerätefach oder Regal, z.B. "G3". */
   fach: string;
   status: Status;
+  /** Schlauch, der bei „Defekt“ oder „Ausgemustert“ noch in der Pflege war – dort geht es danach weiter. */
+  pflegeOffen: 'schmutzig' | 'trocknet' | null;
   bemerkung: string;
   /** Geplante Ausmusterung; geht dem Höchstalter der Kategorie vor. */
   ausmusternAm: string | null;
@@ -110,6 +112,8 @@ export interface Mangel {
   massnahme: string;
   /** IDs der Bilder, die Dateien liegen daneben. */
   bilder: string[];
+  /** Nicht bestandene Prüfung, aus der er entstanden ist. */
+  pruefungId: number | null;
 }
 
 export interface Ereignis {
@@ -256,6 +260,8 @@ export interface Faelligkeit {
   intervallMonate: number;
   /** Der Termin ist von Hand gesetzt, nicht berechnet. */
   vonHand: boolean;
+  /** Zuletzt durchgefallen: Vor dem nächsten Einsatz muss eine Prüfung bestanden sein. */
+  nachpruefung: boolean;
 }
 
 /** Artikel samt allem, was sich aus Kategorie und Prüfungen ableitet. */
@@ -266,6 +272,8 @@ export interface ArtikelAnsicht extends Artikel {
   faelligkeiten: Faelligkeit[];
   ausmustern: { datum: string; dringlichkeit: Dringlichkeit } | null;
   offeneMaengel: number;
+  /** Zustand, sobald der letzte Mangel behoben ist. */
+  statusNachMangel: Status;
 }
 
 export interface Kennzahlen {

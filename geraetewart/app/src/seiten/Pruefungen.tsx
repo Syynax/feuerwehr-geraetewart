@@ -64,7 +64,7 @@ function Fristen({ ansicht }: { ansicht: 'ueberfaellig' | 'bald' | 'alle' }) {
                   {pruefbar.includes(t) && <WahlFeld label={`${artikelName(t.artikel)} ${t.name} wählen`}
                     wert={auswahl.hat(schluessel(t))} setze={() => auswahl.schalte(schluessel(t))} />}
                 </td>}
-                <td><Frist datum={t.datum} dringlichkeit={t.dringlichkeit} /></td>
+                <td><Frist {...t} /></td>
                 <td className="name">
                   <button type="button" className="textknopf">{t.artikel.bezeichnung}</button> <TabellenKennung a={t.artikel} />
                   <small className="nur-schmal">{t.name} · {ort(stand, t.artikel)}</small>

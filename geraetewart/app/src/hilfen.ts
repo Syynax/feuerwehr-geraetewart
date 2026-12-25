@@ -41,6 +41,7 @@ export interface Termin {
   letzte: string | null;
   datum: string | null;
   dringlichkeit: Dringlichkeit;
+  nachpruefung: boolean;
 }
 
 /** Alle anstehenden Prüfungen und Ausmusterungen eines Artikels, Dringendes zuerst. */
@@ -48,9 +49,9 @@ export function termine(a: ArtikelAnsicht): Termin[] {
   const liste: Termin[] = a.faelligkeiten
     // "Ohne feste Frist" hat keinen Termin, "nie geprüft" ist dagegen überfällig.
     .filter(f => f.naechste !== null || f.dringlichkeit !== 'ok')
-    .map(f => ({ artikel: a, pruefartId: f.pruefartId, name: f.name, letzte: f.letzte, datum: f.naechste, dringlichkeit: f.dringlichkeit }));
+    .map(f => ({ artikel: a, pruefartId: f.pruefartId, name: f.name, letzte: f.letzte, datum: f.naechste, dringlichkeit: f.dringlichkeit, nachpruefung: f.nachpruefung }));
   if (a.ausmustern) {
-    liste.push({ artikel: a, pruefartId: null, name: 'Ausmustern', letzte: null, ...a.ausmustern });
+    liste.push({ artikel: a, pruefartId: null, name: 'Ausmustern', letzte: null, nachpruefung: false, ...a.ausmustern });
   }
   return liste.sort(nachDringlichkeit);
 }
@@ -60,6 +61,10 @@ export function nachDringlichkeit(a: Termin, b: Termin): number {
     || (a.datum ?? '').localeCompare(b.datum ?? '')
     || nachName(a.artikel, b.artikel);
 }
+
+/** Einsatzbereit, an seinem Platz und nichts überfällig? */
+export const nichtBereit = (a: ArtikelAnsicht): boolean => a.status !== 'einsatzbereit' || a.ausgabe !== null;
+export const ueberfaellig = (a: ArtikelAnsicht): boolean => termine(a).some(t => t.dringlichkeit === 'ueberfaellig');
 
 type Benannt = Pick<ArtikelAnsicht, 'bezeichnung' | 'nummer'>;
 

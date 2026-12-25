@@ -1,11 +1,11 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { merker, ruf, setzeToken } from '../api';
 import { liesSicherung, schickeBilder, sicherungMitBildern } from '../bilder';
 import { AbstandWahl, abstandAus, type Abstand } from '../dialoge/pruefplan';
-import { abstandText, ladeHerunter, zuZahl } from '../hilfen';
+import { abstandText, ladeHerunter, zeitDe, zuZahl } from '../hilfen';
 import { useApp } from '../kontext';
 import type { ArtikelArt, Kategorie } from '../typen';
-import { Feld, Formular, Knopf, Schalter, Seite, Textfeld } from '../ui';
+import { Dialog, Feld, Formular, Knopf, Leer, Schalter, Seite, Textfeld } from '../ui';
 import { Benachrichtigungen } from './Benachrichtigungen';
 import { Datenimport } from './Datenimport';
 import { ScannerTest } from './ScannerTest';
@@ -32,7 +32,8 @@ export function Einstellungen() {
     }
   };
 
-  const waehleDatei = async (dateien: File[]) => {
+  /** `vomAddon`: Die Bilder dazu liegen noch hier. */
+  const waehleDatei = async (dateien: File[], vomAddon = false) => {
     if (dateien.length === 0) return;
     let s: Awaited<ReturnType<typeof liesSicherung>>;
     try {
@@ -49,7 +50,7 @@ export function Einstellungen() {
       }}>
         <p>Der jetzige Bestand ({stand.artikel.length} Artikel) wird durch „{name}“ ersetzt
           ({Array.isArray(inhalt.artikel) ? inhalt.artikel.length : 0} Artikel{bilder.size > 0 && `, ${bilder.size} Bilder`}). Der alte Stand bleibt als Datei im Add-on liegen.</p>
-        {fehlend > 0 && <p className="hinweis gelb">{fehlend} Bilder sind nicht dabei. Bei einer Sicherung aus SharePoint die Dateien aus dem Ordner „Bilder“ mit auswählen. Was im Add-on noch liegt, bleibt erhalten.</p>}
+        {fehlend > 0 && !vomAddon && <p className="hinweis gelb">{fehlend} Bilder sind nicht dabei. Bei einer Sicherung aus SharePoint die Dateien aus dem Ordner „Bilder“ mit auswählen. Was im Add-on noch liegt, bleibt erhalten.</p>}
       </Formular>);
   };
 
@@ -90,10 +91,11 @@ export function Einstellungen() {
 
       <section className="karte">
         <h2>Datensicherung</h2>
-        <p>Das Add-on legt täglich selbst eine Sicherung an. Für den Umzug oder zur Sicherheit gibt es sie hier zum Herunterladen.</p>
+        <p>Das Add-on legt täglich selbst eine Sicherung an. Für den Umzug oder zur Sicherheit lässt sich der jetzige Stand samt Bildern herunterladen.</p>
         <div className="knoepfe">
           <Knopf icon="download" onClick={() => void sichere()}>Sicherung herunterladen</Knopf>
           <Knopf icon="upload" onClick={() => datei.current?.click()}>Sicherung einspielen</Knopf>
+          <Knopf icon="clock-rotate-left" onClick={() => oeffne(<Sicherungsliste spieleEin={d => void waehleDatei([d], true)} />)}>Automatische Sicherungen</Knopf>
           <input ref={datei} type="file" accept=".json,application/json,.jpg,image/jpeg" multiple hidden onChange={e => {
             void waehleDatei([...(e.target.files ?? [])]);
             e.target.value = '';
@@ -129,6 +131,41 @@ export function Einstellungen() {
   );
 }
 
+interface Sicherungsdatei { name: string; zeit: string; art: 'taeglich' | 'vorher' }
+
+/** Was das Add-on von selbst gesichert hat – zum Zurückholen ohne Umweg über Home Assistant. */
+function Sicherungsliste({ spieleEin }: { spieleEin: (datei: File) => void }) {
+  const { meldung } = useApp();
+  const [liste, setListe] = useState<Sicherungsdatei[] | null>(null);
+  const [fehler, setFehler] = useState('');
+  useEffect(() => { ruf<Sicherungsdatei[]>('GET', '/sicherungen').then(setListe, (e: Error) => setFehler(e.message)); }, []);
+  const hole = async (s: Sicherungsdatei, dann: (inhalt: string) => void) => {
+    try {
+      dann(JSON.stringify(await ruf('GET', `/sicherungen/${encodeURIComponent(s.name)}`), null, 2));
+    } catch (err) {
+      meldung(err instanceof Error ? err.message : String(err), true);
+    }
+  };
+  return (
+    <Dialog titel="Automatische Sicherungen" breit>
+      <div className="inhalt">
+        {fehler && <p className="hinweis rot" role="alert">{fehler}</p>}
+        {liste?.length === 0 && <Leer icon="clock-rotate-left">Noch keine vorhanden.</Leer>}
+        <ul className="liste">
+          {liste?.map(s => (
+            <li key={s.name}>
+              <div><strong>{zeitDe(s.zeit)}</strong><small>{s.art === 'taeglich' ? 'Tägliche Sicherung' : 'Vor dem Einspielen oder Import'}</small></div>
+              <Knopf icon="download" art="flach" aria-label={`Herunterladen, ${zeitDe(s.zeit)}`} onClick={() => void hole(s, t => ladeHerunter(`${s.name.replace(/\.json$/, '')}.json`, t, 'application/json'))} />
+              <Knopf icon="upload" onClick={() => void hole(s, t => spieleEin(new File([t], `Sicherung vom ${zeitDe(s.zeit)}.json`)))}>Einspielen</Knopf>
+            </li>
+          ))}
+        </ul>
+        <p className="blass">Beim Herunterladen fehlen hier die Bilder.</p>
+      </div>
+    </Dialog>
+  );
+}
+
 interface PruefartEingabe extends Abstand { schluessel: number; id: number | null; name: string; checkliste: string }
 let zaehler = 0;
 
@@ -149,6 +186,7 @@ function KategorieFormular({ kategorie }: { kategorie?: Kategorie }) {
       kategorie ? 'PUT' : 'POST', kategorie ? `/kategorien/${kategorie.id}` : '/kategorien', {
         name, art, praefix, maxAlterJahre: zuZahl(maxAlter),
         pruefarten: pruefarten.map(p => ({ id: p.id, name: p.name, intervallMonate: zuZahl(p.monate), checkliste: p.checkliste.split('\n') })),
+        vorher: kategorie,
       }, `${name} gespeichert`)}>
       {!kategorie && <Schalter label="Art" wert={art} setze={setArt} optionen={[{ wert: 'geraet', text: 'Gerät' }, { wert: 'schlauch', text: 'Schlauch' }]} />}
       <div className="felder">

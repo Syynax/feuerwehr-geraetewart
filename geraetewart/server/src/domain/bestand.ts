@@ -7,7 +7,7 @@ import {
   Eingabefehler, auswahl, datum, ganzzahl, id, idListe, janein, liste, objekt, oderNull, text, zahl, zeitpunkt, type Roh,
 } from './eingabe';
 import { benachrichtigungFelder, gruppeFelder } from './benachrichtigung';
-import { artikelName, heute, letztePruefung, pruefartenVon } from './fristen';
+import { artikelName, dienstStatus, durchgefallenAm, heute, letztePruefung, pruefartenVon } from './fristen';
 import { BILDER_JE_MANGEL, BILD_ID } from './bildregeln';
 import { barcodesVon, mitPraefix, naechsteNummer } from './nummern';
 import { pruefeRechte } from './rollen';
@@ -56,6 +56,28 @@ function nichtInZukunft(tag: string, name: string): string {
   return tag;
 }
 
+/**
+ * Haben zwei Personen dasselbe zugleich offen, darf das Speichern der einen die Änderung der anderen nicht zurückdrehen.
+ * `vorher` ist der Stand beim Öffnen: Was dort gleich geblieben ist, behält den jetzigen Wert. Haben beide dasselbe
+ * geändert, wird abgelehnt. `gruppen` nennt Felder, die nur zusammen Sinn ergeben.
+ */
+function fuehreZusammen<T extends object>(jetzt: T, neu: T, vorher: unknown, namen: Partial<Record<keyof T, string>>, gruppen: (keyof T)[][] = []): T {
+  if (vorher === undefined || vorher === null) return neu;
+  const alt = objekt(vorher) as Partial<T>;
+  const anders = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
+  const einzeln = (Object.keys(neu) as (keyof T)[]).filter(f => !gruppen.some(g => g.includes(f))).map(f => [f]);
+  const ergebnis = { ...neu };
+  for (const alle of [...gruppen, ...einzeln]) {
+    const felder = alle.filter(f => f in alt);
+    const fremd = felder.filter(f => anders(jetzt[f], alt[f]));
+    if (!felder.some(f => anders(neu[f], alt[f]))) for (const f of felder) ergebnis[f] = jetzt[f];
+    else if (fremd.length > 0 && felder.some(f => anders(neu[f], jetzt[f]))) {
+      throw new Eingabefehler(`${namen[fremd[0]] ?? 'Etwas'} wurde inzwischen von jemand anderem geändert. Bitte schließen und neu öffnen.`, 409);
+    }
+  }
+  return ergebnis;
+}
+
 // --- Artikel -----------------------------------------------------------
 
 const code = (s: string) => s.trim().toLowerCase();
@@ -94,6 +116,13 @@ function pruefartFelder(d: Daten, p: Roh, bekannt: Pruefart[]): Pruefart {
     checkliste: liste(p.checkliste ?? [], 'Checkliste').map(x => text(x, 'Prüfpunkt', { max: 200 })).filter(Boolean),
   };
 }
+
+const ARTIKEL_NAMEN: Partial<Record<keyof Artikel, string>> = {
+  kategorieId: 'Kategorie', nummer: 'Nummer', bezeichnung: 'Name', barcode: 'Barcode', weitereBarcodes: 'Weitere Barcodes', hersteller: 'Hersteller',
+  seriennummer: 'Seriennummer', baujahr: 'Baujahr', laenge: 'Länge', standortId: 'Standort', fach: 'Fach',
+  bemerkung: 'Bemerkung', ausmusternAm: 'Ausmustern am', startPruefungen: 'Fristen', eigenePruefarten: 'Fristen', fristen: 'Fristen',
+};
+const PLAN = ['startPruefungen', 'eigenePruefarten', 'fristen'] as const satisfies (keyof Artikel)[];
 
 type Pruefplan = Pick<Artikel, 'startPruefungen' | 'eigenePruefarten' | 'fristen'>;
 
@@ -149,15 +178,17 @@ function planAenderungen(vorher: Pruefplan, nachher: Pruefplan, kategorie: Kateg
 export function aendereFristen(d: Daten, artikelId: number, eingabe: unknown, wer: string): void {
   const a = aktiv(d, findeArtikel(d, artikelId));
   const kategorie = kategorieVon(d, a);
-  const plan = liesPruefplan(d, objekt(eingabe).pruefplan, kategorie, a);
+  const roh = objekt(eingabe);
+  const { startPruefungen, eigenePruefarten, fristen } = a;
+  const plan = fuehreZusammen({ startPruefungen, eigenePruefarten, fristen }, liesPruefplan(d, roh.pruefplan, kategorie, a), roh.vorher, ARTIKEL_NAMEN, [PLAN]);
   const geaendert = planAenderungen(a, plan, kategorie);
-  Object.assign(a, plan);
+  mitFreigabe(d, [a], () => Object.assign(a, plan));
   if (geaendert.length > 0) protokolliere(d, a.id, wer, `Fristen geändert: ${geaendert.join('; ')}`);
 }
 
 function artikelFelder(d: Daten, roh: Roh, bisher: Artikel | null) {
   const kategorie = finde(d.kategorien, id(roh.kategorieId, 'Kategorie'), 'Diese Kategorie');
-  const startRoh = objekt(roh.startPruefungen ?? {}, 'Letzte Prüfungen');
+  const startRoh = objekt(roh.startPruefungen ?? bisher?.startPruefungen ?? {}, 'Letzte Prüfungen');
   // Ohne Prüfplan (Beispieldaten, noch offene Seite von vor dem Update) bleiben Abweichungen unberührt.
   const plan: Pruefplan = roh.pruefplan !== undefined ? liesPruefplan(d, roh.pruefplan, kategorie, bisher) : {
     startPruefungen: Object.fromEntries([...kategorie.pruefarten, ...(bisher?.eigenePruefarten ?? [])].flatMap(p => {
@@ -201,7 +232,7 @@ export function legeArtikelAn(d: Daten, eingabe: unknown, wer: string): Artikel 
   const nummer = text(roh.nummer, 'Nummer', { max: 40 }) || freieNummer(d, id(roh.kategorieId, 'Kategorie'));
   const felder = artikelFelder(d, { ...roh, nummer }, null);
   pruefeCodes(d, felder.nummer, barcodesVon(felder), null);
-  const artikel: Artikel = { id: neueId(d), ...felder, status: 'einsatzbereit', ausgabe: null };
+  const artikel: Artikel = { id: neueId(d), ...felder, status: 'einsatzbereit', pflegeOffen: null, ausgabe: null };
   d.artikel.push(artikel);
   protokolliere(d, artikel.id, wer, `Angelegt (${standortName(d, artikel.standortId)})`);
   return artikel;
@@ -225,23 +256,21 @@ export function legeSerieAn(d: Daten, eingabe: unknown, wer: string): Artikel[] 
 
 export function aendereArtikel(d: Daten, artikelId: number, eingabe: unknown, wer: string): Artikel {
   const artikel = findeArtikel(d, artikelId);
-  const felder = artikelFelder(d, { weitereBarcodes: artikel.weitereBarcodes, ...objekt(eingabe) }, artikel);
+  const roh = objekt(eingabe);
+  const neu = artikelFelder(d, { weitereBarcodes: artikel.weitereBarcodes, ...roh }, artikel);
+  const jetzt = Object.fromEntries(Object.keys(neu).map(f => [f, artikel[f as keyof Artikel]])) as typeof neu;
+  const felder = fuehreZusammen(jetzt, neu, roh.vorher, ARTIKEL_NAMEN, [['standortId', 'fach'], ['barcode', 'weitereBarcodes'], ['kategorieId', ...PLAN]]);
   const alteArt = kategorieVon(d, artikel).art;
   if (finde(d.kategorien, felder.kategorieId, 'Diese Kategorie').art !== alteArt) {
     throw new Eingabefehler('Ein Schlauch kann nicht zum Gerät werden und umgekehrt.');
   }
   pruefeCodes(d, felder.nummer, barcodesVon(felder), artikel.id);
 
-  const namen: Record<string, string> = {
-    kategorieId: 'Kategorie', nummer: 'Nummer', bezeichnung: 'Name', barcode: 'Barcode', weitereBarcodes: 'Weitere Barcodes', hersteller: 'Hersteller',
-    seriennummer: 'Seriennummer', baujahr: 'Baujahr', laenge: 'Länge', standortId: 'Standort', fach: 'Fach',
-    bemerkung: 'Bemerkung', ausmusternAm: 'Ausmustern am',
-  };
   const fristen = planAenderungen(artikel, felder, finde(d.kategorien, felder.kategorieId, 'Diese Kategorie'));
-  const geaendert = Object.keys(namen)
-    .filter(f => JSON.stringify(felder[f as keyof typeof felder]) !== JSON.stringify(artikel[f as keyof Artikel]))
-    .map(f => namen[f]);
-  Object.assign(artikel, felder);
+  const geaendert = (Object.keys(ARTIKEL_NAMEN) as (keyof typeof felder)[])
+    .filter(f => !(PLAN as readonly string[]).includes(f) && JSON.stringify(felder[f]) !== JSON.stringify(artikel[f]))
+    .map(f => ARTIKEL_NAMEN[f]);
+  mitFreigabe(d, [artikel], () => Object.assign(artikel, felder));
   if (geaendert.length > 0) protokolliere(d, artikel.id, wer, `Geändert: ${geaendert.join(', ')}`);
   if (fristen.length > 0) protokolliere(d, artikel.id, wer, `Fristen geändert: ${fristen.join('; ')}`);
   return artikel;
@@ -295,6 +324,7 @@ export function mustereAus(d: Daten, eingabe: unknown, wer: string): void {
   for (const aid of idListe(roh.ids)) {
     const a = findeArtikel(d, aid);
     if (a.status === 'ausgemustert') continue;
+    merkePflege(a);
     a.status = 'ausgemustert';
     a.ausgabe = null;
     protokolliere(d, a.id, wer, `Ausgemustert${grund ? `: ${grund}` : ''}`);
@@ -305,7 +335,8 @@ export function mustereAus(d: Daten, eingabe: unknown, wer: string): void {
 export function reaktiviere(d: Daten, artikelId: number, wer: string): void {
   const a = findeArtikel(d, artikelId);
   if (a.status !== 'ausgemustert') throw new Eingabefehler(`${artikelName(d, a)} ist nicht ausgemustert.`, 409);
-  a.status = offeneMaengel(d, a.id).length > 0 ? 'defekt' : 'einsatzbereit';
+  a.status = 'defekt';
+  gebeFrei(d, a);
   protokolliere(d, a.id, wer, 'Ausmusterung zurückgenommen');
 }
 
@@ -357,7 +388,9 @@ function trageEin(
   protokolliere(d, a.id, wer, `${pruefart.name}: ${p.bestanden ? 'bestanden' : 'NICHT bestanden'} (Prüfer: ${p.pruefer})`);
   if (!p.bestanden) {
     const gruende = [...checkliste.filter(c => !c.ok).map(c => c.punkt), p.bemerkung].filter(Boolean).join('; ');
-    meldeMangelAn(d, a, `${pruefart.name} nicht bestanden${gruende ? `: ${gruende}` : ''}`, p.pruefer, p.datum);
+    meldeMangelAn(d, a, `${pruefart.name} nicht bestanden${gruende ? `: ${gruende}` : ''}`, p.pruefer, p.datum, eintrag.id);
+  } else {
+    gebeFrei(d, a);
   }
   return eintrag;
 }
@@ -402,11 +435,45 @@ export function pruefe(d: Daten, eingabe: unknown, wer: string): Pruefung[] {
   });
 }
 
-/** Versehentlich eingetragene Prüfung entfernen; die Frist rechnet sich von selbst neu. */
+/** Der Mangel, den eine nicht bestandene Prüfung angelegt hat. Bis Version 1.11.1 ist er nur am Text zu erkennen. */
+const mangelAus = (d: Daten, p: Pruefung): Mangel | undefined => (p.bestanden ? undefined : d.maengel.find(m => m.behobenAm === null
+  && m.artikelId === p.artikelId && (m.pruefungId === p.id
+    || (m.pruefungId === null && m.gemeldetAm === p.datum && m.gemeldetVon === p.pruefer && m.beschreibung.startsWith(`${p.pruefart} nicht bestanden`)))));
+
+/** Fällt durch eine Korrektur die bestandene Nachprüfung weg, muss der Artikel wieder heraus. */
+function mitKorrektur(d: Daten, a: Artikel, aktion: () => void): void {
+  const vorher = wartetAufPruefung(d, a);
+  mitFreigabe(d, [a], aktion);
+  if (!vorher && wartetAufPruefung(d, a) && a.status !== 'ausgemustert' && a.status !== 'defekt') {
+    merkePflege(a);
+    a.status = 'defekt';
+    gebeFrei(d, a);
+  }
+}
+
+/** Versehentlich eingetragene Prüfung entfernen, samt dem Mangel daraus; die Frist rechnet sich von selbst neu. */
 export function loeschePruefung(d: Daten, pruefungId: number, wer: string): void {
   const p = finde(d.pruefungen, pruefungId, 'Diese Prüfung');
-  d.pruefungen = d.pruefungen.filter(e => e.id !== pruefungId);
-  protokolliere(d, p.artikelId, wer, `Eintrag gelöscht: ${p.pruefart} vom ${p.datum}`);
+  const a = findeArtikel(d, p.artikelId);
+  const mangel = mangelAus(d, p);
+  mitKorrektur(d, a, () => { d.pruefungen = d.pruefungen.filter(e => e.id !== pruefungId); });
+  protokolliere(d, a.id, wer, `Eintrag gelöscht: ${p.pruefart} vom ${p.datum}`);
+  if (mangel) schliesseMangel(d, mangel, wer, 'Die Prüfung war falsch eingetragen');
+}
+
+/** Tippfehler berichtigen. Das Ergebnis bleibt: Daran hängen Mangel und Status, dafür löscht man den Eintrag. */
+export function aenderePruefung(d: Daten, pruefungId: number, eingabe: unknown, wer: string): void {
+  const p = finde(d.pruefungen, pruefungId, 'Diese Prüfung');
+  const { datum: tag, pruefer, druck, bemerkung } = pruefangaben({ ...objekt(eingabe), bestanden: p.bestanden }, wer);
+  const geaendert = [
+    tag !== p.datum && `Datum ${tagDe(tag)} statt ${tagDe(p.datum)}`,
+    pruefer !== p.pruefer && `Prüfer ${pruefer} statt ${p.pruefer || 'leer'}`,
+    druck !== p.druck && `Druck ${druck ?? 'leer'} statt ${p.druck ?? 'leer'}`,
+    bemerkung !== p.bemerkung && `Bemerkung „${bemerkung}“ statt „${p.bemerkung}“`,
+  ].filter(x => x !== false);
+  if (geaendert.length === 0) return;
+  mitKorrektur(d, findeArtikel(d, p.artikelId), () => Object.assign(p, { datum: tag, pruefer, druck, bemerkung }));
+  protokolliere(d, p.artikelId, wer, `Eintrag berichtigt, ${p.pruefart}: ${geaendert.join('; ')}`);
 }
 
 // --- Schlauchpflege ----------------------------------------------------
@@ -480,12 +547,35 @@ export function schlauchpflege(d: Daten, eingabe: unknown, wer: string): void {
 const offeneMaengel = (d: Daten, artikelId: number) =>
   d.maengel.filter(m => m.artikelId === artikelId && m.behobenAm === null);
 
-function meldeMangelAn(d: Daten, a: Artikel, beschreibung: string, von: string, am: string): Mangel {
+/** Merkt sich, dass ein Schlauch noch gewaschen oder getrocknet werden muss. */
+function merkePflege(a: Artikel): void {
+  if (a.status === 'schmutzig' || a.status === 'trocknet') a.pflegeOffen = a.status;
+}
+
+const wartetAufPruefung = (d: Daten, a: Artikel): boolean =>
+  pruefartenVon(a, kategorieVon(d, a)).some(p => durchgefallenAm(a, p.id, d.pruefungen) !== null);
+
+/** Ist kein Mangel mehr offen, geht es zurück in Dienst – oder erst noch zur Nachprüfung oder in die Wäsche. */
+function gebeFrei(d: Daten, a: Artikel): void {
+  if (a.status !== 'defekt' || offeneMaengel(d, a.id).length > 0) return;
+  a.status = dienstStatus(a, kategorieVon(d, a), d.pruefungen);
+  if (a.status !== 'defekt') a.pflegeOffen = null;
+}
+
+/** Fällt durch `aktion` die Prüfung weg, auf die ein Artikel noch gewartet hat, darf er nicht für immer „Defekt“ bleiben. */
+function mitFreigabe(d: Daten, artikel: Artikel[], aktion: () => void): void {
+  const wartend = artikel.filter(a => a.status === 'defekt' && wartetAufPruefung(d, a));
+  aktion();
+  for (const a of wartend) gebeFrei(d, a);
+}
+
+function meldeMangelAn(d: Daten, a: Artikel, beschreibung: string, von: string, am: string, pruefungId: number | null = null): Mangel {
   const mangel: Mangel = {
     id: neueId(d), artikelId: a.id, beschreibung, gemeldetVon: von, gemeldetAm: am,
-    behobenAm: null, behobenVon: '', massnahme: '', bilder: [],
+    behobenAm: null, behobenVon: '', massnahme: '', bilder: [], pruefungId,
   };
   d.maengel.push(mangel);
+  merkePflege(a);
   a.status = 'defekt';
   return mangel;
 }
@@ -499,10 +589,10 @@ export function meldeMangel(d: Daten, eingabe: unknown, wer: string, bilder: str
   const beschreibung = text(roh.beschreibung, 'Beschreibung', { pflicht: true, max: 2000 });
   const von = text(roh.gemeldetVon, 'Gemeldet von', { max: 80 }) || wer;
   const einsatzbereitBleiben = oderNull(roh.einsatzbereit, w => janein(w, 'Einsatzbereit')) ?? false;
-  const vorher = a.status;
+  const { status, pflegeOffen } = a;
   const mangel = meldeMangelAn(d, a, beschreibung, von, heute());
   // Kleiner Schönheitsfehler: Mangel notieren, Gerät bleibt im Dienst.
-  if (einsatzbereitBleiben) a.status = vorher;
+  if (einsatzbereitBleiben) Object.assign(a, { status, pflegeOffen });
   mangel.bilder = bilder;
   protokolliere(d, a.id, wer, `Mangel gemeldet: ${beschreibung}${bilder.length > 0 ? ` (${bilderText(bilder.length)})` : ''}`);
   return mangel;
@@ -527,13 +617,25 @@ export function behebeMangel(d: Daten, mangelId: number, eingabe: unknown, wer: 
   const roh = objekt(eingabe);
   const m = finde(d.maengel, mangelId, 'Diesen Mangel');
   if (m.behobenAm !== null) throw new Eingabefehler('Dieser Mangel ist schon behoben.', 409);
-  m.behobenAm = heute();
-  m.behobenVon = text(roh.behobenVon, 'Behoben von', { max: 80 }) || wer;
-  m.massnahme = text(roh.massnahme, 'Maßnahme', { max: 2000 });
+  schliesseMangel(d, m, wer, text(roh.massnahme, 'Maßnahme', { max: 2000 }), text(roh.behobenVon, 'Behoben von', { max: 80 }));
+}
+
+function schliesseMangel(d: Daten, m: Mangel, wer: string, massnahme: string, behobenVon = ''): void {
+  Object.assign(m, { behobenAm: heute(), behobenVon: behobenVon || wer, massnahme });
   const a = findeArtikel(d, m.artikelId);
-  protokolliere(d, a.id, wer, `Mangel behoben: ${m.beschreibung}${m.massnahme ? ` – ${m.massnahme}` : ''}`);
-  // Erst wenn der letzte Mangel weg ist, geht das Gerät wieder in Dienst.
-  if (a.status === 'defekt' && offeneMaengel(d, a.id).length === 0) a.status = 'einsatzbereit';
+  protokolliere(d, a.id, wer, `Mangel behoben: ${m.beschreibung}${massnahme ? ` – ${massnahme}` : ''}`);
+  gebeFrei(d, a);
+}
+
+/** Beschreibung berichtigen, bei behobenen auch die Maßnahme. */
+export function aendereMangel(d: Daten, mangelId: number, eingabe: unknown, wer: string): void {
+  const roh = objekt(eingabe);
+  const m = finde(d.maengel, mangelId, 'Diesen Mangel');
+  const beschreibung = text(roh.beschreibung, 'Beschreibung', { pflicht: true, max: 2000 });
+  const massnahme = m.behobenAm === null ? m.massnahme : text(roh.massnahme, 'Maßnahme', { max: 2000 });
+  if (beschreibung !== m.beschreibung) protokolliere(d, m.artikelId, wer, `Mangel berichtigt: ${beschreibung} (vorher: ${m.beschreibung})`);
+  if (massnahme !== m.massnahme) protokolliere(d, m.artikelId, wer, `Maßnahme berichtigt: ${massnahme || 'leer'} (vorher: ${m.massnahme || 'leer'})`);
+  Object.assign(m, { beschreibung, massnahme });
 }
 
 // --- Stammdaten --------------------------------------------------------
@@ -544,16 +646,20 @@ function pruefeName(menge: { id: number; name: string }[], name: string, eigeneI
   }
 }
 
+const ohneId = <T extends { id: number }>({ id: _id, ...rest }: T): Omit<T, 'id'> => rest;
+
 export function speichereStandort(d: Daten, standortId: number | null, eingabe: unknown): Standort {
   const roh = objekt(eingabe);
-  const felder = {
+  const bisher = standortId === null ? null : finde(d.standorte, standortId, 'Diesen Standort');
+  const neueFelder = {
     name: text(roh.name, 'Name', { pflicht: true, max: 60 }),
     art: auswahl(roh.art, 'Art', ['fahrzeug', 'lager'] as const),
     info: text(roh.info, 'Zusatz', { max: 120 }),
     kennzeichen: text(roh.kennzeichen, 'Kennzeichen', { max: 20 }),
   };
+  const felder = bisher ? fuehreZusammen(ohneId(bisher), neueFelder, roh.vorher, { name: 'Name', art: 'Art', info: 'Zusatz', kennzeichen: 'Kennzeichen' }) : neueFelder;
   pruefeName(d.standorte, felder.name, standortId);
-  if (standortId !== null) return Object.assign(finde(d.standorte, standortId, 'Diesen Standort'), felder);
+  if (bisher) return Object.assign(bisher, felder);
   const neu: Standort = { id: neueId(d), ...felder };
   d.standorte.push(neu);
   return neu;
@@ -587,13 +693,16 @@ function kategorieFelder(d: Daten, roh: Roh, bisher: Kategorie | null) {
 
 export function speichereKategorie(d: Daten, kategorieId: number | null, eingabe: unknown): Kategorie {
   const bisher = kategorieId === null ? null : finde(d.kategorien, kategorieId, 'Diese Kategorie');
-  const felder = kategorieFelder(d, objekt(eingabe), bisher);
+  const roh = objekt(eingabe);
+  let felder = kategorieFelder(d, roh, bisher);
+  if (bisher) felder = fuehreZusammen(ohneId(bisher), felder, roh.vorher, { name: 'Name', praefix: 'Nummernkürzel', maxAlterJahre: 'Höchstalter', pruefarten: 'Prüfungen' });
   pruefeName(d.kategorien, felder.name, kategorieId);
   if (bisher) {
     if (bisher.art !== felder.art && d.artikel.some(a => a.kategorieId === bisher.id)) {
       throw new Eingabefehler('Die Art lässt sich nicht mehr ändern, solange es Artikel dazu gibt.', 409);
     }
-    return Object.assign(bisher, felder);
+    mitFreigabe(d, d.artikel.filter(a => a.kategorieId === bisher.id), () => Object.assign(bisher, felder));
+    return bisher;
   }
   const neu: Kategorie = { id: neueId(d), ...felder };
   d.kategorien.push(neu);
@@ -611,14 +720,17 @@ export function loescheKategorie(d: Daten, kategorieId: number): void {
 
 export function speichereMaterial(d: Daten, materialId: number | null, eingabe: unknown): Material {
   const roh = objekt(eingabe);
-  const felder = {
+  const bisher = materialId === null ? null : finde(d.material, materialId, 'Dieses Material');
+  const neueFelder = {
     name: text(roh.name, 'Name', { pflicht: true, max: 80 }),
     einheit: text(roh.einheit, 'Einheit', { max: 20 }) || 'Stück',
     mindestbestand: zahl(roh.mindestbestand, 'Mindestbestand', 0, 1e6),
     standortId: pruefeStandort(d, roh.standortId),
   };
+  const felder = bisher ? fuehreZusammen({ name: bisher.name, einheit: bisher.einheit, mindestbestand: bisher.mindestbestand, standortId: bisher.standortId },
+    neueFelder, roh.vorher, { name: 'Name', einheit: 'Einheit', mindestbestand: 'Mindestbestand', standortId: 'Standort' }) : neueFelder;
   pruefeName(d.material, felder.name, materialId);
-  if (materialId !== null) return Object.assign(finde(d.material, materialId, 'Dieses Material'), felder);
+  if (bisher) return Object.assign(bisher, felder);
   const neu: Material = { id: neueId(d), ...felder, bestand: zahl(roh.bestand, 'Bestand', 0, 1e6), buchungen: [] };
   d.material.push(neu);
   return neu;
@@ -648,23 +760,30 @@ export function bucheMaterial(d: Daten, materialId: number, eingabe: unknown, we
 
 // --- Fahrzeugkalender ---------------------------------------------------
 
-export function reserviere(d: Daten, eingabe: unknown, wer: string, angelegtVon = ''): Reservierung {
+function reservierungFelder(d: Daten, eingabe: unknown, wer: string, eigeneId: number | null): Omit<Reservierung, 'id' | 'angelegtVon'> {
   const roh = objekt(eingabe);
   const fahrzeug = finde(d.standorte, id(roh.standortId, 'Fahrzeug'), 'Dieses Fahrzeug');
   if (fahrzeug.art !== 'fahrzeug') throw new Eingabefehler('Reservieren lassen sich nur Fahrzeuge.');
   const von = zeitpunkt(roh.von, 'Von');
   const bis = zeitpunkt(roh.bis, 'Bis');
   if (bis <= von) throw new Eingabefehler('Das Ende muss nach dem Beginn liegen.');
-  const konflikt = d.reservierungen.find(r => r.standortId === fahrzeug.id && r.von < bis && von < r.bis);
+  const konflikt = d.reservierungen.find(r => r.id !== eigeneId && r.standortId === fahrzeug.id && r.von < bis && von < r.bis);
   if (konflikt) throw new Eingabefehler(`${fahrzeug.name} ist da schon reserviert: ${konflikt.zweck} (${konflikt.wer}).`, 409);
-  const neu: Reservierung = {
-    id: neueId(d), standortId: fahrzeug.id, von, bis,
+  return {
+    standortId: fahrzeug.id, von, bis,
     zweck: text(roh.zweck, 'Zweck', { pflicht: true, max: 200 }),
     wer: text(roh.wer, 'Wer', { max: 80 }) || wer,
-    angelegtVon,
   };
+}
+
+export function reserviere(d: Daten, eingabe: unknown, wer: string, angelegtVon = ''): Reservierung {
+  const neu: Reservierung = { ...reservierungFelder(d, eingabe, wer, null), id: neueId(d), angelegtVon };
   d.reservierungen.push(neu);
   return neu;
+}
+
+export function aendereReservierung(d: Daten, reservierungId: number, eingabe: unknown, wer: string): void {
+  Object.assign(finde(d.reservierungen, reservierungId, 'Diese Reservierung'), reservierungFelder(d, eingabe, wer, reservierungId));
 }
 
 export function loescheReservierung(d: Daten, reservierungId: number): void {
@@ -763,6 +882,8 @@ export function pruefeDaten(eingabe: unknown): Daten {
       laenge: oderNull(a.laenge, x => zahl(x, 'Länge', 0, 1000)),
       fach: text(a.fach, 'Fach'),
       status: auswahl(a.status, `${nummer}: Status`, STATUS),
+      // Fehlt bis Version 1.11.1.
+      pflegeOffen: oderNull(a.pflegeOffen, x => auswahl(x, `${nummer}: Pflege`, ['schmutzig', 'trocknet'] as const)),
       ausmusternAm: oderNull(a.ausmusternAm, x => datum(x, `${nummer}: Ausmustern am`)),
       ausgabe: oderNull(a.ausgabe, x => {
         const g = objekt(x, 'Ausgabe');
@@ -795,6 +916,7 @@ export function pruefeDaten(eingabe: unknown): Daten {
       }),
     };
   });
+  const pruefungIds = new Set(pruefungen.map(p => p.id));
   const bildIds = new Set<string>();
   const bildRef = (wert: unknown): string => {
     const b = text(wert, 'Bild');
@@ -811,6 +933,8 @@ export function pruefeDaten(eingabe: unknown): Daten {
       gemeldetAm: datum(m.gemeldetAm, 'Gemeldet am'), behobenAm: oderNull(m.behobenAm, x => datum(x, 'Behoben am')),
       behobenVon: text(m.behobenVon, 'Behoben von'), massnahme: text(m.massnahme, 'Maßnahme', lang),
       bilder: liste(m.bilder ?? [], 'Bilder').map(bildRef),
+      // Fehlt bis Version 1.11.1. Die Prüfung kann inzwischen gelöscht sein.
+      pruefungId: oderNull(m.pruefungId, x => (pruefungIds.has(Number(x)) ? id(x) : null)),
     };
   });
   const standortRef = (wert: unknown): number => {

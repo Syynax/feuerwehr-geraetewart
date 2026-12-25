@@ -2,7 +2,7 @@ import { Etiketten } from '../dialoge/Etiketten';
 import { ArtikelFormular } from '../dialoge/artikel';
 import { datumDe, nachDringlichkeit, ort, termine, zahlDe, zeitDe } from '../hilfen';
 import { useApp } from '../kontext';
-import { ArtikelName, Formular, Frist, Icon, Knopf, Leer, Seite } from '../ui';
+import { ArtikelName, BereitMarken, Formular, Frist, Icon, Knopf, Leer, Seite } from '../ui';
 
 export function Uebersicht() {
   const { stand, darf, sitzung, gehe, oeffne, oeffneAkte, sende } = useApp();
@@ -78,7 +78,7 @@ export function Uebersicht() {
                 <li key={`${t.artikel.id}-${t.pruefartId}`}>
                   <button type="button" onClick={() => oeffneAkte(t.artikel.id)}>
                     <div><ArtikelName a={t.artikel} /><small>{t.name} · {ort(stand, t.artikel)}</small></div>
-                    <Frist datum={t.datum} dringlichkeit={t.dringlichkeit} />
+                    <Frist {...t} />
                   </button>
                 </li>
               ))}
@@ -92,12 +92,10 @@ export function Uebersicht() {
             <h2>Fahrzeuge</h2>
             <ul className="liste klickbar">
               {stand.standorte.filter(s => s.art === 'fahrzeug').map(s => {
-                const hier = aktiv.filter(a => a.standortId === s.id);
-                const fehlt = hier.filter(a => a.status !== 'einsatzbereit' || a.ausgabe).length;
                 return (
                   <li key={s.id}><button type="button" onClick={() => gehe(`standorte/${s.id}`)}>
                     <div><strong>{s.name}</strong><small>{s.info}</small></div>
-                    <span className={`marke ${fehlt ? 'gelb' : 'gruen'}`}>{fehlt ? `${fehlt} von ${hier.length} nicht bereit` : darf.siehtAlles ? 'Einsatzbereit' : `${hier.length} Artikel bereit`}</span>
+                    <BereitMarken fahrzeug artikel={aktiv.filter(a => a.standortId === s.id)} />
                   </button></li>
                 );
               })}

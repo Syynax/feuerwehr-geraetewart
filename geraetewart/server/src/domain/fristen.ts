@@ -1,4 +1,4 @@
-import type { Artikel, ArtikelAnsicht, Daten, Dringlichkeit, Faelligkeit, Kategorie, Kennzahlen, Material, Pruefart, Pruefung } from '../typen';
+import type { Artikel, ArtikelAnsicht, Daten, Dringlichkeit, Faelligkeit, Kategorie, Kennzahlen, Material, Pruefart, Pruefung, Status } from '../typen';
 
 /** Namen, die mehr als einmal vorkommen. Schläuche heißen fast alle gleich. */
 function mehrfacheNamen(d: Daten): Set<string> {
@@ -64,6 +64,25 @@ export function letztePruefung(a: Pick<Artikel, 'id' | 'startPruefungen'>, pruef
   return letzte;
 }
 
+/** Datum, an dem diese Prüfung zuletzt nicht bestanden wurde, solange seitdem keine bestanden ist. */
+export function durchgefallenAm(a: Pick<Artikel, 'id' | 'startPruefungen'>, pruefartId: number, pruefungen: Pruefung[]): string | null {
+  let letzte: Pruefung | null = null;
+  for (const e of pruefungen) {
+    if (e.artikelId !== a.id || e.pruefartId !== pruefartId) continue;
+    if (letzte === null || e.datum > letzte.datum || (e.datum === letzte.datum && e.id > letzte.id)) letzte = e;
+  }
+  return letzte && !letzte.bestanden && !((a.startPruefungen[pruefartId] ?? '') > letzte.datum) ? letzte.datum : null;
+}
+
+/** Wohin ein Artikel ohne offene Mängel gehört: erst nach bestandener Nachprüfung und Pflege wieder in Dienst. */
+export function dienstStatus(a: Artikel, kategorie: Kategorie, pruefungen: Pruefung[]): Exclude<Status, 'ausgemustert'> {
+  const offen = pruefartenVon(a, kategorie).filter(p => durchgefallenAm(a, p.id, pruefungen) !== null);
+  if (kategorie.art === 'geraet') return offen.length > 0 ? 'defekt' : 'einsatzbereit';
+  if (offen.some(p => p.intervallMonate > 0)) return 'defekt';
+  // Die Druckprüfung ohne feste Frist gehört zur Wäsche, dort wird sie nachgeholt.
+  return offen.length > 0 ? 'schmutzig' : a.pflegeOffen ?? 'einsatzbereit';
+}
+
 /**
  * Fälligkeiten werden immer frisch aus den Prüfungen berechnet und nirgends
  * gespeichert. Ändert jemand das Intervall oder löscht eine versehentliche
@@ -80,7 +99,9 @@ export function faelligkeiten(
     const termin = artikel.fristen[p.id]?.termin;
     // Wird eine versehentliche Prüfung gelöscht, gilt der gesetzte Termin von selbst wieder.
     const vonHand = Boolean(termin && (letzte === null || (termin.letzte !== null && letzte <= termin.letzte)));
-    const ergebnis = { pruefartId: p.id, name: p.name, letzte, intervallMonate: p.intervallMonate, vonHand };
+    const ergebnis = { pruefartId: p.id, name: p.name, letzte, intervallMonate: p.intervallMonate, vonHand, nachpruefung: false };
+    const durchgefallen = durchgefallenAm(artikel, p.id, pruefungen);
+    if (durchgefallen) return { ...ergebnis, naechste: durchgefallen, dringlichkeit: 'ueberfaellig', nachpruefung: true };
     if (!vonHand && p.intervallMonate === 0) return { ...ergebnis, naechste: null, dringlichkeit: 'ok' };
     const naechste = vonHand ? termin!.am : letzte === null ? null : plusMonate(letzte, p.intervallMonate);
     return { ...ergebnis, naechste, dringlichkeit: dringlichkeit(naechste, stichtag) };
@@ -114,6 +135,7 @@ export function artikelAnsichten(daten: Daten, stichtag: string): ArtikelAnsicht
       faelligkeiten: aktiv ? faelligkeiten(a, k, pruefungen.get(a.id) ?? [], stichtag) : [],
       ausmustern: ende ? { datum: ende, dringlichkeit: dringlichkeit(ende, stichtag) } : null,
       offeneMaengel: maengel.get(a.id) ?? 0,
+      statusNachMangel: dienstStatus(a, k, pruefungen.get(a.id) ?? []),
     };
   });
 }

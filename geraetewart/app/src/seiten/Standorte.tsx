@@ -3,7 +3,7 @@ import { Druck } from '../druck';
 import { datumDe, nachName, zahlDe } from '../hilfen';
 import { useApp } from '../kontext';
 import type { ArtikelAnsicht, Standort } from '../typen';
-import { ArtikelName, Feld, Formular, Icon, Knopf, Leer, NaechsterTermin, Schalter, Seite, StatusMarke } from '../ui';
+import { ArtikelName, BereitMarken, Feld, Formular, Icon, Knopf, Leer, NaechsterTermin, Schalter, Seite, StatusMarke } from '../ui';
 import { ReservierenFormular } from './Kalender';
 import { GebrauchtDialog } from './Schlauchpflege';
 
@@ -18,12 +18,11 @@ export function Standorte({ gewaehlt }: { gewaehlt?: string }) {
       <div className="karten">
         {[...stand.standorte].sort((a, b) => a.art.localeCompare(b.art) || a.name.localeCompare(b.name, 'de')).map(s => {
           const hier = stand.artikel.filter(a => a.standortId === s.id && a.status !== 'ausgemustert');
-          const fehlt = hier.filter(a => a.status !== 'einsatzbereit' || a.ausgabe).length;
           return (
             <button key={s.id} type="button" className="karte standort" onClick={() => gehe(`standorte/${s.id}`)}>
               <Icon name={s.art === 'fahrzeug' ? 'truck' : 'warehouse'} />
               <div><strong>{s.name}</strong><small>{[s.info, s.kennzeichen].filter(Boolean).join(' · ') || (s.art === 'lager' ? 'Lager' : 'Fahrzeug')}</small></div>
-              <span className={`marke ${fehlt ? 'gelb' : 'gruen'}`}>{fehlt ? `${fehlt} von ${hier.length} nicht bereit` : `${hier.length} Artikel`}</span>
+              <BereitMarken fahrzeug={s.art === 'fahrzeug'} artikel={hier} />
             </button>
           );
         })}
@@ -96,7 +95,7 @@ function StandortFormular({ standort }: { standort?: Standort }) {
   const [kennzeichen, setKennzeichen] = useState(standort?.kennzeichen ?? '');
   return (
     <Formular titel={standort ? `${standort.name} bearbeiten` : 'Fahrzeug oder Lager anlegen'} knopf="Speichern" absenden={() =>
-      sende(standort ? 'PUT' : 'POST', standort ? `/standorte/${standort.id}` : '/standorte', { name, art, info, kennzeichen }, `${name} gespeichert`)}>
+      sende(standort ? 'PUT' : 'POST', standort ? `/standorte/${standort.id}` : '/standorte', { name, art, info, kennzeichen, vorher: standort }, `${name} gespeichert`)}>
       <Schalter label="Art" wert={art} setze={setArt} optionen={[{ wert: 'fahrzeug', text: 'Fahrzeug' }, { wert: 'lager', text: 'Lager' }]} />
       <Feld label="Name" required autoFocus wert={name} setze={setName} placeholder={art === 'fahrzeug' ? 'z. B. HLF 20' : 'z. B. Schlauchlager'} maxLength={60} />
       <Feld label={art === 'fahrzeug' ? 'Funkrufname' : 'Zusatz'} wert={info} setze={setInfo} maxLength={120} />

@@ -99,6 +99,7 @@ main.mitte h1 i { color: var(--marke); }
 
 .seitenkopf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .seitenkopf h1 { display: flex; align-items: center; gap: 4px; }
+.marken { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 .aktionen, .knoepfe { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* --- Schnellsuche --- */
@@ -114,6 +115,18 @@ main.mitte h1 i { color: var(--marke); }
   position: absolute; top: 46px; left: 0; right: 0; max-height: 70vh; overflow: auto; padding: 4px 12px;
   background: var(--flaeche); border: 1px solid var(--linie); border-radius: 8px; box-shadow: 0 10px 30px rgb(0 0 0 / .25);
 }
+
+/* --- Suchen und auswählen --- */
+.suchwahl > div { position: relative; }
+.suchwahl input:not([type='checkbox']) { padding-right: 34px; text-overflow: ellipsis; }
+.suchwahl > div > i { position: absolute; right: 12px; top: 15px; font-size: .8rem; color: var(--blass); pointer-events: none; }
+.suchwahl ul {
+  position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; right: 0; max-height: 264px; overflow: auto; margin: 0; padding: 4px; list-style: none;
+  background: var(--flaeche); border: 1px solid var(--linie-stark); border-radius: 8px; box-shadow: 0 10px 30px rgb(0 0 0 / .25);
+}
+.suchwahl li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 42px; padding: 8px 10px; border-radius: 6px; cursor: pointer; overflow-wrap: anywhere; }
+.suchwahl li[aria-selected='true'] { background: var(--blau-bg); color: var(--blau); }
+.suchwahl li[role='option']:hover { background: var(--flaeche-2); }
 
 /* --- Bausteine --- */
 .knopf {
@@ -223,7 +236,7 @@ input:not([type='checkbox']), select, textarea { min-height: 42px; padding: 8px 
 .felder { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
 .felder.weit { grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
 .feld { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.feld > span { font-weight: 600; font-size: .92rem; }
+.feld > span, .suchwahl > label { font-weight: 600; font-size: .92rem; }
 .feld input, .feld select, .feld textarea { width: 100%; }
 .ganz { grid-column: 1 / -1; }
 .haken { display: flex; align-items: center; gap: 10px; min-height: 42px; cursor: pointer; }
@@ -369,6 +382,10 @@ dialog footer { position: sticky; bottom: 0; display: flex; justify-content: fle
   .liste.klickbar > li:has(> .knopf + .knopf) { flex-wrap: wrap; padding: 4px 0 12px; }
   .liste.klickbar > li:has(> .knopf + .knopf) > :is(button, .zeile):first-child { flex-basis: 100%; }
   .liste.klickbar > li:has(> .knopf + .knopf) > .knopf { flex: 1; }
+  /* In Dialogen ist neben zwei Knöpfen kein Platz mehr für Text. */
+  dialog .liste:not(.klickbar) > li:has(> .knopf + .knopf) { flex-wrap: wrap; }
+  dialog .liste:not(.klickbar) > li:has(> .knopf + .knopf) > div { flex-basis: 100%; }
+  dialog .liste:not(.klickbar) > li:has(> .knopf + .knopf) > .marke { margin-right: auto; }
 }
 @media (max-width: 350px) {
   .fussleiste a { font-size: .74rem; }

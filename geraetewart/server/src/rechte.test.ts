@@ -238,6 +238,9 @@ test('Eigene Reservierungen darf man löschen, fremde nur mit Recht', async () =
   assert.deepEqual([eigene, fremde].map(r => s.reservierungen.find(x => x.id === r.daten.id)!.eigene), [true, false]);
   assert.ok(!JSON.stringify(s).includes('login:'));
   assert.equal((await ruf('Fuehrung', 'DELETE', `/reservierungen/${fremde.daten.id}`)).status, 403);
+  const neu = { standortId: fahrzeug, von: '2027-03-01T10:00', bis: '2027-03-01T12:00', zweck: 'Geändert' };
+  assert.equal((await ruf('Fuehrung', 'PUT', `/reservierungen/${fremde.daten.id}`, neu)).status, 403);
+  assert.equal((await ruf('Fuehrung', 'PUT', `/reservierungen/${eigene.daten.id}`, neu)).status, 200);
   assert.equal((await ruf('Fuehrung', 'DELETE', `/reservierungen/${eigene.daten.id}`)).status, 200);
 });
 

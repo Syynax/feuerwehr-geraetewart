@@ -9,7 +9,7 @@ import type { Ereignis } from '../typen';
 import { Dialog, Formular, Frist, Icon, Knopf, StatusMarke } from '../ui';
 import { ArtikelFormular, AusgebenFormular, AusmusternFormular, UmlagernFormular } from './artikel';
 import { Etiketten } from './Etiketten';
-import { BehebenFormular, MangelFormular, PruefFormular } from './pruefen';
+import { BehebenFormular, MangelAendern, MangelFormular, nochNoetig, PruefFormular, PruefungAendern } from './pruefen';
 import { FristenFormular } from './pruefplan';
 
 /** Geräteakte: alles zu einem Artikel an einer Stelle. */
@@ -69,9 +69,13 @@ export function Akte({ artikelId }: { artikelId: number }) {
             <Icon name="wrench" />
             <div><strong>{m.beschreibung}</strong><br /><small>{datumDe(m.gemeldetAm)}, {m.gemeldetVon}</small><MangelBilder mangel={m} /></div>
             {m.bilder.length === 0 && darf('maengel', 2, a) && <Knopf icon="camera" art="flach" aria-label="Bild hinzufügen" onClick={() => oeffne(<BilderDialog mangelId={m.id} />)} />}
-            {darf('maengel', 3, a) && <Knopf onClick={() => oeffne(<BehebenFormular mangel={m} name={artikelName(a)} />)}>Beheben</Knopf>}
+            {darf('maengel', 3, a) && <Knopf icon="pen" art="flach" aria-label="Mangel berichtigen" onClick={() => oeffne(<MangelAendern mangel={m} />)} />}
+            {darf('maengel', 3, a) && <Knopf onClick={() => oeffne(<BehebenFormular mangel={m} artikel={a} />)}>Beheben</Knopf>}
           </div>
         ))}
+        {a.status === 'defekt' && maengel.length === 0 && a.statusNachMangel === 'defekt' && (
+          <div className="hinweis gelb"><Icon name="clipboard-check" /><div>{nochNoetig(a)}</div></div>
+        )}
         {a.ausgabe && (
           <div className={`hinweis ${rueckgabeVorbei ? 'rot' : 'blau'}`}>
             <Icon name="user" />
@@ -92,7 +96,7 @@ export function Akte({ artikelId }: { artikelId: number }) {
           {a.faelligkeiten.map(f => (
             <li key={f.pruefartId}>
               <div><strong>{f.name}</strong><small>{abstandText(f.intervallMonate)} · zuletzt {datumDe(f.letzte)}{f.vonHand && ' · Termin von Hand gesetzt'}</small></div>
-              {(f.intervallMonate > 0 || f.vonHand) && <Frist datum={f.naechste} dringlichkeit={f.dringlichkeit} />}
+              {(f.intervallMonate > 0 || f.vonHand || f.nachpruefung) && <Frist datum={f.naechste} dringlichkeit={f.dringlichkeit} nachpruefung={f.nachpruefung} />}
             </li>
           ))}
           {a.ausmustern && <li><strong>Ausmustern</strong><Frist {...a.ausmustern} /></li>}
@@ -112,9 +116,10 @@ export function Akte({ artikelId }: { artikelId: number }) {
                 )}
               </div>
               <span className={`marke ${p.bestanden ? 'gruen' : 'rot'}`}>{p.bestanden ? 'Bestanden' : 'Durchgefallen'}</span>
+              {darf('pruefungen', 4, a) && <Knopf icon="pen" art="flach" aria-label="Prüfung berichtigen" onClick={() => oeffne(<PruefungAendern pruefung={p} artikel={a} />)} />}
               {darf('pruefungen', 4, a) && <Knopf icon="trash" art="flach" aria-label="Prüfung löschen" onClick={() => oeffne(
                 <Formular titel="Prüfung löschen?" knopf="Löschen" art="gefahr" absenden={() => sende('DELETE', `/pruefungen/${p.id}`, undefined, 'Prüfung gelöscht')}>
-                  <p>{p.pruefart} vom {datumDe(p.datum)}. Die Frist wird neu berechnet, das Löschen steht im Verlauf.</p>
+                  <p>{p.pruefart} vom {datumDe(p.datum)}. Die Frist wird neu berechnet, das Löschen steht im Verlauf.{!p.bestanden && ' Der offene Mangel aus dieser Prüfung wird geschlossen.'}</p>
                 </Formular>)} />}
             </li>
           ))}

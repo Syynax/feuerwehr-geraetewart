@@ -74,7 +74,125 @@ test('Schlauchpflege: kompletter Kreislauf mit Druckprüfung', () => {
   assert.deepEqual(status(), ['einsatzbereit', 'einsatzbereit', 'defekt']);
 
   b.behebeMangel(d, d.maengel[0].id, { massnahme: 'Neu eingebunden' }, 'T');
+  assert.equal(status()[2], 'schmutzig', 'repariert heißt noch nicht geprüft');
+  b.schlauchpflege(d, { schritt: 'gewaschen', ids: [ids[2]], datum: heute(), pruefer: 'P' }, 'T');
+  b.schlauchpflege(d, { schritt: 'einlagern', ids: [ids[2]] }, 'T');
   assert.equal(status()[2], 'einsatzbereit');
+});
+
+test('Schlauch mit Mangel überspringt weder Wäsche noch Trocknen, auch nicht über das Ausmustern', () => {
+  const { d, ids, status } = mitSchlaeuchen(4);
+  b.schlauchpflege(d, { schritt: 'schmutzig', ids: ids.slice(0, 3) }, 'T');
+  b.schlauchpflege(d, { schritt: 'gewaschen', ids: [ids[1]], datum: heute(), pruefer: 'P' }, 'T');
+  b.mustereAus(d, { ids: [ids[2]] }, 'T');
+  for (const artikelId of [ids[0], ids[1], ids[3]]) b.meldeMangel(d, { artikelId, beschreibung: 'Kupplung' }, 'T');
+  assert.deepEqual(status(), ['defekt', 'defekt', 'ausgemustert', 'defekt']);
+  // Der Stand übersteht Speichern und Laden.
+  const e = b.pruefeDaten(JSON.parse(JSON.stringify(d)));
+  assert.deepEqual(e, d);
+  for (const m of e.maengel) b.behebeMangel(e, m.id, {}, 'T');
+  b.reaktiviere(e, ids[2], 'T');
+  assert.deepEqual(e.artikel.map(a => a.status), ['schmutzig', 'trocknet', 'schmutzig', 'einsatzbereit']);
+  assert.ok(e.artikel.every(a => a.pflegeOffen === null));
+  // Eine Kleinigkeit ändert am Zustand nichts.
+  b.meldeMangel(e, { artikelId: ids[0], beschreibung: 'Farbe', einsatzbereit: true }, 'T');
+  assert.deepEqual([e.artikel[0].status, e.artikel[0].pflegeOffen], ['schmutzig', null]);
+});
+
+function mitGeraet() {
+  const d = leererBestand();
+  const k = kat(d, 'Strahlrohr / Armatur');
+  const art = k.pruefarten[0];
+  const a = b.legeArtikelAn(d, { kategorieId: k.id, bezeichnung: 'Rohr', startPruefungen: { [art.id]: plusTage(heute(), -40) } }, 'T');
+  const pruefe = (bestanden: boolean, datum = heute()) =>
+    b.pruefe(d, { auftraege: [{ artikelId: a.id, pruefartId: art.id }], datum, bestanden, pruefer: 'P', checklisten: { [art.id]: art.checkliste.map(() => bestanden) } }, 'T')[0];
+  const behebe = () => d.maengel.filter(m => !m.behobenAm).forEach(m => b.behebeMangel(d, m.id, {}, 'T'));
+  return { d, k, art, a, pruefe, behebe };
+}
+
+test('Durchgefallenes Gerät geht erst nach bestandener Prüfung wieder in Dienst', () => {
+  const { d, a, pruefe, behebe } = mitGeraet();
+  pruefe(false);
+  behebe();
+  assert.equal(a.status, 'defekt');
+  assert.equal(kennzahlen(artikelAnsichten(d, heute()), [], heute()).ueberfaellig, 1);
+  assert.throws(() => b.gebeAus(d, { ids: [a.id], an: 'Max' }, 'T'), /nicht einsatzbereit/);
+  pruefe(true, plusTage(heute(), -1));
+  assert.equal(a.status, 'defekt', 'eine Prüfung von vorher zählt nicht');
+  const gut = pruefe(true);
+  assert.equal(a.status, 'einsatzbereit');
+  b.loeschePruefung(d, gut.id, 'T');
+  assert.equal(a.status, 'defekt', 'ohne die Nachprüfung muss es wieder heraus');
+  // Erst geprüft, dann den Mangel abgehakt, geht genauso.
+  pruefe(false);
+  pruefe(true);
+  assert.equal(a.status, 'defekt');
+  behebe();
+  assert.equal(a.status, 'einsatzbereit');
+});
+
+test('Falsch eingetragene Prüfung löschen räumt Mangel und Status mit auf, fremde Mängel nicht', () => {
+  const { d, a, pruefe } = mitGeraet();
+  b.loeschePruefung(d, pruefe(false).id, 'T');
+  assert.deepEqual([a.status, d.maengel[0].behobenAm, d.maengel.length], ['einsatzbereit', heute(), 1]);
+  // Eintrag aus einer Version, die den Zusammenhang noch nicht gespeichert hat.
+  const alt = pruefe(false);
+  d.maengel.at(-1)!.pruefungId = null;
+  b.meldeMangel(d, { artikelId: a.id, beschreibung: 'Beule' }, 'T');
+  b.loeschePruefung(d, alt.id, 'T');
+  assert.deepEqual([a.status, d.maengel.filter(m => !m.behobenAm).map(m => m.beschreibung)], ['defekt', ['Beule']]);
+});
+
+test('Fällt die Prüfung ganz weg, bleibt nichts für immer defekt', () => {
+  const { d, k, a, pruefe, behebe } = mitGeraet();
+  pruefe(false);
+  behebe();
+  b.speichereKategorie(d, k.id, { ...k, pruefarten: [] });
+  assert.equal(a.status, 'einsatzbereit');
+});
+
+test('Berichtigen: Prüfung, Mangel und Reservierung', () => {
+  const { d, a, pruefe } = mitGeraet();
+  const p = pruefe(true);
+  b.aenderePruefung(d, p.id, { datum: plusTage(heute(), -3), pruefer: 'Q', druck: null, bemerkung: 'neu', bestanden: false }, 'T');
+  assert.deepEqual([p.datum, p.pruefer, p.bemerkung, p.bestanden], [plusTage(heute(), -3), 'Q', 'neu', true]);
+  assert.match(d.verlauf.at(-1)!.text, /Prüfer Q statt P/);
+  assert.throws(() => b.aenderePruefung(d, p.id, { datum: plusTage(heute(), 1), pruefer: 'Q' }, 'T'), /Zukunft/);
+  const m = b.meldeMangel(d, { artikelId: a.id, beschreibung: 'Bäule' }, 'T');
+  b.aendereMangel(d, m.id, { beschreibung: 'Beule', massnahme: 'egal' }, 'T');
+  assert.deepEqual([m.beschreibung, m.massnahme], ['Beule', '']);
+  assert.match(d.verlauf.at(-1)!.text, /Bäule/);
+
+  const lf = b.speichereStandort(d, null, { name: 'LF', art: 'fahrzeug' }).id;
+  const r = (von: string, bis: string) => ({ standortId: lf, von: `2027-01-01T${von}`, bis: `2027-01-01T${bis}`, zweck: 'Übung', wer: 'Kai' });
+  const eins = b.reserviere(d, r('10:00', '12:00'), 'T', 'ha:1');
+  b.reserviere(d, r('12:00', '14:00'), 'T');
+  b.aendereReservierung(d, eins.id, r('09:00', '11:00'), 'Chefin');
+  assert.deepEqual([eins.von, eins.wer, eins.angelegtVon], ['2027-01-01T09:00', 'Kai', 'ha:1']);
+  assert.throws(() => b.aendereReservierung(d, eins.id, r('09:00', '13:00'), 'T'), /schon reserviert/);
+});
+
+test('Zwei bearbeiten dasselbe: Unberührtes bleibt, echte Überschneidung wird abgelehnt', () => {
+  const { d, a, k, art } = mitGeraet();
+  const [eins, zwei] = ['HLF', 'LF'].map(name => b.speichereStandort(d, null, { name, art: 'fahrzeug' }).id);
+  const vorher = structuredClone(artikelAnsichten(d, heute())[0]);
+  const formular = (mehr: object) => ({ ...vorher, pruefplan: undefined, startPruefungen: undefined, ...mehr, vorher });
+  b.lagereUm(d, { ids: [a.id], standortId: eins, fach: 'G1' }, 'T');
+  b.aendereFristen(d, a.id, { pruefplan: [{ id: art.id, intervallMonate: 6 }] }, 'T');
+  b.aendereArtikel(d, a.id, formular({ bemerkung: 'neu' }), 'T');
+  assert.deepEqual([a.standortId, a.fach, a.bemerkung, a.fristen[art.id].intervallMonate], [eins, 'G1', 'neu', 6]);
+  assert.throws(() => b.aendereArtikel(d, a.id, formular({ standortId: zwei }), 'T'), /Standort wurde inzwischen/);
+  assert.throws(() => b.aendereArtikel(d, a.id, formular({ fach: 'G5' }), 'T'), /inzwischen/, 'das Fach gehört zum Standort');
+  assert.throws(() => b.aendereFristen(d, a.id, { pruefplan: [{ id: art.id, intervallMonate: 3 }], vorher }, 'T'), /Fristen wurde inzwischen/);
+  // Beide dasselbe eingetragen: kein Streit. Alte Seiten ohne `vorher` gehen wie bisher.
+  b.aendereArtikel(d, a.id, formular({ standortId: eins, fach: 'G1' }), 'T');
+  b.aendereArtikel(d, a.id, { ...formular({ standortId: zwei }), vorher: undefined }, 'T');
+  assert.equal(a.standortId, zwei);
+
+  const alt = structuredClone(k);
+  b.speichereKategorie(d, k.id, { ...alt, maxAlterJahre: 10, vorher: alt });
+  b.speichereKategorie(d, k.id, { ...alt, name: 'Rohre', vorher: alt });
+  assert.deepEqual([k.name, k.maxAlterJahre], ['Rohre', 10]);
 });
 
 test('Schlauchpflege: Schritte lassen sich nicht überspringen', () => {
@@ -227,11 +345,13 @@ test('Fristen je Gerät: eigener Abstand, eigener Termin, zusätzliche Prüfunge
   aendere(eintraege({ [fest.name]: { termin: plusTage(heute(), 10) } }));
   assert.deepEqual([frist(eins.id, fest.name).naechste, frist(eins.id, fest.name).dringlichkeit, frist(eins.id, fest.name).vonHand], [plusTage(heute(), 10), 'bald', true]);
   const pruefe = (bestanden: boolean) => b.pruefe(d, { auftraege: [{ artikelId: eins.id, pruefartId: fest.id }], datum: heute(), bestanden, pruefer: 'T', checklisten: { [fest.id]: fest.checkliste.map(() => bestanden) } }, 'T')[0];
-  pruefe(false);
-  assert.equal(frist(eins.id, fest.name).vonHand, true, 'nicht bestanden ändert nichts');
+  const n = pruefe(false);
+  assert.equal(frist(eins.id, fest.name).nachpruefung, true, 'nicht bestanden geht dem Termin vor');
   const p = pruefe(true);
   assert.deepEqual([frist(eins.id, fest.name).vonHand, frist(eins.id, fest.name).dringlichkeit], [false, 'ok']);
   b.loeschePruefung(d, p.id, 'T');
+  assert.equal(frist(eins.id, fest.name).nachpruefung, true);
+  b.loeschePruefung(d, n.id, 'T');
   assert.equal(frist(eins.id, fest.name).naechste, plusTage(heute(), 10));
 
   // Eigene Prüfung eintragen; mit der ID an einem anderen Gerät geht das nicht.

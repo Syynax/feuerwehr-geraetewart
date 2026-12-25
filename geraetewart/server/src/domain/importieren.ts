@@ -95,12 +95,16 @@ export function importiere(d: Daten, eingabe: unknown, wer: string): Importergeb
   const uebertrage = <T extends { id: number; artikelId: number }>(liste: T[]): T[] =>
     liste.filter(e => artikelIds.has(e.artikelId)).map(e => ({ ...e, id: neueId(), artikelId: artikelIds.get(e.artikelId)! }));
 
-  d.pruefungen.push(...uebertrage(quelle.pruefungen).map(p => ({
+  const pruefungIds = new Map<number, number>();
+  for (const p of quelle.pruefungen) {
+    const [neu] = uebertrage([p]);
+    if (!neu) continue;
+    pruefungIds.set(p.id, neu.id);
     // Prüfungen zu einer inzwischen gelöschten Prüfart bleiben als Historie lesbar.
-    ...p, pruefartId: pruefartIds.get(p.pruefartId) ?? neueId(),
-  })));
+    d.pruefungen.push({ ...neu, pruefartId: pruefartIds.get(p.pruefartId) ?? neueId() });
+  }
   const bilder = new Set(d.maengel.flatMap(m => m.bilder));
-  d.maengel.push(...uebertrage(quelle.maengel).map(m => ({ ...m, bilder: m.bilder.filter(b => !bilder.has(b)) })));
+  d.maengel.push(...uebertrage(quelle.maengel).map(m => ({ ...m, bilder: m.bilder.filter(b => !bilder.has(b)), pruefungId: pruefungIds.get(m.pruefungId ?? 0) ?? null })));
   d.verlauf.push(...uebertrage(quelle.verlauf));
   for (const id of artikelIds.values()) d.verlauf.push({ id: neueId(), artikelId: id, zeit, wer, text: 'Importiert' });
   d.material.push(...material.map(m => ({ ...m, id: neueId(), standortId: standort(m.standortId) })));

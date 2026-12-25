@@ -24,6 +24,9 @@ bestandenen Prüfung. Ändern darf das, wer auch das Gerät ändern darf; es ste
 
 - **Rot**: Termin vorbei oder noch nie geprüft. **Gelb**: in den nächsten 30 Tagen fällig.
 - Nur eine **bestandene** Prüfung setzt die Frist zurück. Eine nicht bestandene legt einen Mangel an, das Gerät gilt als defekt.
+  Wieder in Dienst geht es erst, wenn der Mangel behoben und die Prüfung neu bestanden ist („Nachprüfung fehlt“).
+- **Vertippt?** Datum, Prüfer, Druck und Bemerkung einer Prüfung lassen sich in der Akte berichtigen. Stimmt das Ergebnis nicht, den
+  Eintrag löschen; der Mangel daraus schließt sich mit. Beides darf, wer Prüfungen löschen darf, und es steht im Verlauf.
 - An einen **Mangel** passen bis zu fünf Bilder: beim Melden **Foto aufnehmen** oder **Bild auswählen**, später über die Akte
   oder unter „Mängel“. Sie werden vor dem Hochladen verkleinert, der Aufnahmeort fällt dabei weg.
 - Der Abstand reicht von vierteljährlich bis alle 10 Jahre, andere Werte gehen über „anderer Abstand“.
@@ -51,6 +54,9 @@ Die Datei hat dasselbe Format wie eine Sicherung. Vor dem Übernehmen zeigt eine
 | 1 Gebraucht | Schläuche auswählen oder scannen → „Schmutzig“ |
 | 2 Waschen & prüfen | Druckprüfung wird eingetragen → „Trocknet“, undichte → „Defekt“ |
 | 3 Trocknen | Einlagern am alten oder neuen Platz → „Einsatzbereit“ |
+
+Bekommt ein Schlauch unterwegs einen Mangel, geht es nach dem Beheben dort weiter, wo er war. Nach einer nicht bestandenen
+Druckprüfung kommt er immer zurück zu Schritt 2.
 
 ## Scannen
 
@@ -193,7 +199,8 @@ actions:
 
 Alles liegt im Add-on unter `/data/geraetewart.json`, die Bilder in `/data/bilder`, tägliche Kopien des Bestands ohne Bilder in
 `/data/sicherungen`. Das alles ist in den Sicherungen von Home Assistant enthalten, wenn das Add-on mit gesichert wird.
-**Beim Deinstallieren kann alles gelöscht werden** – vorher unter **Einstellungen → Sicherung herunterladen**. Diese Datei enthält auch die Bilder.
+Die täglichen Kopien und der Stand vor jedem Einspielen stehen unter **Einstellungen → Automatische Sicherungen** zum Herunterladen
+und Einspielen bereit. **Beim Deinstallieren kann alles gelöscht werden** – vorher unter **Einstellungen → Sicherung herunterladen**. Diese Datei enthält auch die Bilder.
 
 Bilder gelöschter Geräte verschwinden von selbst, sobald auch keine der täglichen Kopien sie mehr nennt.
 

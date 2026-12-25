@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { barcodesVon, mitPraefix, naechsteNummer } from '../../../server/src/domain/nummern';
-import { artikelName, zuZahl } from '../hilfen';
+import { artikelName, termine, ueberfaellig, zuZahl } from '../hilfen';
 import { useHandscanner } from '../handscanner';
 import { useApp } from '../kontext';
 import type { ArtikelArt, ArtikelAnsicht } from '../typen';
-import { Feld, Formular, Haken, Knopf, Textfeld, Wahl } from '../ui';
+import { Feld, Formular, Haken, Knopf, SuchWahl, Textfeld, Wahl } from '../ui';
 import { PruefplanFelder, planDaten, planVon } from './pruefplan';
 
 const text = (n: number | null | undefined) => (n == null ? '' : String(n).replace('.', ','));
@@ -12,6 +12,14 @@ const text = (n: number | null | undefined) => (n == null ? '' : String(n).repla
 function useStandortOptionen(): [string | number, string][] {
   const { stand } = useApp();
   return [['', 'Ohne Standort'], ...stand.standorte.map(s => [s.id, s.name] as [number, string])];
+}
+
+/** Geräteräume und Fächer, die es an diesem Standort schon gibt. Neue tippt man einfach ein. */
+function FachWahl({ standortId, wert, setze }: { standortId: string; wert: string; setze: (w: string) => void }) {
+  const { stand } = useApp();
+  const faecher = standortId ? [...new Set(stand.artikel.filter(a => a.standortId === Number(standortId) && a.fach && a.status !== 'ausgemustert').map(a => a.fach))] : [];
+  return <SuchWahl frei label="Geräteraum / Fach" wert={wert} setze={setze} maxLength={60} placeholder="z. B. G3"
+    optionen={faecher.sort((a, b) => a.localeCompare(b, 'de', { numeric: true })).map(f => [f, f])} />;
 }
 
 /** Anlegen (einzeln oder als Serie) und Bearbeiten. */
@@ -39,6 +47,8 @@ export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; ar
   }));
   const [barcodes, setBarcodes] = useState(() => [...(artikel ? barcodesVon(artikel) : []), ...(barcode ? [barcode] : [])]);
   const [plan, setPlan] = useState(() => planVon(artikel));
+  /** Unveränderte Fristen gehen gar nicht erst mit, damit sie nichts überschreiben. */
+  const [planVorher] = useState(() => (artikel && kategorien.find(k => k.id === artikel.kategorieId) ? JSON.stringify(planDaten(plan, kategorien.find(k => k.id === artikel.kategorieId)!)) : ''));
   const [serie, setSerie] = useState(false);
   const [anzahl, setAnzahl] = useState('10');
   const setze = (feld: keyof typeof f) => (wert: string) => setF(alt => ({ ...alt, [feld]: wert }));
@@ -59,6 +69,7 @@ export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; ar
   }
 
   const absenden = async () => {
+    const pruefplan = planDaten(plan, kategorie);
     const daten = {
       ...f,
       barcode: barcodes[0] ?? '',
@@ -70,7 +81,8 @@ export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; ar
       baujahr: zuZahl(f.baujahr),
       laenge: zuZahl(f.laenge),
       ausmusternAm: f.ausmusternAm || null,
-      pruefplan: planDaten(plan, kategorie),
+      pruefplan: JSON.stringify(pruefplan) === planVorher ? undefined : pruefplan,
+      vorher: artikel,
     };
     if (artikel) return sende('PUT', `/artikel/${artikel.id}`, daten, `${f.bezeichnung || kategorie.name} gespeichert`);
     if (!serie) return sende('POST', '/artikel', daten, `${f.bezeichnung || kategorie.name}${nummern ? ` (${f.nummer})` : ''} angelegt`);
@@ -84,7 +96,7 @@ export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; ar
   return (
     <Formular titel={artikel ? `${artikel.bezeichnung} bearbeiten` : `${name} anlegen`} knopf={artikel ? 'Speichern' : 'Anlegen'} breit absenden={absenden}>
       <div className="felder">
-        <Wahl label="Kategorie" required wert={f.kategorieId} optionen={kategorien.map(k => [k.id, k.name])} setze={w => {
+        <SuchWahl label="Kategorie" required wert={f.kategorieId} optionen={kategorien.map(k => [k.id, k.name])} setze={w => {
           setze('kategorieId')(w);
           // Beim Anlegen die Nummer mitziehen, solange sie noch der Vorschlag ist.
           if (!artikel && f.nummer === vorschlag(kategorie.praefix)) {
@@ -95,7 +107,7 @@ export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; ar
         {nummern && <Feld label={serie ? 'Erste Nummer' : 'Nummer'} required maxLength={40} wert={f.nummer} setze={setze('nummer')} />}
         {art === 'schlauch' && <Feld label="Länge (m)" inputMode="decimal" wert={f.laenge} setze={setze('laenge')} />}
         <Wahl label="Standort" wert={f.standortId} setze={setze('standortId')} optionen={standortOptionen} />
-        <Feld label="Geräteraum / Fach" wert={f.fach} setze={setze('fach')} placeholder="z. B. G3" maxLength={60} />
+        <FachWahl standortId={f.standortId} wert={f.fach} setze={setze('fach')} />
       </div>
 
       {!artikel && !barcode && (
@@ -148,7 +160,7 @@ export function UmlagernFormular({ artikel, fertig }: MitArtikeln) {
     }}>
       <div className="felder">
         <Wahl label="Neuer Standort" wert={standortId} setze={setStandortId} optionen={standortOptionen} />
-        <Feld label="Geräteraum / Fach" wert={fach} setze={setFach} maxLength={60} />
+        <FachWahl standortId={standortId} wert={fach} setze={setFach} />
       </div>
     </Formular>
   );
@@ -158,11 +170,13 @@ export function AusgebenFormular({ artikel, fertig }: MitArtikeln) {
   const { stand, sende } = useApp();
   const [an, setAn] = useState('');
   const [bis, setBis] = useState('');
+  const zuSpaet = artikel.filter(ueberfaellig);
   return (
     <Formular titel={`${anzahlText(artikel)} ausgeben`} knopf="Ausgeben" absenden={async () => {
       await sende('POST', '/ausgeben', { ids: artikel.map(a => a.id), an, rueckgabeBis: bis || null }, `Ausgegeben an ${an}`);
       fertig?.();
     }}>
+      {zuSpaet.length > 0 && <p className="hinweis rot">Achtung, überfällig: {zuSpaet.map(a => `${artikelName(a)} (${termine(a)[0].name})`).join(', ')}. Bitte erst prüfen.</p>}
       <div className="felder">
         <Feld label="An wen?" required wert={an} setze={setAn} maxLength={80} autoFocus />
         <Feld label="Rückgabe bis" type="date" min={stand.heute} wert={bis} setze={setBis} hilfe="Leer lassen bei dauerhafter Ausgabe" />

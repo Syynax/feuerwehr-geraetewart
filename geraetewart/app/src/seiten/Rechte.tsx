@@ -20,7 +20,7 @@ export function Rechte() {
     await sende(...args);
     await lade();
   };
-  const rollenVon = (p: PersonAnsicht) => (p.admin || p.haAdmin ? 'Darf alles' : r.rollen.filter(x => p.rollenIds.includes(x.id)).map(x => x.name).join(', '));
+  const rollenVon = (p: PersonAnsicht) => (p.admin || p.haAdmin ? 'Admin' : r.rollen.filter(x => p.rollenIds.includes(x.id)).map(x => x.name).join(', '));
   const ohne = r.personen.filter(p => !rollenVon(p));
   const ohneText = r.rollen.find(x => x.id === r.ohneRolle)?.name;
 

@@ -56,7 +56,7 @@ function MaterialFormular({ material }: { material?: MaterialTyp }) {
   return (
     <Formular titel={material ? material.name : 'Material anlegen'} knopf="Speichern" breit absenden={() => sende(
       material ? 'PUT' : 'POST', material ? `/material/${material.id}` : '/material',
-      { name, einheit, bestand: zuZahl(bestand), mindestbestand: zuZahl(mindest), standortId: standortId ? Number(standortId) : null },
+      { name, einheit, bestand: zuZahl(bestand), mindestbestand: zuZahl(mindest), standortId: standortId ? Number(standortId) : null, vorher: material },
       `${name} gespeichert`)}>
       <div className="felder">
         <Feld label="Name" required autoFocus={!material} wert={name} setze={setName} maxLength={80} />

@@ -122,7 +122,7 @@ export function bericht(d: Daten, n: Benachrichtigung, stichtag: string): string
   for (const a of ansichten) {
     const name = artikelName(d, a);
     const termine = [
-      ...a.faelligkeiten.filter(f => f.naechste !== null || f.dringlichkeit !== 'ok').map(f => ({ was: f.name, am: f.naechste })),
+      ...a.faelligkeiten.filter(f => f.naechste !== null || f.dringlichkeit !== 'ok').map(f => ({ was: f.nachpruefung ? `${f.name}, Nachprüfung fehlt` : f.name, am: f.naechste })),
       ...(a.ausmustern ? [{ was: 'Ausmustern', am: a.ausmustern.datum as string | null }] : []),
     ];
     for (const { was, am } of termine) {

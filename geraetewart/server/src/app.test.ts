@@ -108,6 +108,17 @@ test('Sicherung einspielen legt den alten Stand daneben', async () => {
   assert.ok(fs.readdirSync(ordner).some(n => n.startsWith('geraetewart.json.backup-')));
 });
 
+test('Automatische Sicherungen: auflisten und lesen, aber keine andere Datei', async () => {
+  fs.mkdirSync(path.join(ordner, 'sicherungen'), { recursive: true });
+  fs.writeFileSync(path.join(ordner, 'sicherungen', 'geraetewart-2026-01-01.json'), '{"version":1}');
+  const liste = (await ruf('GET', '/sicherungen')).daten as { name: string; art: string }[];
+  assert.ok(liste.some(s => s.art === 'taeglich' && s.name === 'geraetewart-2026-01-01.json'));
+  assert.ok(liste.some(s => s.art === 'vorher'));
+  assert.deepEqual((await ruf('GET', '/sicherungen/geraetewart-2026-01-01.json')).daten, { version: 1 });
+  for (const n of ['options.json', '.session-secret', 'geraetewart.json', '..%2Foptions.json', '..%2F..%2Fetc%2Fpasswd']) assert.equal((await ruf('GET', `/sicherungen/${n}`)).status, 404, n);
+  assert.equal((await ruf('GET', '/sicherungen', undefined, {})).status, 401);
+});
+
 test('Import: Vorschau speichert nichts, Übernehmen sichert vorher', async () => {
   const { daten: quelle } = await ruf('GET', '/sicherung');
   quelle.artikel = [{ ...quelle.artikel[0], nummer: 'NEU-1', barcode: '' }];

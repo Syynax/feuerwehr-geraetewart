@@ -134,3 +134,25 @@ export function starteSicherungsTakt(
   timer.unref?.();
   return () => clearInterval(timer);
 }
+
+export interface Sicherungsdatei { name: string; zeit: string; art: 'taeglich' | 'vorher' }
+
+/** Was das Add-on selbst angelegt hat, das Neueste zuerst: tägliche Kopien und der Stand vor jedem Einspielen oder Import. */
+export async function listeSicherungen(datenDatei: string): Promise<Sicherungsdatei[]> {
+  const sammle = async (ordner: string, art: Sicherungsdatei['art'], passt: (name: string) => boolean): Promise<Sicherungsdatei[]> => {
+    const namen = (await fs.readdir(ordner).catch(() => [] as string[])).filter(passt);
+    return Promise.all(namen.map(async name => ({ name, art, zeit: (await fs.stat(path.join(ordner, name))).mtime.toISOString() })));
+  };
+  const vorher = `${path.basename(datenDatei)}.backup-`;
+  return (await Promise.all([
+    sammle(sicherungsOrdner(datenDatei), 'taeglich', n => n.startsWith(PRAEFIX) && n.endsWith('.json')),
+    sammle(path.dirname(datenDatei), 'vorher', n => n.startsWith(vorher) && !n.endsWith('.tmp')),
+  ])).flat().sort((a, b) => b.zeit.localeCompare(a.zeit));
+}
+
+/** Nur Namen aus der Liste, damit keine andere Datei lesbar wird. */
+export async function liesSicherungsdatei(datenDatei: string, name: string): Promise<string | null> {
+  const datei = (await listeSicherungen(datenDatei)).find(s => s.name === name);
+  if (!datei) return null;
+  return fs.readFile(path.join(datei.art === 'taeglich' ? sicherungsOrdner(datenDatei) : path.dirname(datenDatei), name), 'utf-8');
+}

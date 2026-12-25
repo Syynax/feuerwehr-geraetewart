@@ -40,8 +40,12 @@ test('Frist: Startwert, bestandene Prüfung, nicht bestandene Prüfung, Löschen
   const [gut] = pruefe(d, { ...eintrag, datum: '2026-02-10', bestanden: true }, 'Test');
   assert.equal(frist('2026-03-01').naechste, '2027-02-10');
 
-  pruefe(d, { ...eintrag, datum: '2026-03-10', bestanden: false }, 'Test');
-  assert.equal(frist('2026-03-10').naechste, '2027-02-10', 'durchgefallen setzt die Frist nicht zurück');
+  const [schlecht] = pruefe(d, { ...eintrag, datum: '2026-03-10', bestanden: false }, 'Test');
+  const f = frist('2026-03-10');
+  assert.deepEqual([f.letzte, f.naechste, f.dringlichkeit, f.nachpruefung], ['2026-02-10', '2026-03-10', 'ueberfaellig', true], 'durchgefallen verlangt sofort eine neue Prüfung');
+
+  loeschePruefung(d, schlecht.id, 'Test');
+  assert.equal(frist('2026-03-10').naechste, '2027-02-10');
 
   loeschePruefung(d, gut.id, 'Test');
   assert.equal(frist('2026-01-01').naechste, '2026-03-01');

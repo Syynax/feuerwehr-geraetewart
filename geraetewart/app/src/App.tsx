@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ABGEMELDET, merker, ruf, setzeToken, type Methode } from './api';
 import { Akte } from './dialoge/Akte';
-import { findeCode, nachName, ort, passt } from './hilfen';
+import { findeCode, nachName, ort, passt, zeitDe } from './hilfen';
 import { starteHandscanner, useHandscanner } from './handscanner';
 import { Kontext, erzeugeDarf, useApp, type AppKontext, type Darf } from './kontext';
 import { Scanner } from './Scanner';
@@ -141,6 +141,9 @@ function useMenue() {
   };
 }
 
+/** So oft holt eine offene Seite den Stand neu, etwa der Bildschirm im Gerätehaus. */
+const TAKT_MS = 60_000;
+
 const liesZiel = () => location.hash.replace(/^#\/?/, '').split('/');
 
 function seite([bereich, zusatz]: string[]): ReactNode {
@@ -168,12 +171,20 @@ function Verwaltung({ sitzung }: { sitzung: Sitzung }) {
   const { offen, ueber, schalte, schliesse: menueZu } = useMenue();
   const [hinweis, setHinweis] = useState<{ text: string; fehler: boolean; nr: number } | null>(null);
   const naechste = useRef(0);
+  const letzter = useRef('');
+  /** Seit wann die Anzeige nicht mehr aktuell ist. */
+  const [getrenntSeit, setGetrenntSeit] = useState<string | null>(null);
 
   const lade = useCallback(async () => {
     const nr = ++naechste.current;
     const neu = await ruf<Stand>('GET', '/stand');
     // Eine ältere Antwort darf eine neuere nicht überschreiben.
-    if (nr === naechste.current) setStand(neu);
+    if (nr !== naechste.current) return;
+    setGetrenntSeit(null);
+    // Hat sich nichts getan, bleibt alles, wie es ist – auch ein halb gewählter Eintrag.
+    const text = JSON.stringify(neu);
+    if (text !== letzter.current) setStand(neu);
+    letzter.current = text;
   }, []);
   const versuche = useCallback(() => {
     lade().then(() => setFehler(''), (e: Error) => setFehler(e.message));
@@ -183,11 +194,14 @@ function Verwaltung({ sitzung }: { sitzung: Sitzung }) {
   useEffect(() => {
     versuche();
     const beiHash = () => { setZiel(liesZiel()); menueZu(); window.scrollTo(0, 0); };
+    const still = () => { lade().catch(() => setGetrenntSeit(alt => alt ?? new Date().toISOString())); };
     // Arbeiten mehrere gleichzeitig, sieht man beim Zurückkommen den neuen Stand.
-    const beiSicht = () => { if (document.visibilityState === 'visible') lade().catch(() => {}); };
+    const beiSicht = () => { if (document.visibilityState === 'visible') still(); };
+    const takt = setInterval(beiSicht, TAKT_MS);
     window.addEventListener('hashchange', beiHash);
     document.addEventListener('visibilitychange', beiSicht);
     return () => {
+      clearInterval(takt);
       window.removeEventListener('hashchange', beiHash);
       document.removeEventListener('visibilitychange', beiSicht);
     };
@@ -238,7 +252,7 @@ function Verwaltung({ sitzung }: { sitzung: Sitzung }) {
       </header>
       {ueber && <div className="abdunkeln" onClick={menueZu} />}
       <nav id="hauptmenue" className={`seitenleiste ${offen ? '' : 'zu'}`} aria-label="Hauptmenü">{menue.map(eintrag)}</nav>
-      <main>{sichtbar(ziel[0]) ? seite(ziel) : <Seite titel="Kein Zugriff"><Leer icon="lock">Dafür fehlt dir das Recht. Zuständig ist, wer bei euch den Gerätewart verwaltet.</Leer></Seite>}</main>
+      <main>{getrenntSeit && <p className="hinweis gelb" role="status"><Icon name="triangle-exclamation" /> Keine Verbindung seit {zeitDe(getrenntSeit)}. Die Anzeige ist nicht aktuell.</p>}{sichtbar(ziel[0]) ? seite(ziel) : <Seite titel="Kein Zugriff"><Leer icon="lock">Dafür fehlt dir das Recht. Zuständig ist, wer bei euch den Gerätewart verwaltet.</Leer></Seite>}</main>
       <nav className="fussleiste" aria-label="Schnellzugriff">
         {Object.entries(UNTEN).flatMap(([p, kurz]) => menue.filter(m => m[0] === p).map(([, , icon]) => eintrag([p, kurz, icon])))}
       </nav>

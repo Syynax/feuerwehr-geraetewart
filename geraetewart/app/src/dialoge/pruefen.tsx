@@ -3,7 +3,7 @@ import { pruefartenVon } from '../../../server/src/domain/fristen';
 import { BildWahl, MangelBilder } from '../bilder';
 import { artikelName, aufzaehlung, zuZahl } from '../hilfen';
 import { useApp } from '../kontext';
-import type { ArtikelAnsicht, Mangel, Stand } from '../typen';
+import type { ArtikelAnsicht, Mangel, Pruefung, Stand } from '../typen';
 import { ArtikelName, Feld, Formular, Haken, Knopf, Schalter, Textfeld, Welches, usePruefer } from '../ui';
 
 export interface Auftrag { artikelId: number; pruefartId: number }
@@ -167,17 +167,60 @@ export function MangelFormular({ artikel }: { artikel: ArtikelAnsicht }) {
   );
 }
 
-export function BehebenFormular({ mangel, name }: { mangel: Mangel; name: string }) {
+/** Was nach dem letzten behobenen Mangel noch fehlt, bis der Artikel wieder in Dienst darf. */
+export const nochNoetig = (a: ArtikelAnsicht): string | null => ({
+  defekt: 'Vor dem nächsten Einsatz muss die Prüfung wiederholt und bestanden werden.',
+  schmutzig: 'Der Schlauch muss danach noch gewaschen und geprüft werden.',
+  trocknet: 'Der Schlauch muss danach noch trocknen.',
+} as Partial<Record<string, string>>)[a.statusNachMangel] ?? null;
+
+export function BehebenFormular({ mangel, artikel }: { mangel: Mangel; artikel: ArtikelAnsicht }) {
   const { sende } = useApp();
+  const danach = artikel.status === 'defekt' && artikel.offeneMaengel === 1 ? nochNoetig(artikel) : null;
   const [massnahme, setMassnahme] = useState('');
   const [von, setVon] = usePruefer();
   return (
-    <Formular titel={`Mangel beheben: ${name}`} knopf="Ist behoben" absenden={() =>
+    <Formular titel={`Mangel beheben: ${artikelName(artikel)}`} knopf="Ist behoben" absenden={() =>
       sende('POST', `/maengel/${mangel.id}/beheben`, { massnahme, behobenVon: von }, 'Mangel behoben')}>
       <p>{mangel.beschreibung}</p>
+      {danach && <p className="hinweis gelb">{danach}</p>}
       <MangelBilder mangel={mangel} />
       <Textfeld label="Was wurde gemacht?" autoFocus wert={massnahme} setze={setMassnahme} maxLength={2000} />
       <Feld label="Behoben von" required wert={von} setze={setVon} maxLength={80} />
+    </Formular>
+  );
+}
+
+export function MangelAendern({ mangel }: { mangel: Mangel }) {
+  const { sende } = useApp();
+  const [beschreibung, setBeschreibung] = useState(mangel.beschreibung);
+  const [massnahme, setMassnahme] = useState(mangel.massnahme);
+  return (
+    <Formular titel="Mangel berichtigen" knopf="Speichern" absenden={() =>
+      sende('PUT', `/maengel/${mangel.id}`, { beschreibung, massnahme }, 'Mangel berichtigt')}>
+      <Textfeld label="Was ist kaputt?" required autoFocus wert={beschreibung} setze={setBeschreibung} maxLength={2000} />
+      {mangel.behobenAm && <Textfeld label="Was wurde gemacht?" wert={massnahme} setze={setMassnahme} maxLength={2000} />}
+      <p className="blass">Der alte Text bleibt im Verlauf.</p>
+    </Formular>
+  );
+}
+
+export function PruefungAendern({ pruefung: p, artikel }: { pruefung: Pruefung; artikel: ArtikelAnsicht }) {
+  const { stand, sende } = useApp();
+  const [datum, setDatum] = useState(p.datum);
+  const [pruefer, setPruefer] = useState(p.pruefer);
+  const [druck, setDruck] = useState(p.druck === null ? '' : String(p.druck).replace('.', ','));
+  const [bemerkung, setBemerkung] = useState(p.bemerkung);
+  return (
+    <Formular titel={`${p.pruefart} berichtigen`} knopf="Speichern" absenden={() =>
+      sende('PUT', `/pruefungen/${p.id}`, { datum, pruefer, druck: zuZahl(druck), bemerkung }, 'Prüfung berichtigt')}>
+      <div className="felder">
+        <Feld label="Prüfer" required wert={pruefer} setze={setPruefer} maxLength={80} />
+        <Feld label="Datum" type="date" required max={stand.heute} wert={datum} setze={setDatum} />
+        {(artikel.art === 'schlauch' || p.druck !== null) && <Feld label="Prüfdruck (bar)" inputMode="decimal" wert={druck} setze={setDruck} />}
+        <Textfeld label="Bemerkung" wert={bemerkung} setze={setBemerkung} maxLength={2000} />
+      </div>
+      <p className="blass">Die alten Angaben bleiben im Verlauf. Stimmt das Ergebnis nicht, den Eintrag löschen und neu eintragen.</p>
     </Formular>
   );
 }

@@ -108,7 +108,7 @@ export function FristenFormular({ artikel, kategorie }: { artikel: ArtikelAnsich
   const [plan, setPlan] = useState(() => planVon(artikel));
   return (
     <Formular titel={`Fristen: ${artikel.bezeichnung}`} knopf="Speichern" breit absenden={() =>
-      sende('PUT', `/artikel/${artikel.id}/fristen`, { pruefplan: planDaten(plan, kategorie) }, 'Fristen gespeichert')}>
+      sende('PUT', `/artikel/${artikel.id}/fristen`, { pruefplan: planDaten(plan, kategorie), vorher: artikel }, 'Fristen gespeichert')}>
       <Welches a={artikel} />
       <p className="blass">Gilt nur für {kategorie.art === 'schlauch' ? 'diesen Schlauch' : 'dieses Gerät'}. Die Vorgabe für alle in „{kategorie.name}“ steht unter „Einstellungen“.</p>
       <PruefplanFelder plan={plan} setze={setPlan} kategorie={kategorie} artikel={artikel} />

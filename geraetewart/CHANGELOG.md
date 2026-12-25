@@ -1,5 +1,21 @@
 # Änderungen
 
+## 1.11.2
+
+- **Durchgefallen heißt durchgefallen**: Ein Gerät mit nicht bestandener Prüfung geht erst wieder in Dienst, wenn der Mangel behoben
+  **und** die Prüfung bestanden ist. Bis dahin steht dort „Nachprüfung fehlt“.
+- **Schläuche** mit behobenem Mangel gehen zurück ins Waschen oder Trocknen, wenn sie noch dort waren, auch nach dem Ausmustern.
+- **Fahrzeuge und Lager** zeigen auch überfällige Prüfungen an, „Einsatzbereit“ steht dort nur noch, wenn nichts überfällig ist.
+- **Gleichzeitig bearbeiten**: Wer speichert, dreht Änderungen anderer nicht mehr zurück. Haben zwei dasselbe geändert, kommt ein Hinweis.
+- **Automatische Sicherungen** lassen sich unter Einstellungen ansehen, herunterladen und einspielen.
+- **Ausgeben** warnt bei überfälligen Geräten.
+- **Berichtigen**: Prüfungen, Mängel und Reservierungen lassen sich ändern. Wird eine falsch eingetragene, nicht bestandene Prüfung
+  gelöscht, schließt sich auch der Mangel daraus.
+- **Anzeige** aktualisiert sich jede Minute von selbst und meldet, wenn die Verbindung fehlt.
+- **Kategorie** beim Anlegen und Bearbeiten: tippen, um in der Liste zu suchen.
+- **Geräteraum / Fach** schlägt vor, was es am gewählten Fahrzeug oder Lager schon gibt, auch beim Umlagern.
+- **Personen & Rechte**: In der Liste steht „Admin“ statt „Darf alles“.
+
 ## 1.11.1
 
 - **Handy**: In der Leiste unten steht jetzt „Fahrzeuge“ (Fahrzeuge & Lager) statt „Geräte“. Die Geräte sind weiter im Menü.

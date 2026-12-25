@@ -3,7 +3,7 @@ import express, { type Request, type Response } from 'express';
 import helmet from 'helmet';
 import path from 'path';
 import { erzeugeHaToken, erzeugeToken, identitaet, istLokal, istSupervisor, loginSchluessel, loginBremse, pruefeAnmeldedaten, requireAuth } from './auth';
-import { ANMELDE_MODUS, BENUTZER, FEUERWEHR, HA_ANMELDUNG, PUBLIC_DIR } from './config';
+import { ANMELDE_MODUS, BENUTZER, DATA_FILE, FEUERWEHR, HA_ANMELDUNG, PUBLIC_DIR } from './config';
 import { dienstName, loescheBenachrichtigung, loescheGruppe, speichereBenachrichtigung, speichereGruppe } from './domain/benachrichtigung';
 import * as bestand from './domain/bestand';
 import { Eingabefehler, id, idListe, janein, liste, objekt } from './domain/eingabe';
@@ -21,6 +21,7 @@ import type { Daten, PersonAnsicht, RechteAnsicht, Stand } from './typen';
 import { asyncHandler } from './utils/asyncHandler';
 import { sperrText } from './utils/bremse';
 import { DatenDefektError } from './utils/fileStore';
+import { liesSicherungsdatei, listeSicherungen } from './utils/sicherung';
 import { beispielBestand } from './vorlagen';
 
 export const app = express();
@@ -211,7 +212,9 @@ api.post('/umlagern', aktion(abBei('bestand', 2, ausListe), (d, b, w) => bestand
 api.post('/ausmustern', aktion(abBei('bestand', 3, ausListe), (d, b, w) => bestand.mustereAus(d, b, w)));
 api.post('/pruefungen', aktion(abBei('pruefungen', 3, a => liste(objekt(a.body).auftraege, 'Auswahl').map(x => objekt(x, 'Auswahl').artikelId)),
   (d, b, w) => { bestand.pruefe(d, b, w); }));
-api.delete('/pruefungen/:id', aktion(abBei('pruefungen', 4, a => [a.d.pruefungen.find(p => p.id === a.id)?.artikelId]),
+const vonPruefung = (a: Anfrage) => [a.d.pruefungen.find(p => p.id === a.id)?.artikelId];
+api.put('/pruefungen/:id', aktion(abBei('pruefungen', 4, vonPruefung), (d, b, w, i) => bestand.aenderePruefung(d, i, b, w)));
+api.delete('/pruefungen/:id', aktion(abBei('pruefungen', 4, vonPruefung),
   (d, _b, w, i) => bestand.loeschePruefung(d, i, w)));
 api.post('/schlauchpflege', aktion(a => abBei('pflege', objekt(a.body).schritt === 'schmutzig' ? 2 : 3, ausListe)(a),
   (d, b, w) => bestand.schlauchpflege(d, b, w)));
@@ -255,6 +258,7 @@ api.put('/bilder/:bild', mitRecht(nurAdmin, async (req, res, d) => {
   await stelleBildWiederHer(req.params.bild, objekt(req.body).inhalt);
   res.json({ ok: true });
 }));
+api.put('/maengel/:id', aktion(abBei('maengel', 3, vomMangel), (d, b, w, i) => bestand.aendereMangel(d, i, b, w)));
 api.post('/maengel/:id/beheben', aktion(abBei('maengel', 3, vomMangel),
   (d, b, w, i) => bestand.behebeMangel(d, i, b, w)));
 api.post('/standorte', aktion(ab('standorte', 2), (d, b) => bestand.speichereStandort(d, null, b)));
@@ -265,9 +269,10 @@ api.put('/material/:id', aktion(ab('material', 3), (d, b, _w, i) => bestand.spei
 api.delete('/material/:id', aktion(ab('material', 3), (d, _b, _w, i) => bestand.loescheMaterial(d, i)));
 api.post('/material/:id/buchen', aktion(ab('material', 2), (d, b, w, i) => bestand.bucheMaterial(d, i, b, w)));
 api.post('/reservierungen', aktion(ab('kalender', 2), (d, b, w, _i, s) => bestand.reserviere(d, b, w, s)));
-api.delete('/reservierungen/:id', aktion(a => ab('kalender', 3)(a)
-  || (ab('kalender', 2)(a) && a.schluessel !== '' && a.d.reservierungen.find(r => r.id === a.id)?.angelegtVon === a.schluessel),
-(d, _b, _w, i) => bestand.loescheReservierung(d, i)));
+const eigeneReservierung: Regel = a => ab('kalender', 3)(a)
+  || (ab('kalender', 2)(a) && a.schluessel !== '' && a.d.reservierungen.find(r => r.id === a.id)?.angelegtVon === a.schluessel);
+api.put('/reservierungen/:id', aktion(eigeneReservierung, (d, b, w, i) => bestand.aendereReservierung(d, i, b, w)));
+api.delete('/reservierungen/:id', aktion(eigeneReservierung, (d, _b, _w, i) => bestand.loescheReservierung(d, i)));
 api.post('/kategorien', aktion(ab('einstellungen', 1), (d, b) => bestand.speichereKategorie(d, null, b)));
 api.put('/kategorien/:id', aktion(ab('einstellungen', 1), (d, b, _w, i) => bestand.speichereKategorie(d, i, b)));
 api.delete('/kategorien/:id', aktion(ab('einstellungen', 1), (d, _b, _w, i) => bestand.loescheKategorie(d, i)));
@@ -304,6 +309,15 @@ api.delete('/rechte/rollen/:id', rechteAktion((d, _b, _w, i) => rollen.loescheRo
 
 api.get('/sicherung', mitRecht(nurAdmin, async (_req, res, d) => {
   res.json(d);
+}));
+
+api.get('/sicherungen', mitRecht(nurAdmin, async (_req, res) => {
+  res.json(await listeSicherungen(DATA_FILE));
+}));
+api.get('/sicherungen/:name', mitRecht(nurAdmin, async (req, res) => {
+  const inhalt = await liesSicherungsdatei(DATA_FILE, req.params.name);
+  if (inhalt === null) throw new Eingabefehler('Diese Sicherung gibt es nicht mehr.', 404);
+  res.type('json').send(inhalt);
 }));
 
 api.get('/sharepoint', mitRecht(nurAdmin, async (_req, res) => {

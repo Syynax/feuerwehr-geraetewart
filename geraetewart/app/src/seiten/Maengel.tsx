@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { BilderDialog } from '../bilder';
-import { BehebenFormular } from '../dialoge/pruefen';
-import { artikelName, datumDe, ort } from '../hilfen';
+import { BehebenFormular, MangelAendern } from '../dialoge/pruefen';
+import { datumDe, ort } from '../hilfen';
 import { useApp } from '../kontext';
 import { ArtikelName, Knopf, Leer, Schalter, Seite } from '../ui';
 
@@ -32,7 +32,8 @@ export function Maengel() {
                   </div>
                 </button>
                 {m.bilder.length > 0 && <Knopf icon="image" aria-label={m.bilder.length === 1 ? 'Bild ansehen' : `${m.bilder.length} Bilder ansehen`} onClick={() => oeffne(<BilderDialog mangelId={m.id} />)}>{m.bilder.length}</Knopf>}
-                {!m.behobenAm && darf('maengel', 3, a) && <Knopf icon="check" onClick={() => oeffne(<BehebenFormular mangel={m} name={artikelName(a)} />)}>Beheben</Knopf>}
+                {darf('maengel', 3, a) && <Knopf icon="pen" art="flach" aria-label="Mangel berichtigen" onClick={() => oeffne(<MangelAendern mangel={m} />)} />}
+                {!m.behobenAm && darf('maengel', 3, a) && <Knopf icon="check" onClick={() => oeffne(<BehebenFormular mangel={m} artikel={a} />)}>Beheben</Knopf>}
               </li>
             );
           })}
