@@ -9,13 +9,13 @@ import type { ArtikelAnsicht, Fassung, Mangel, PrueferAnsicht, Pruefung, Stand }
 import { ArtikelName, Feld, Formular, Haken, Knopf, Schalter, SuchWahl, Textfeld, Welches, usePruefer } from '../ui';
 
 /** Wer hat wann geprüft? Für alle Formulare gleich. `alt`: beim Berichtigen. */
-function usePruefAngaben(artikel: ArtikelAnsicht[], alt?: Pruefung): { felder: ReactNode; angaben: Record<string, string | NeueDatei[]> } {
+function usePruefAngaben(artikel: ArtikelAnsicht[], alt?: Pruefung, vorgabe?: { datum: string; pruefer: string }): { felder: ReactNode; angaben: Record<string, string | NeueDatei[]> } {
   const { stand } = useApp();
   const [gemerkt, merke] = usePruefer();
-  const [name, setName] = useState(alt ? alt.pruefer : gemerkt);
+  const [name, setName] = useState(alt ? alt.pruefer : gemerkt || (vorgabe?.pruefer ?? ''));
   const [extern, setExtern] = useState(Boolean(alt?.prueferFirma));
   const [firma, setFirma] = useState(alt?.prueferFirma ?? '');
-  const [datum, setDatum] = useState(alt?.datum ?? stand.heute);
+  const [datum, setDatum] = useState(alt?.datum ?? vorgabe?.datum ?? stand.heute);
   const [nachtragGrund, setNachtragGrund] = useState('');
   const [berichte, setBerichte] = useState<NeueDatei[]>([]);
   const [konten, setKonten] = useState<PrueferAnsicht[]>([]);
@@ -121,7 +121,11 @@ function posten(stand: Stand, artikel: ArtikelAnsicht[], nur?: Auftrag[]): Pruef
  * Prüfbericht für einen oder viele Artikel. Mit `auftraege` steht schon fest,
  * was geprüft wird; sonst wählt man die Prüfarten im Dialog.
  */
-export function PruefFormular({ artikel, auftraege, fertig }: { artikel: ArtikelAnsicht[]; auftraege?: Auftrag[]; fertig?: () => void }) {
+export function PruefFormular({ artikel, auftraege, fertig, beispiel }: {
+  artikel: ArtikelAnsicht[]; auftraege?: Auftrag[]; fertig?: () => void;
+  /** Schon ausgefüllt, nur für die Einführung. */
+  beispiel?: { punkte: boolean; bestanden: boolean; druck: string; datum: string; pruefer: string };
+}) {
   const { stand, sende } = useApp();
   // Bleibt beim Ausfüllen gleich, auch wenn jemand anderes gerade etwas ändert.
   const [arten] = useState(() => posten(stand, artikel, auftraege));
@@ -133,10 +137,10 @@ export function PruefFormular({ artikel, auftraege, fertig }: { artikel: Artikel
       artikel.find(a => a.id === x.artikelId)!.faelligkeiten.some(f => f.pruefartId === x.pruefartId && f.dringlichkeit !== 'ok'))).map(p => p.schluessel),
   ));
   const [haken, setHaken] = useState<Record<string, (boolean | null)[]>>(() =>
-    Object.fromEntries(arten.map(p => [p.schluessel, p.checkliste.map(() => null)])));
-  const [ergebnis, setErgebnis] = useState<'ja' | 'nein' | null>(null);
-  const { felder, angaben } = usePruefAngaben(artikel);
-  const [druck, setDruck] = useState('');
+    Object.fromEntries(arten.map(p => [p.schluessel, p.checkliste.map(() => (beispiel?.punkte ? true : null))])));
+  const [ergebnis, setErgebnis] = useState<'ja' | 'nein' | null>(beispiel?.bestanden ? 'ja' : null);
+  const { felder, angaben } = usePruefAngaben(artikel, undefined, beispiel);
+  const [druck, setDruck] = useState(beispiel?.druck ?? '');
   const [bemerkung, setBemerkung] = useState('');
 
   const aktive = arten.filter(p => gewaehlt.has(p.schluessel));
@@ -186,7 +190,7 @@ export function PruefFormular({ artikel, auftraege, fertig }: { artikel: Artikel
         </section>
       ))}
 
-      <div className="feld ganz"><span>Ergebnis</span>
+      <div className="feld ganz ergebnis"><span>Ergebnis</span>
         <Schalter label="Ergebnis" wert={bestanden} setze={setErgebnis} optionen={[
           ...(mangelhaft ? [] : [{ wert: 'ja' as const, text: 'Bestanden', farbe: 'gruen' as const }]),
           { wert: 'nein', text: 'Nicht bestanden', farbe: 'rot' },

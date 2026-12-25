@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { merker } from './api';
 import { Akte } from './dialoge/Akte';
 import { MangelFormular } from './dialoge/pruefen';
+import { PruefBeispiel, StornoBeispiel } from './dialoge/uebung';
 import { sperreHandscanner } from './handscanner';
 import { useApp, type AppKontext } from './kontext';
 import { Knopf } from './ui';
@@ -12,7 +13,7 @@ const merkerFuer = (person: string) => `geraetewart.einfuehrung.${person || 'all
 
 /** Steht beim ersten Öffnen über der Übersicht. Bewusst kein Fenster, damit es nichts verdeckt. */
 export function EinfuehrungsAngebot({ starte }: { starte: () => void }) {
-  const { sitzung } = useApp();
+  const { sitzung, darf } = useApp();
   const name = merkerFuer(sitzung.benutzer);
   const [offen, setOffen] = useState(() => {
     if (merker.lies(name) === null) merker.setze(name, 'neu');
@@ -24,7 +25,9 @@ export function EinfuehrungsAngebot({ starte }: { starte: () => void }) {
   return (
     <section className="karte" aria-label="Einführung">
       <h2>Zum ersten Mal hier?</h2>
-      <p>Der Gerätewart zeigt dir, wo alles liegt und was zu tun ist. In etwa einer Minute lernst du die wichtigsten Knöpfe kennen. Dabei wird nichts verändert.</p>
+      <p>{darf.irgendwo('pruefungen', 3)
+        ? 'Zuerst siehst du an einem Beispiel, wie eine Prüfung geht. Danach zeige ich dir, wo alles liegt. Das dauert etwa drei Minuten, und gespeichert wird dabei nichts.'
+        : 'Der Gerätewart zeigt dir, wo alles liegt und was zu tun ist. In etwa einer Minute lernst du die wichtigsten Knöpfe kennen. Dabei wird nichts verändert.'}</p>
       <div className="knoepfe">
         <Knopf art="haupt" onClick={() => { gesehen(); starte(); }}>Los geht’s</Knopf>
         <Knopf onClick={gesehen}>Überspringen</Knopf>
@@ -47,7 +50,50 @@ interface Schritt {
   imMenue?: boolean;
 }
 
-function schritteFuer({ stand, darf }: AppKontext): Schritt[] {
+/** Eine ganze Prüfung an einem ausgedachten Gerät, für alle, die prüfen dürfen. */
+function pruefBeispiel({ darf }: AppKontext): Schritt[] {
+  const art = darf.irgendwo('pruefungen', 3, 'geraet') ? 'geraet' : 'schlauch';
+  const dieses = art === 'geraet' ? 'das Gerät' : 'der Schlauch';
+  const berichtigen = darf.irgendwo('pruefungen', 4);
+  return [
+    {
+      titel: 'Beispiel: So prüfst du', dialoge: [<PruefBeispiel key="leer" art={art} />], ziel: ['.inhalt > p'],
+      text: `Das siehst du, wenn du in der Akte auf „Prüfen“ tippst. ${art === 'geraet' ? 'Das Strahlrohr' : 'Der Schlauch'} hier ist ausgedacht, gespeichert wird nichts. Vergleiche immer zuerst: Hast du wirklich ${art === 'geraet' ? 'dieses Gerät' : 'diesen Schlauch'} in der Hand?`,
+    },
+    {
+      titel: '1. Erst ansehen, dann antippen', dialoge: [<PruefBeispiel key="leer" art={art} />], ziel: ['.checkliste'], tippen: true,
+      text: 'Sieh dir jeden Punkt wirklich an und tippe dann „OK“ oder „Mangel“. „Alles OK“ nur, wenn du alles geprüft hast. Was genau dazugehört, steht in der Anleitung des Herstellers.',
+    },
+    {
+      titel: '2. Das Ergebnis', dialoge: [<PruefBeispiel key="punkte" art={art} bis="punkte" />], ziel: ['.ergebnis'], tippen: true,
+      text: `Alles in Ordnung? Dann „Bestanden“. Im Zweifel „Nicht bestanden“: Dann gilt ${dieses} als defekt, bis alles repariert und neu geprüft ist.`,
+    },
+    {
+      titel: '3. Wer hat geprüft, und wann?', dialoge: [<PruefBeispiel key="ergebnis" art={art} bis="ergebnis" />], ziel: ['.feld:has(input[type=date])'],
+      text: 'Trag den Tag ein, an dem wirklich geprüft wurde, und bei „Geprüft von“ die Person, die es gemacht hat. Auch wenn du es nur für jemanden einträgst.',
+    },
+    {
+      titel: 'Zu spät eingetragen?', dialoge: [<PruefBeispiel key="spaet" art={art} bis="ergebnis" spaet />], ziel: ['.feld:has(input[placeholder*="Papier"])'],
+      text: 'Das geht. Nach mehr als 14 Tagen fragt das Programm aber nach dem Grund. Sonst könnte es später aussehen, als wäre die Prüfung erfunden.',
+    },
+    {
+      titel: '4. Speichern', dialoge: [<PruefBeispiel key="ergebnis" art={art} bis="ergebnis" />], ziel: ['footer .knopf[type=submit]'], tippen: true,
+      text: 'Erst jetzt zählt die Prüfung. Das Programm rechnet den nächsten Termin aus und merkt sich, wer wann gespeichert hat.',
+    },
+    {
+      titel: 'Vertippt?', dialoge: [<StornoBeispiel art={art} />], ziel: ['.inhalt > p'],
+      text: `Kein Problem. ${berichtigen ? 'In der Akte kannst du eine Prüfung berichtigen oder stornieren.' : 'Sag jemandem Bescheid, der Prüfungen berichtigen und stornieren darf.'} Gelöscht wird sie nie, das Alte bleibt lesbar.`,
+    },
+    {
+      titel: 'Warum ein Grund?', dialoge: [<StornoBeispiel art={art} />], ziel: ['.feld:has(input)'],
+      text: 'Nach einem Unfall muss die Feuerwehr zeigen, was geprüft und warum etwas geändert wurde. Ein kurzer Satz reicht, zum Beispiel „falsches Gerät gewählt“.',
+    },
+  ];
+}
+
+function schritteFuer(app: AppKontext): Schritt[] {
+  const { stand, darf } = app;
+  const pruefen = darf.irgendwo('pruefungen', 3);
   const leer = stand.artikel.length === 0;
   const aktiv = stand.artikel.filter(a => a.status !== 'ausgemustert');
   const beispiel = aktiv.find(a => darf('maengel', 2, a)) ?? aktiv[0];
@@ -57,6 +103,7 @@ function schritteFuer({ stand, darf }: AppKontext): Schritt[] {
   const gebraucht = darf.irgendwo('pflege', 2, 'schlauch');
 
   const alle: (Schritt | false)[] = [
+    ...(pruefen ? pruefBeispiel(app) : []),
     {
       ziel: ['.kacheln:not(:empty)', '.start li', 'main .leer', '.seitenkopf'],
       ...(!leer ? { titel: 'Das steht an', text: 'Auf der Übersicht siehst du, was zu tun ist. Tippst du später auf eine Kachel, kommt die Liste dazu.' }
@@ -69,7 +116,7 @@ function schritteFuer({ stand, darf }: AppKontext): Schritt[] {
     },
     beispiel && {
       titel: 'Die Akte', dialoge: [<Akte artikelId={beispiel.id} />], tippen: melden, ziel: melden ? ['.akte .knopf:has(.fa-triangle-exclamation)'] : ['.akte dl'],
-      text: `Hier steht alles zu ${schlauch ? 'einem Schlauch' : 'einem Gerät'}.${darf('pruefungen', 3, beispiel) ? ' Auch Prüfungen trägst du hier ein.' : ''}${melden ? ' Ist etwas kaputt? Dann tippe auf „Mangel melden“.' : ''}`,
+      text: `Hier steht alles zu ${schlauch ? 'einem Schlauch' : 'einem Gerät'}.${darf('pruefungen', 3, beispiel) ? ' Mit „Prüfen“ beginnt, was du eben gesehen hast.' : ''}${melden ? ' Ist etwas kaputt? Dann tippe auf „Mangel melden“.' : ''}`,
     },
     beispiel && melden && {
       titel: 'Mangel melden', dialoge: [<Akte artikelId={beispiel.id} />, <MangelFormular artikel={beispiel} />], ziel: ['.feld:has(textarea)'],
@@ -170,7 +217,9 @@ export function Einfuehrung({ setzeDialoge, setzeMenue, beenden }: {
       // Liegt es unter der Kopfzeile oder ist daneben kein Platz, an den oberen Rand rollen. Hilft das nicht, nicht noch einmal.
       const rollbar = ziel?.closest('main, dialog .inhalt');
       const oben = (dialog ? dialog.querySelector('header') : document.querySelector('.kopf'))?.getBoundingClientRect().bottom ?? 0;
-      const unten = dialog ? dialog.getBoundingClientRect().bottom : document.querySelector('.fussleiste')?.getBoundingClientRect().top || hoehe;
+      // Die Fußzeile mit „Speichern“ klebt unten und verdeckt, was darunter liegt.
+      const fuss = ziel?.closest('.inhalt') ? dialog?.querySelector('footer') : null;
+      const unten = dialog ? fuss?.getBoundingClientRect().top ?? dialog.getBoundingClientRect().bottom : document.querySelector('.fussleiste')?.getBoundingClientRect().top || hoehe;
       if (r && rollbar && r.top !== gerollt && (!passt || r.top < oben || r.bottom > unten)) {
         ziel!.scrollIntoView({ block: 'start', behavior: 'instant' });
         gerollt = ziel!.getBoundingClientRect().top;

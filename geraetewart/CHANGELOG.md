@@ -1,5 +1,11 @@
 # Änderungen
 
+## 1.19.0
+
+- **Einführung mit Beispiel**: Wer prüfen darf, sieht jetzt gleich am Anfang Schritt für Schritt eine ganze Prüfung an einem ausgedachten
+  Gerät: richtig prüfen, Ergebnis, wer und wann, speichern. Dazu, warum das Programm beim Nachtragen, Berichtigen und Stornieren nach
+  einem Grund fragt. Gespeichert wird dabei nichts. Neu starten geht im Menü ganz unten über „Kurze Einführung“.
+
 ## 1.18.0
 
 - **Monatssicherung auf SharePoint**: Neben den zwei täglichen Sicherungen bleibt jetzt die erste jedes Monats im Ordner

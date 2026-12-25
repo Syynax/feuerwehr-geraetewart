@@ -322,6 +322,8 @@ dialog footer { position: sticky; bottom: 0; display: flex; justify-content: fle
   position: absolute; width: min(360px, calc(100vw - 24px)); max-height: calc(100% - 24px); overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 14px;
   background: var(--flaeche); border: 1px solid var(--linie-stark); border-radius: 10px; opacity: 0; pointer-events: auto;
 }
+/* Handy quer: breit statt hoch, sonst bleibt vom Gezeigten nichts übrig. */
+@media (max-height: 480px) { .blase { width: min(640px, calc(100vw - 24px)); gap: 6px; padding: 10px 14px; } }
 .blase .ueberschrift { flex-wrap: nowrap; align-items: baseline; }
 .blase small { flex: none; }
 .blase .knoepfe { flex-wrap: nowrap; }

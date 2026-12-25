@@ -11,9 +11,24 @@
 
 Zum Ausprobieren gibt es auf der leeren Startseite **Beispieldaten laden**.
 
-Beim ersten Öffnen bietet die Übersicht jeder Person eine **kurze Einführung** an. Sie zeigt in etwa einer Minute die wichtigsten
-Knöpfe, passend zu den eigenen Rechten, und speichert dabei nichts. Später startet sie im Menü ganz unten über **Kurze Einführung**.
+Beim ersten Öffnen bietet die Übersicht jeder Person eine **kurze Einführung** an. Wer prüfen darf, sieht zuerst an einem
+ausgedachten Gerät eine ganze Prüfung, danach zeigt sie die wichtigsten Knöpfe, passend zu den eigenen Rechten. Gespeichert wird dabei
+nichts. Später startet sie im Menü ganz unten über **Kurze Einführung**.
 Gemerkt wird das im Browser, auf einem neuen Gerät kommt die Frage also noch einmal.
+
+## Richtig prüfen
+
+1. Akte öffnen, am besten mit dem Scanner, und auf **Prüfen** tippen. Vergleichen: Ist es das richtige Gerät?
+2. Jeden Punkt der Checkliste **am Gerät ansehen**, dann „OK“ oder „Mangel“ antippen. „Alles OK“ nur, wenn alles angesehen ist.
+3. Ergebnis wählen. Im Zweifel „Nicht bestanden“: Das Gerät gilt dann als defekt, bis es repariert und neu geprüft ist.
+4. Bei **Geprüft von** und **Prüfdatum** steht, wer wirklich geprüft hat und wann, nicht wer es wann einträgt.
+5. **Speichern**. Erst dann zählt die Prüfung, und der nächste Termin steht fest.
+
+Was fachlich zu prüfen ist, geben Hersteller und DGUV vor. Das Programm führt nur durch die Schritte.
+
+**Warum ein Grund?** Beim Nachtragen nach mehr als 14 Tagen, Berichtigen und Stornieren fragt das Programm nach einem kurzen Grund.
+Nach einem Unfall muss die Feuerwehr zeigen können, was geprüft wurde und warum später etwas geändert wurde. Ohne Grund sähe eine
+harmlose Korrektur aus wie eine Fälschung.
 
 ## Prüffristen
 
