@@ -29,8 +29,15 @@ bestandenen Prüfung. Ändern darf das, wer auch das Gerät ändern darf; es ste
 - **Rot**: Termin vorbei oder noch nie geprüft. **Gelb**: in den nächsten 30 Tagen fällig.
 - Nur eine **bestandene** Prüfung setzt die Frist zurück. Eine nicht bestandene legt einen Mangel an, das Gerät gilt als defekt.
   Wieder in Dienst geht es erst, wenn der Mangel behoben und die Prüfung neu bestanden ist („Nachprüfung fehlt“).
-- **Vertippt?** Datum, Prüfer, Druck und Bemerkung einer Prüfung lassen sich in der Akte berichtigen. Stimmt das Ergebnis nicht, den
-  Eintrag löschen; der Mangel daraus schließt sich mit. Beides darf, wer Prüfungen löschen darf, und es steht im Verlauf.
+- **Geprüft von** ist, wer geprüft hat: eine Person aus der Liste oder ein getippter Name. Für Externe „Externe Firma hat geprüft“
+  ankreuzen. Wer es eingetragen hat und wann, setzt das Programm selbst.
+- **Nachgetragen**: Liegt das Prüfdatum mehr als 14 Tage zurück, ist ein Grund nötig, zum Beispiel „von Papier übertragen“.
+- **Prüfdruck**: Heißt eine Prüfung bei Schläuchen etwas mit „Druck“, ist er bei bestandener Prüfung Pflicht.
+- **Geprüft nach**: Steht je Prüfung unter **Einstellungen → Kategorien** und kommt in jeden neuen Eintrag. Bei den mitgelieferten
+  Prüfungen, die sich daran orientieren, ist „DGUV Grundsatz 305-002“ vorbelegt. Bitte abgleichen.
+- **Vertippt?** Datum, Prüfer, Druck und Bemerkung lassen sich in der Akte berichtigen, mit Grund. Die alte Fassung bleibt lesbar.
+  Stimmt das Ergebnis oder das Gerät nicht, die Prüfung **stornieren**: Sie bleibt durchgestrichen stehen, zählt aber nicht mehr, und
+  der Mangel daraus schließt sich mit. Gelöscht wird eine Prüfung nie. Beides darf, wer das Recht „berichtigen und stornieren“ hat.
 - An einen **Mangel** passen bis zu fünf Bilder: beim Melden **Foto aufnehmen** oder **Bild auswählen**, später über die Akte
   oder unter „Mängel“. Sie werden vor dem Hochladen verkleinert, der Aufnahmeort fällt dabei weg.
 - Der Abstand reicht von vierteljährlich bis alle 10 Jahre, andere Werte gehen über „anderer Abstand“.
@@ -161,7 +168,7 @@ Nach dem Update ist das Rechtesystem **aus**, es ändert sich also zunächst nic
 | Schlauchwart | Alles rund um Schläuche, sieht keine Geräte. A-Saugschläuche prüft der Gerätewart |
 | Atemschutzgerätewart | Nur die Kategorien des Atemschutzes |
 | Gerätewart | Ganzer Bestand, Material, Prüffristen und Benachrichtigungen |
-| Administrator | Darf alles. Nur er kann endgültig löschen, importieren, Sicherungen einspielen und Rechte vergeben |
+| Administrator | Darf alles. Nur er kann falsch Angelegtes löschen, Bilder endgültig entfernen, importieren, Sicherungen einspielen und Rechte vergeben |
 
 Rollen lassen sich ändern, löschen und selbst anlegen, auch nur für bestimmte Kategorien. Bei mehreren Rollen gilt alles, was
 eine davon erlaubt.
@@ -241,7 +248,8 @@ Alles liegt im Add-on unter `/data/geraetewart.json`, die Bilder in `/data/bilde
 Die täglichen Kopien und der Stand vor jedem Einspielen stehen unter **Einstellungen → Automatische Sicherungen** zum Herunterladen
 und Einspielen bereit. **Beim Deinstallieren kann alles gelöscht werden** – vorher unter **Einstellungen → Sicherung herunterladen**. Diese Datei enthält auch die Bilder.
 
-Bilder gelöschter Geräte verschwinden von selbst, sobald auch keine der täglichen Kopien sie mehr nennt.
+Bilder an Mängeln werden nur **ausgeblendet** und bleiben als Nachweis gespeichert. Endgültig entfernen kann sie ein Administrator,
+etwa wenn eine Person darauf ist.
 
 Ist die Datei beschädigt, startet das Add-on absichtlich nicht, damit nichts überschrieben wird. Der Grund steht im Log des Add-ons.
 
@@ -278,7 +286,7 @@ eigenen Ordner.
 
 Zurück geht es mit Herunterladen aus SharePoint und **Sicherung einspielen**. Bilder von Mängeln liegen dort im Unterordner
 `Bilder`, jedes wird nur einmal hochgeladen. Beim Einspielen die Sicherungsdatei und die Bilder zusammen auswählen. Wer ein Bild im
-Add-on löscht, muss es in SharePoint selbst entfernen.
+Add-on endgültig entfernt, muss es auch in SharePoint selbst löschen.
 
 Klappt es mehrmals nicht, kommt tagsüber eine Nachricht: an alle, bei denen das unter **Benachrichtigungen** angekreuzt ist,
 sonst an die Glocke in Home Assistant. Der Schlüssel läuft nach höchstens 24 Monaten ab. Rechtzeitig einen neuen anlegen und

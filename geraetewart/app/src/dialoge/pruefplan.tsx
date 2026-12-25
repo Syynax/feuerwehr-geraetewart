@@ -28,7 +28,7 @@ export function AbstandWahl({ art, wert, setze, vorgabe }: { art: ArtikelArt; we
 // --- Prüfplan eines Artikels -------------------------------------------
 
 interface Frist extends Abstand { zuletzt: string; termin: string }
-interface Eigene extends Frist { schluessel: number; id: number | null; name: string; checkliste: string }
+interface Eigene extends Frist { schluessel: number; id: number | null; name: string; checkliste: string; grundlage: string }
 /** `werte`: Prüfungen der Kategorie, nach deren ID. */
 export interface Pruefplan { werte: Record<number, Frist>; eigene: Eigene[] }
 
@@ -44,7 +44,7 @@ export function planVon(a?: ArtikelAnsicht): Pruefplan {
   });
   return {
     werte: Object.fromEntries([...new Set([...Object.keys(a.startPruefungen), ...Object.keys(a.fristen)])].map(id => [id, frist(Number(id), a.fristen[id]?.intervallMonate ?? null)])),
-    eigene: a.eigenePruefarten.map(p => ({ ...frist(p.id, p.intervallMonate), schluessel: zaehler++, id: p.id, name: p.name, checkliste: p.checkliste.join('\n') })),
+    eigene: a.eigenePruefarten.map(p => ({ ...frist(p.id, p.intervallMonate), schluessel: zaehler++, id: p.id, name: p.name, checkliste: p.checkliste.join('\n'), grundlage: p.grundlage })),
   };
 }
 
@@ -52,7 +52,7 @@ export function planDaten(plan: Pruefplan, kategorie: Kategorie) {
   const frist = (f: Frist) => ({ intervallMonate: zuZahl(f.monate), zuletzt: f.zuletzt || null, termin: f.termin || null });
   return [
     ...kategorie.pruefarten.map(p => ({ id: p.id, ...frist(plan.werte[p.id] ?? LEER) })),
-    ...plan.eigene.map(p => ({ id: p.id, name: p.name, checkliste: p.checkliste.split('\n'), ...frist(p) })),
+    ...plan.eigene.map(p => ({ id: p.id, name: p.name, checkliste: p.checkliste.split('\n'), grundlage: p.grundlage, ...frist(p) })),
   ];
 }
 
@@ -93,12 +93,13 @@ export function PruefplanFelder({ plan, setze, kategorie, artikel }: {
         <div className="felder">
           <Feld label="Name der Prüfung" required wert={p.name} setze={name => setzeEigene(p.schluessel, { name })} maxLength={80} hilfe={`Nur bei ${kategorie.art === 'schlauch' ? 'diesem Schlauch' : 'diesem Gerät'}`} />
           {felder(p, neu => setzeEigene(p.schluessel, neu), p.id)}
+          <Feld label="Geprüft nach" wert={p.grundlage} setze={grundlage => setzeEigene(p.schluessel, { grundlage })} maxLength={120} hilfe="z. B. DGUV Grundsatz 305-002 oder Herstellerangabe" />
           <Textfeld label="Checkliste" wert={p.checkliste} setze={checkliste => setzeEigene(p.schluessel, { checkliste })} hilfe="Ein Punkt je Zeile. Leer lassen, wenn keine nötig ist." />
         </div>
         <Knopf icon="trash" art="flach" onClick={() => setze(alt => ({ ...alt, eigene: alt.eigene.filter(x => x.schluessel !== p.schluessel) }))}>Prüfung entfernen</Knopf>
       </div>
     ))}
-    <Knopf icon="plus" onClick={() => setze(alt => ({ ...alt, eigene: [...alt.eigene, { ...LEER, monate: '12', schluessel: zaehler++, id: null, name: '', checkliste: '' }] }))}>Prüfung hinzufügen</Knopf>
+    <Knopf icon="plus" onClick={() => setze(alt => ({ ...alt, eigene: [...alt.eigene, { ...LEER, monate: '12', schluessel: zaehler++, id: null, name: '', checkliste: '', grundlage: '' }] }))}>Prüfung hinzufügen</Knopf>
   </>;
 }
 

@@ -441,3 +441,6 @@ dialog:has(> .einfuehrung) { scroll-padding-top: 84px; }
 .protokoll dt { color: var(--blass); }
 .protokoll dd { min-width: 0; }
 code { overflow-wrap: anywhere; }
+
+/* Storniert: lesbar, aber deutlich außer Kraft */
+.storniert > div > strong, .storniert > td:not(.aktion) strong, tr.storniert > td.nur-breit:not(:last-child) { text-decoration: line-through; }

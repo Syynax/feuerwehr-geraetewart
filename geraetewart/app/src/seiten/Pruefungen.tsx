@@ -3,8 +3,9 @@ import { barcodesVon } from '../../../server/src/domain/nummern';
 import { AusmusternFormular } from '../dialoge/artikel';
 import { PruefFormular } from '../dialoge/pruefen';
 import { Druck } from '../druck';
-import { artikelName, datumDe, ladeCsv, nachDringlichkeit, ort, passt, termine, zahlDe, type Termin } from '../hilfen';
+import { artikelName, datumDe, ladeCsv, nachDringlichkeit, ort, passt, termine, zahlDe, zeitDe, type Termin } from '../hilfen';
 import { useApp } from '../kontext';
+import type { Pruefung } from '../typen';
 import { Frist, Knopf, Leer, Schalter, Seite, TabellenKennung, WahlFeld, nummerKlasse, useAuswahl } from '../ui';
 
 type Ansicht = 'ueberfaellig' | 'bald' | 'alle' | 'buch';
@@ -86,6 +87,12 @@ function Fristen({ ansicht }: { ansicht: 'ueberfaellig' | 'bald' | 'alle' }) {
   </>;
 }
 
+const prueferText = (p: Pruefung): string => [p.pruefer, p.prueferFirma].filter(Boolean).join(', ');
+/** Samt allem, was man beim Lesen eines Nachweises wissen muss. */
+const bemerkung = (p: Pruefung): string => [
+  p.storniert && `Storniert: ${p.storniert.grund}`, p.bemerkung, p.nachtragGrund && `Nachgetragen: ${p.nachtragGrund}`, p.fassungen.length > 0 && 'Berichtigt',
+].filter(Boolean).join('. ');
+
 /** Alle eingetragenen Prüfungen eines Jahres – zum Vorzeigen und Abheften. */
 function Pruefbuch() {
   const { stand, sitzung, oeffneAkte } = useApp();
@@ -96,25 +103,25 @@ function Pruefbuch() {
   const [drucken, setDrucken] = useState(false);
   const artikel = new Map(stand.artikel.map(a => [a.id, a]));
   const liste = stand.pruefungen.filter(p => p.datum.startsWith(jahr) && (passt(stand, artikel.get(p.artikelId)!, suche)
-    || `${p.pruefart} ${p.pruefer}`.toLowerCase().includes(suche.toLowerCase())))
+    || `${p.pruefart} ${prueferText(p)}`.toLowerCase().includes(suche.toLowerCase())))
     .sort((a, b) => b.datum.localeCompare(a.datum) || b.id - a.id);
 
   const tabelle = (
     <table>
-      <thead><tr><th>Datum</th><th>Name</th>{stand.nummernZeigen && <th>Nummer</th>}<th>Prüfung</th><th>Ergebnis</th><th>Prüfer</th><th>Druck</th><th>Bemerkung</th></tr></thead>
+      <thead><tr><th>Datum</th><th>Name</th>{stand.nummernZeigen && <th>Nummer</th>}<th>Prüfung</th><th>Ergebnis</th><th>Geprüft von</th><th>Druck</th><th>Bemerkung</th></tr></thead>
       <tbody>
         {liste.map(p => {
           const a = artikel.get(p.artikelId)!;
           return (
-            <tr key={p.id} onClick={() => oeffneAkte(a.id)}>
+            <tr key={p.id} className={p.storniert ? 'storniert' : ''} onClick={() => oeffneAkte(a.id)}>
               <td className="nur-breit">{datumDe(p.datum)}</td>
               <td className="name">
                 <strong>{a.bezeichnung}</strong> <TabellenKennung a={a} />
-                <small className="nur-schmal">{[datumDe(p.datum), p.pruefart, p.pruefer, p.druck !== null && `${zahlDe(p.druck)} bar`, p.bemerkung].filter(Boolean).join(' · ')}</small>
+                <small className="nur-schmal">{[datumDe(p.datum), p.pruefart, prueferText(p), p.druck !== null && `${zahlDe(p.druck)} bar`, bemerkung(p)].filter(Boolean).join(' · ')}</small>
               </td>
               {stand.nummernZeigen && <td className={`nur-breit ${nummerKlasse(a)}`}>{a.nummer}</td>}<td className="nur-breit">{p.pruefart}</td>
-              <td className="aktion"><span className={`marke ${p.bestanden ? 'gruen' : 'rot'}`}>{p.bestanden ? 'Bestanden' : 'Durchgefallen'}</span></td>
-              <td className="nur-breit">{p.pruefer}</td><td className="nur-breit">{p.druck === null ? '' : `${zahlDe(p.druck)} bar`}</td><td className="nur-breit">{p.bemerkung}</td>
+              <td className="aktion">{p.storniert ? <span className="marke grau">Storniert</span> : <span className={`marke ${p.bestanden ? 'gruen' : 'rot'}`}>{p.bestanden ? 'Bestanden' : 'Durchgefallen'}</span>}</td>
+              <td className="nur-breit">{prueferText(p)}</td><td className="nur-breit">{p.druck === null ? '' : `${zahlDe(p.druck)} bar`}</td><td className="nur-breit">{bemerkung(p)}</td>
             </tr>
           );
         })}
@@ -128,10 +135,11 @@ function Pruefbuch() {
       <input type="search" placeholder="Suchen, z. B. Prüfer oder Name" aria-label="Suchen" value={suche} onChange={e => setSuche(e.target.value)} />
       <Knopf icon="print" aria-label="Drucken" disabled={liste.length === 0} onClick={() => setDrucken(true)}><span className="nur-breit">Drucken</span></Knopf>
       <Knopf icon="file-csv" aria-label="Excel-Liste" disabled={liste.length === 0} onClick={() => ladeCsv(`pruefbuch-${jahr}.csv`,
-        ['Datum', 'Name', stand.nummernZeigen ? 'Nummer' : 'Barcode', 'Prüfung', 'Ergebnis', 'Prüfer', 'Druck (bar)', 'Bemerkung'],
+        ['Datum', 'Name', stand.nummernZeigen ? 'Nummer' : 'Barcode', 'Prüfung', 'Ergebnis', 'Geprüft von', 'Druck (bar)', 'Bemerkung', 'Geprüft nach', 'Eingetragen am', 'Eingetragen von'],
         liste.map(p => {
           const a = artikel.get(p.artikelId)!;
-          return [datumDe(p.datum), a.bezeichnung, stand.nummernZeigen ? a.nummer : barcodesVon(a).join(', '), p.pruefart, p.bestanden ? 'bestanden' : 'nicht bestanden', p.pruefer, p.druck, p.bemerkung];
+          return [datumDe(p.datum), a.bezeichnung, stand.nummernZeigen ? a.nummer : barcodesVon(a).join(', '), p.pruefart, p.storniert ? 'storniert' : p.bestanden ? 'bestanden' : 'nicht bestanden', prueferText(p), p.druck, bemerkung(p),
+            p.grundlage, p.eingetragenAm ? zeitDe(p.eingetragenAm) : '', p.eingetragenVon?.name ?? ''];
         }))}><span className="nur-breit">Excel-Liste</span></Knopf>
     </div>
     {liste.length === 0 ? <Leer icon="book">Für {jahr} ist nichts eingetragen.</Leer> : <div className="karte tabelle">{tabelle}</div>}

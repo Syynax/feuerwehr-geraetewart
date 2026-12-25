@@ -1,5 +1,17 @@
 # Änderungen
 
+## 1.14.0
+
+- **Stornieren statt löschen**: Eine falsch eingetragene Prüfung bleibt durchgestrichen stehen, mit Grund. Sie zählt nicht mehr.
+- **Berichtigen** von Prüfungen und Mängeln braucht einen Grund, die alte Fassung bleibt lesbar.
+- **Geprüft von**: Auswahl aus den bekannten Personen, für Externe mit Firma. Wer es eingetragen hat und wann, steht getrennt daneben.
+- **Nachtragen**: Liegt das Prüfdatum mehr als 14 Tage zurück, fragt das Programm nach dem Grund.
+- **Prüfdruck** ist bei bestandenen Druckprüfungen Pflicht.
+- **Geprüft nach**: neues Feld je Prüfung, zum Beispiel „DGUV Grundsatz 305-002“. Bitte unter Einstellungen → Kategorien abgleichen.
+- **Bilder** werden ausgeblendet statt gelöscht. Endgültig entfernen kann sie nur ein Administrator.
+- **Geräte löschen** geht nur noch, solange es keine Prüfung, keinen Mangel und keine Ausgabe dazu gibt. Sonst: ausmustern.
+- Danach bitte nicht auf eine ältere Version zurückgehen: Sie kennt Stornos und Gründe nicht und würde sie beim Speichern verwerfen.
+
 ## 1.13.0
 
 - **Protokoll**: Jede Änderung steht dort mit Konto, Zeit, altem und neuem Wert, auch Gelöschtes. Prüfsummen zeigen, ob später jemand

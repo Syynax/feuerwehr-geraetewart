@@ -15,6 +15,8 @@ export interface Pruefart {
   intervallMonate: number;
   /** Punkte, die beim Prüfen einzeln abzuhaken sind. Leer = keine Checkliste. */
   checkliste: string[];
+  /** Wonach geprüft wird, z.B. "DGUV Grundsatz 305-002". Steht danach in jeder Prüfung. */
+  grundlage: string;
 }
 
 /** Vorlage für gleichartige Artikel – hier hängen die Prüffristen. */
@@ -90,6 +92,18 @@ export interface Ausgabe {
   rueckgabeBis: string | null;
 }
 
+/** Wer etwas im Programm getan hat. `konto` ist leer ohne Anmeldung. */
+export interface Konto { konto: string; name: string }
+
+/** Angaben vor einer Berichtigung. */
+export interface Fassung {
+  bis: string;
+  von: Konto;
+  grund: string;
+  /** Feld → Wert davor. */
+  alt: Record<string, string | number | null>;
+}
+
 export interface Pruefung {
   id: number;
   artikelId: number;
@@ -103,6 +117,18 @@ export interface Pruefung {
   druck: number | null;
   bemerkung: string;
   checkliste: { punkt: string; ok: boolean }[];
+  /** Konto des Prüfers, leer bei Externen und bei nur eingetippten Namen. */
+  prueferKonto: string;
+  prueferFirma: string;
+  grundlage: string;
+  /** Wann und von wem ins Programm geschrieben – setzt immer das Programm. null = vor Version 1.14.0. */
+  eingetragenAm: string | null;
+  eingetragenVon: Konto | null;
+  /** Warum erst so spät eingetragen. Leer, wenn zeitnah. */
+  nachtragGrund: string;
+  /** Falsch eingetragen: bleibt stehen, zählt aber nirgends mehr. */
+  storniert: { am: string; von: Konto; grund: string } | null;
+  fassungen: Fassung[];
 }
 
 export interface Mangel {
@@ -116,6 +142,15 @@ export interface Mangel {
   massnahme: string;
   /** IDs der Bilder, die Dateien liegen daneben. */
   bilder: string[];
+  /** Bild-ID → Prüfsumme der Datei. */
+  bildSummen: Record<string, string>;
+  /** Nicht mehr angezeigt. `entfernt`: Auch die Datei ist weg, das kann nur ein Administrator. */
+  ausgeblendet: { bild: string; am: string; von: Konto; grund: string; entfernt: boolean }[];
+  /** null = vor Version 1.14.0. */
+  eingetragenAm: string | null;
+  eingetragenVon: Konto | null;
+  behobenEingetragenVon: Konto | null;
+  fassungen: Fassung[];
   /** Nicht bestandene Prüfung, aus der er entstanden ist. */
   pruefungId: number | null;
 }

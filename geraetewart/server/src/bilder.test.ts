@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'crypto';
 import fs from 'fs';
 import type { AddressInfo } from 'net';
 import test, { after, before } from 'node:test';
@@ -53,7 +54,7 @@ test('Ein Bestand von vorher hat einfach keine Bilder', async () => {
   assert.ok(s.maengel.length > 0 && s.maengel.every((m: any) => m.bilder.length === 0));
 });
 
-test('Mangel mit Bildern melden, ansehen, nachreichen, löschen', async () => {
+test('Mangel mit Bildern melden, ansehen, nachreichen, ausblenden, entfernen', async () => {
   assert.equal((await melde('Chefin')).status, 200, 'ohne Bild geht es wie bisher');
   const { daten: { id } } = await melde('Chefin', [JPEG('eins'), JPEG('zwei')]);
   const [eins, zwei] = mangel(id).bilder;
@@ -64,9 +65,19 @@ test('Mangel mit Bildern melden, ansehen, nachreichen, löschen', async () => {
   assert.equal(Buffer.from(await r.arrayBuffer()).toString('base64'), JPEG('eins'));
   assert.equal((await ruf('Chefin', 'POST', `/maengel/${id}/bilder`, { bilder: [JPEG('drei')] })).status, 200);
   assert.equal(mangel(id).bilder.length, 3);
-  assert.equal((await ruf('Chefin', 'DELETE', `/bilder/${eins}`)).status, 200);
-  assert.ok(!platte().includes(`${eins}.jpg`) && !mangel(id).bilder.includes(eins));
-  assert.ok(daten().verlauf.some(v => v.text.includes('2 Bilder')) && daten().verlauf.some(v => v.text.startsWith('Bild gelöscht')));
+  assert.equal(mangel(id).bildSummen[eins], createHash('sha256').update(Buffer.from(JPEG('eins'), 'base64')).digest('hex'));
+  assert.equal((await ruf('Chefin', 'POST', `/bilder/${eins}/ausblenden`, {})).status, 400, 'Grund ist Pflicht');
+  assert.equal((await ruf('Chefin', 'POST', `/bilder/${eins}/ausblenden`, { grund: 'unscharf' })).status, 200);
+  assert.ok(platte().includes(`${eins}.jpg`) && !mangel(id).bilder.includes(eins));
+  assert.equal((await hole('Chefin', 'GET', `/bilder/${eins}`)).status, 200);
+  await raeume(Date.now() + 2 * TAG);
+  assert.ok(platte().includes(`${eins}.jpg`), 'Aufräumen lässt Ausgeblendetes liegen');
+  for (const b of [eins, zwei]) assert.equal((await ruf('Chefin', 'POST', `/bilder/${b}/entfernen`, { grund: 'Person darauf' })).status, 200);
+  assert.ok(!platte().includes(`${eins}.jpg`) && !platte().includes(`${zwei}.jpg`));
+  assert.deepEqual(mangel(id).ausgeblendet.map(b => [b.bild, b.grund, b.entfernt]), [[eins, 'Person darauf', true], [zwei, 'Person darauf', true]]);
+  assert.ok(mangel(id).bildSummen[zwei], 'die Prüfsumme bleibt');
+  assert.equal((await ruf('Chefin', 'PUT', `/bilder/${eins}`, { inhalt: JPEG('eins') })).status, 404, 'Entferntes kommt nicht zurück');
+  assert.ok(daten().verlauf.some(v => v.text.includes('2 Bilder')) && daten().verlauf.some(v => v.text.startsWith('Bild endgültig entfernt')));
 });
 
 test('Was kein Bild ist oder zu viel, wird abgelehnt und hinterlässt nichts', async () => {
@@ -101,7 +112,7 @@ test('Sicherung einspielen: Bilder kommen einzeln zurück', async () => {
   assert.equal((await ruf('Chefin', 'POST', '/sicherung', { daten: daten(), grund: 'Test' })).status, 200);
   assert.equal((await ruf('Chefin', 'PUT', `/bilder/${bild}`, { inhalt: Buffer.from('nein!').toString('base64') })).status, 400);
   assert.equal((await ruf('Chefin', 'PUT', `/bilder/${bild}`, { inhalt: JPEG('weg') })).status, 200);
-  assert.equal((await ruf('Chefin', 'PUT', `/bilder/${bild}`, { inhalt: JPEG('anders') })).status, 200);
+  assert.equal((await ruf('Chefin', 'PUT', `/bilder/${bild}`, { inhalt: JPEG('anders') })).status, 409, 'ein anderes Bild geht nicht');
   assert.equal(Buffer.from(await (await hole('Chefin', 'GET', `/bilder/${bild}`)).arrayBuffer()).toString('base64'), JPEG('weg'), 'Vorhandenes bleibt');
   assert.equal((await ruf('Chefin', 'PUT', `/bilder/${'b'.repeat(32)}`, { inhalt: JPEG('x') })).status, 404);
 });
@@ -114,7 +125,10 @@ test('Aufräumen löscht nur, was auch in keiner Sicherung mehr steht', async ()
   const sicherungen = path.join(ordner, 'sicherungen');
   fs.mkdirSync(sicherungen, { recursive: true });
   fs.copyFileSync(datei, path.join(sicherungen, 'geraetewart-2026-01-01.json'));
-  assert.equal((await ruf('Chefin', 'DELETE', `/artikel/${artikelId}`)).status, 200);
+  assert.equal((await ruf('Chefin', 'DELETE', `/artikel/${artikelId}`)).status, 409, 'mit Mangel bleibt der Artikel');
+  const ohne = daten();
+  ohne.maengel = ohne.maengel.filter(m => m.id !== id);
+  fs.writeFileSync(datei, JSON.stringify(ohne));
   const andere = platte().length;
   await raeume(Date.now() + 2 * TAG);
   assert.ok(da(), 'eine Sicherung nennt es noch');
@@ -150,7 +164,7 @@ test('Bilder sieht nur, wer den Mangel sieht', async () => {
     const vorher = platte().length;
     assert.equal((await ruf(wer, 'POST', `/maengel/${id}/bilder`, { bilder: [JPEG(wer)] })).status, dazu, wer);
     assert.equal(platte().length, vorher + (dazu === 200 ? 1 : 0), wer);
-    assert.equal((await ruf(wer, 'DELETE', `/bilder/${bild}`)).status, 403, wer);
+    for (const was of ['ausblenden', 'entfernen']) assert.equal((await ruf(wer, 'POST', `/bilder/${bild}/${was}`, { grund: 'x' })).status, 403, wer);
     assert.equal((await ruf(wer, 'PUT', `/bilder/${bild}`, { inhalt: JPEG('x') })).status, 403, wer);
   }
   const stand = (await ruf('Schlauch', 'GET', '/stand')).daten;

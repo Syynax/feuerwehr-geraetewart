@@ -6,7 +6,8 @@ import { doppelteAnmeldung, erzeugeHaToken, erzeugeToken, identitaet, istLokal, 
 import { ANMELDE_MODUS, BENUTZER, DATA_FILE, FEUERWEHR, HA_ANMELDUNG, PUBLIC_DIR } from './config';
 import { dienstName, loescheBenachrichtigung, loescheGruppe, speichereBenachrichtigung, speichereGruppe } from './domain/benachrichtigung';
 import * as bestand from './domain/bestand';
-import { Eingabefehler, datum, id, idListe, janein, liste, objekt, text } from './domain/eingabe';
+import { alleBilder } from './domain/bildregeln';
+import { Eingabefehler, datum, id, idListe, janein, liste, objekt, text, type Roh } from './domain/eingabe';
 import { heute, plusTage, pruefungBeimWaschen } from './domain/fristen';
 import { importiere } from './domain/importieren';
 import { darfFristen, stufe, type Bereich, type Ich } from './domain/rechte';
@@ -193,14 +194,14 @@ const mitRecht = (regel: Regel, fn: (req: Request, res: Response, d: Daten) => P
   await fn(req, res, d);
 });
 
-type Aktion = (d: Daten, body: unknown, wer: string, id: number, schluessel: string) => unknown;
+type Aktion = (d: Daten, body: unknown, wer: string, id: number, schluessel: string, bild: string) => unknown;
 /** `was` steht im Protokoll. */
 const aktion = (was: string, regel: Regel, fn: Aktion) => asyncHandler(async (req, res) => {
   const ergebnis = await aendere(d => {
     const a = anfrage(d, req, res);
     verlange(a, regel);
-    return fn(d, req.body, wer(res), a.id, a.schluessel);
-  }, { aktion: was, wer: urheber(res) });
+    return fn(d, req.body, wer(res), a.id, a.schluessel, a.bild);
+  }, { aktion: was, wer: urheber(res), grund: text((req.body as Roh | undefined)?.grund ?? '', 'Grund', { max: 500 }) });
   // Nur die ID: Das ganze Objekt könnte Verborgenes enthalten, etwa Namen.
   const neu = (ergebnis as { id?: number } | undefined)?.id;
   res.json(neu === undefined ? { ok: true } : { id: neu });
@@ -252,63 +253,82 @@ api.post('/ausgeben', aktion('Ausgegeben', abBei('ausgabe', 2, ausListe), (d, b,
 api.post('/rueckgabe', aktion('Zurückgenommen', abBei('ausgabe', 2, ausListe), (d, b, w) => bestand.nimmZurueck(d, b, w)));
 api.post('/umlagern', aktion('Umgelagert', abBei('bestand', 2, ausListe), (d, b, w) => bestand.lagereUm(d, b, w)));
 api.post('/ausmustern', aktion('Ausgemustert', abBei('bestand', 3, ausListe), (d, b, w) => bestand.mustereAus(d, b, w)));
-api.post('/pruefungen', aktion('Prüfung eingetragen', abBei('pruefungen', 3, a => liste(objekt(a.body).auftraege, 'Auswahl').map(x => objekt(x, 'Auswahl').artikelId)),
-  (d, b, w) => { bestand.pruefe(d, b, w); }));
+/** Zur Auswahl beim Prüfen. Nur für alle, die selbst Prüfungen eintragen. */
+const darfPruefen: Regel = a => a.d.kategorien.some(k => stufe(a.ich, 'pruefungen', k) >= 3);
+api.get('/pruefer', mitRecht(darfPruefen, async (_req, res) => {
+  const { bekannt } = await bekannte(res);
+  res.json([...bekannt].map(([s, p]) => ({ schluessel: s, name: p.name })).sort((a, b) => a.name.localeCompare(b.name, 'de')));
+}));
+/** Den Namen zum Konto setzt der Server: Sonst ließe sich eine Prüfung mit falschem Namen einem Konto zuschreiben. */
+const pruefeKonto = asyncHandler(async (req, res, next) => {
+  const roh = objekt(req.body);
+  if (roh.prueferKonto) {
+    verlange(anfrage(await lade(), req, res), darfPruefen);
+    const person = (await bekannte(res)).bekannt.get(text(roh.prueferKonto, 'Konto'));
+    if (!person) throw new Eingabefehler('Das Konto des Prüfers gibt es nicht mehr. Bitte neu auswählen.', 409);
+    roh.pruefer = person.name.slice(0, 80);
+  }
+  next();
+});
+api.post('/pruefungen', pruefeKonto, aktion('Prüfung eingetragen', abBei('pruefungen', 3, a => liste(objekt(a.body).auftraege, 'Auswahl').map(x => objekt(x, 'Auswahl').artikelId)),
+  (d, b, w, _i, s) => { bestand.pruefe(d, b, w, s); }));
 const vonPruefung = (a: Anfrage) => [a.d.pruefungen.find(p => p.id === a.id)?.artikelId];
-api.put('/pruefungen/:id', aktion('Prüfung berichtigt', abBei('pruefungen', 4, vonPruefung), (d, b, w, i) => bestand.aenderePruefung(d, i, b, w)));
-api.delete('/pruefungen/:id', aktion('Prüfung gelöscht', abBei('pruefungen', 4, vonPruefung),
-  (d, _b, w, i) => bestand.loeschePruefung(d, i, w)));
+api.put('/pruefungen/:id', pruefeKonto, aktion('Prüfung berichtigt', abBei('pruefungen', 4, vonPruefung), (d, b, w, i, s) => bestand.aenderePruefung(d, i, b, w, s)));
+api.post('/pruefungen/:id/stornieren', aktion('Prüfung storniert', abBei('pruefungen', 4, vonPruefung), (d, b, w, i, s) => bestand.stornierePruefung(d, i, b, w, s)));
 /** Trägt das Waschen eine Prüfung ein, die dem Gerätewart gehört, braucht es dafür dessen Recht. */
 const mitWaschpruefung = (a: Anfrage) => (objekt(a.body).schritt !== 'gewaschen' ? [] : ausListe(a).filter(aid => {
   const x = a.d.artikel.find(y => y.id === aid);
   const k = a.d.kategorien.find(y => y.id === x?.kategorieId);
   return x && k?.pruefungGeraetewart && pruefungBeimWaschen(x, k);
 }));
-api.post('/schlauchpflege', aktion('Schlauchpflege', a => abBei('pflege', objekt(a.body).schritt === 'schmutzig' ? 2 : 3, ausListe)(a) && abBei('pruefungen', 3, mitWaschpruefung)(a),
-  (d, b, w) => bestand.schlauchpflege(d, b, w)));
+api.post('/schlauchpflege', pruefeKonto, aktion('Schlauchpflege', a => abBei('pflege', objekt(a.body).schritt === 'schmutzig' ? 2 : 3, ausListe)(a) && abBei('pruefungen', 3, mitWaschpruefung)(a),
+  (d, b, w, _i, s) => bestand.schlauchpflege(d, b, w, s)));
 /** Bilder müssen auf der Platte liegen, bevor der Mangel sie nennt. Klappt der nicht, verschwinden sie wieder. */
-const mitBildern = (was: string, regel: Regel, fn: (d: Daten, body: unknown, wer: string, id: number, bilder: string[]) => { id: number } | void) =>
+const mitBildern = (was: string, regel: Regel, fn: (d: Daten, body: unknown, wer: string, id: number, bilder: bestand.NeueBilder, schluessel: string) => { id: number } | void) =>
   mitRecht(regel, async (req, res) => {
     const bilder = await speichereBilder(objekt(req.body).bilder);
     try {
       const neu = await aendere(d => {
         const a = anfrage(d, req, res);
         verlange(a, regel);
-        return fn(d, req.body, wer(res), a.id, bilder);
+        return fn(d, req.body, wer(res), a.id, bilder, a.schluessel);
       }, { aktion: was, wer: urheber(res) });
       res.json(neu ? { id: neu.id } : { ok: true });
     } catch (err) {
-      await loescheBilder(bilder);
+      await loescheBilder(Object.keys(bilder));
       throw err;
     }
   });
 const vomMangel = (a: Anfrage) => [a.d.maengel.find(m => m.id === a.id)?.artikelId];
 const vomBild = (a: Anfrage) => [a.d.maengel.find(m => m.bilder.includes(a.bild))?.artikelId];
-api.post('/maengel', mitBildern('Mangel gemeldet', abBei('maengel', 2, a => [objekt(a.body).artikelId]), (d, b, w, _i, bilder) => bestand.meldeMangel(d, b, w, bilder)));
+api.post('/maengel', mitBildern('Mangel gemeldet', abBei('maengel', 2, a => [objekt(a.body).artikelId]), (d, b, w, _i, bilder, s) => bestand.meldeMangel(d, b, w, bilder, s)));
 api.post('/maengel/:id/bilder', mitBildern('Bilder hinzugefügt', abBei('maengel', 2, vomMangel), (d, _b, w, i, bilder) => bestand.haengeBilderAn(d, i, bilder, w)));
-api.get('/bilder/:bild', mitRecht(abBei('maengel', 1, vomBild), async (req, res) => {
+const ausgeblendet = (a: Anfrage) => [a.d.maengel.find(m => m.ausgeblendet.some(b => b.bild === a.bild && !b.entfernt))?.artikelId];
+api.get('/bilder/:bild', mitRecht(a => abBei('maengel', 1, vomBild)(a) || abBei('maengel', 3, ausgeblendet)(a), async (req, res) => {
   const inhalt = await liesBild(req.params.bild);
   if (!inhalt) throw new Eingabefehler('Dieses Bild ist nicht mehr vorhanden.', 404);
   res.setHeader('Cache-Control', 'private, max-age=3600');
   res.type('jpeg').send(inhalt);
 }));
-api.delete('/bilder/:bild', mitRecht(abBei('maengel', 3, vomBild), async (req, res) => {
+api.post('/bilder/:bild/ausblenden', aktion('Bild ausgeblendet', abBei('maengel', 3, vomBild), (d, b, w, _i, s, bild) => bestand.blendeBildAus(d, bild, b, w, s)));
+api.post('/bilder/:bild/entfernen', mitRecht(nurAdmin, async (req, res) => {
   await aendere(d => {
-    verlange(anfrage(d, req, res), abBei('maengel', 3, vomBild));
-    bestand.entferneBild(d, req.params.bild, wer(res));
-  }, { aktion: 'Bild gelöscht', wer: urheber(res) });
+    verlange(anfrage(d, req, res), nurAdmin);
+    bestand.entferneBild(d, req.params.bild, req.body, wer(res), schluessel(res));
+  }, { aktion: 'Bild endgültig entfernt', wer: urheber(res) });
   await loescheBilder([req.params.bild]);
   res.json({ ok: true });
 }));
 /** Einzeln nach dem Einspielen einer Sicherung, damit nie alle zugleich in den Speicher müssen. */
 api.put('/bilder/:bild', mitRecht(nurAdmin, async (req, res, d) => {
-  if (!d.maengel.some(m => m.bilder.includes(req.params.bild))) throw new Eingabefehler('Zu diesem Bild gibt es keinen Mangel.', 404);
-  if (await stelleBildWiederHer(req.params.bild, objekt(req.body).inhalt)) await vermerke(urheber(res), vermerk('Bild aus Sicherung zurückgeholt', [{ feld: 'Bild', alt: null, neu: req.params.bild }]));
+  const mangel = d.maengel.find(m => alleBilder(m).includes(req.params.bild));
+  if (!mangel) throw new Eingabefehler('Zu diesem Bild gibt es keinen Mangel.', 404);
+  if (await stelleBildWiederHer(req.params.bild, objekt(req.body).inhalt, mangel.bildSummen[req.params.bild])) await vermerke(urheber(res), vermerk('Bild aus Sicherung zurückgeholt', [{ feld: 'Bild', alt: null, neu: req.params.bild }]));
   res.json({ ok: true });
 }));
-api.put('/maengel/:id', aktion('Mangel berichtigt', abBei('maengel', 3, vomMangel), (d, b, w, i) => bestand.aendereMangel(d, i, b, w)));
+api.put('/maengel/:id', aktion('Mangel berichtigt', abBei('maengel', 3, vomMangel), (d, b, w, i, s) => bestand.aendereMangel(d, i, b, w, s)));
 api.post('/maengel/:id/beheben', aktion('Mangel behoben', abBei('maengel', 3, vomMangel),
-  (d, b, w, i) => bestand.behebeMangel(d, i, b, w)));
+  (d, b, w, i, s) => bestand.behebeMangel(d, i, b, w, s)));
 api.post('/standorte', aktion('Standort angelegt', ab('standorte', 2), (d, b) => bestand.speichereStandort(d, null, b)));
 api.put('/standorte/:id', aktion('Standort geändert', ab('standorte', 2), (d, b, _w, i) => bestand.speichereStandort(d, i, b)));
 api.delete('/standorte/:id', aktion('Standort gelöscht', ab('standorte', 2), (d, _b, _w, i) => bestand.loescheStandort(d, i)));
@@ -327,13 +347,18 @@ api.delete('/kategorien/:id', aktion('Kategorie gelöscht', ab('einstellungen', 
 
 // --- Personen und Rechte -----------------------------------------------
 
-api.get('/rechte', mitRecht(nurAdmin, async (_req, res, d) => {
+/** Alle Konten, von denen das Programm weiß, nach Schlüssel. */
+async function bekannte(res: Response) {
   const ha = await ladeHaBenutzer();
   const bekannt = new Map([...gesehen].map(([s, name]) => [s, { name, haAdmin: false }]));
   // Mit eigener Anmeldung auch unter Home Assistant zählt nur diese – es sei denn, sie nimmt dessen Zugangsdaten.
   if (ANMELDE_MODUS !== 'immer' || HA_ANMELDUNG) for (const u of ha ?? []) bekannt.set(`ha:${u.id}`, { name: u.name, haAdmin: u.admin });
   for (const b of BENUTZER) bekannt.set(loginSchluessel(b.name), { name: b.name, haAdmin: false });
   if (schluessel(res) && !bekannt.has(schluessel(res))) bekannt.set(schluessel(res), { name: wer(res), haAdmin: false });
+  return { ha, bekannt };
+}
+api.get('/rechte', mitRecht(nurAdmin, async (_req, res, d) => {
+  const { ha, bekannt } = await bekannte(res);
 
   const personen: PersonAnsicht[] = [...bekannt].map(([s, { name, haAdmin }]) => {
     const p = d.rechte.personen.find(x => x.schluessel === s);
@@ -383,7 +408,7 @@ api.post('/import/vorschau', mitRecht(nurAdmin, async (req, res, d) => {
 }));
 
 api.post('/import', mitRecht(nurAdmin, async (req, res) => {
-  const ergebnis = await aendere(d => importiere(d, req.body, wer(res)), { aktion: 'Importiert', wer: urheber(res), vermerke: [
+  const ergebnis = await aendere(d => importiere(d, req.body, wer(res), schluessel(res)), { aktion: 'Importiert', wer: urheber(res), vermerke: [
     vermerk('Import aus Datei', [{ feld: 'Prüfsumme der Datei', alt: null, neu: sha256(JSON.stringify(req.body)) }], 'Verlauf und Prüfungen daraus stammen aus der Datei und sind nicht nachprüfbar.')] }, true);
   console.log(`Import: ${ergebnis.neu} Artikel neu, ${ergebnis.vorhanden} schon vorhanden`);
   res.json(ergebnis);

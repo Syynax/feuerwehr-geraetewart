@@ -31,6 +31,8 @@ export const NAMEN: Record<string, string> = {
   uhrzeit: 'Uhrzeit', themen: 'Themen', vorlaufTage: 'Vorlauf in Tagen', mangelSofort: 'Mängel sofort', uploadFehler: 'Fehler beim Hochladen',
   fuer: 'Gilt für', stufen: 'Rechte', admin: 'Administrator', rollenIds: 'Rollen', ohneRolle: 'Ohne eigene Rolle gilt',
   an: 'An', seit: 'Seit', rueckgabeBis: 'Rückgabe bis', intervallMonate: 'Abstand in Monaten', punkt: 'Punkt', ok: 'In Ordnung', menge: 'Menge', grund: 'Grund', zeit: 'Zeit', text: 'Text',
+  prueferKonto: 'Konto des Prüfers', prueferFirma: 'Firma des Prüfers', grundlage: 'Prüfgrundlage', eingetragenAm: 'Eingetragen am', eingetragenVon: 'Eingetragen von', nachtragGrund: 'Nachgetragen, weil',
+  storniert: 'Storniert', fassungen: 'Frühere Fassungen', bildSummen: 'Prüfsummen der Bilder', ausgeblendet: 'Ausgeblendete Bilder', behobenEingetragenVon: 'Behebung eingetragen von', am: 'Am', konto: 'Konto', bild: 'Bild', entfernt: 'Entfernt', alt: 'Davor',
   nummernZeigen: 'Nummern anzeigen', ausgabeZeigen: 'Ausgeben anzeigen',
 };
 

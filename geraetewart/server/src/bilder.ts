@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
 import { DATA_FILE } from './config';
-import { BILDER_JE_MANGEL, BILD_ID } from './domain/bildregeln';
+import { BILDER_JE_MANGEL, BILD_ID, alleBilder } from './domain/bildregeln';
 import { Eingabefehler, liste } from './domain/eingabe';
 import { lade } from './speicher';
 import { sicherungsOrdner } from './utils/sicherung';
@@ -36,13 +36,15 @@ async function schreibe(id: string, inhalt: Buffer): Promise<void> {
   await fs.rename(tmp, pfad(id));
 }
 
-/** Prüft alle, bevor das erste gespeichert wird. Liefert die neuen IDs. */
-export async function speichereBilder(roh: unknown): Promise<string[]> {
+const pruefsumme = (inhalt: Buffer): string => crypto.createHash('sha256').update(inhalt).digest('hex');
+
+/** Prüft alle, bevor das erste gespeichert wird. Liefert die neuen IDs mit der Prüfsumme der Datei. */
+export async function speichereBilder(roh: unknown): Promise<Record<string, string>> {
   const inhalte = liste(roh ?? [], 'Bilder');
   if (inhalte.length > BILDER_JE_MANGEL) throw new Eingabefehler(`Höchstens ${BILDER_JE_MANGEL} Bilder je Mangel.`);
   const neu = inhalte.map(w => ({ id: crypto.randomBytes(16).toString('hex'), inhalt: entschluessle(w) }));
   for (const b of neu) await schreibe(b.id, b.inhalt);
-  return neu.map(b => b.id);
+  return Object.fromEntries(neu.map(b => [b.id, pruefsumme(b.inhalt)]));
 }
 
 /** null, wenn die Datei fehlt – etwa nach dem Einspielen einer Sicherung ohne Bilder. */
@@ -56,8 +58,9 @@ export async function liesBild(id: string): Promise<Buffer | null> {
 }
 
 /** Nach dem Einspielen einer Sicherung. Vorhandene Bilder bleiben, wie sie sind. Liefert, ob es gefehlt hat. */
-export async function stelleBildWiederHer(id: string, wert: unknown): Promise<boolean> {
+export async function stelleBildWiederHer(id: string, wert: unknown, summe?: string): Promise<boolean> {
   const inhalt = entschluessle(wert);
+  if (summe && pruefsumme(inhalt) !== summe) throw new Eingabefehler('Dieses Bild ist nicht mehr das ursprüngliche.', 409);
   if (await liesBild(id)) return false;
   await schreibe(id, inhalt);
   return true;
@@ -74,7 +77,7 @@ export async function loescheBilder(ids: string[]): Promise<void> {
 export async function raeumeBilder(jetzt = Date.now()): Promise<number> {
   const dateien = (await fs.readdir(ORDNER).catch(() => [])).filter(n => /^[0-9a-f]{32}\.jpg(\.tmp)?$/.test(n));
   if (dateien.length === 0) return 0;
-  const gebraucht = new Set((await lade()).maengel.flatMap(m => m.bilder));
+  const gebraucht = new Set((await lade()).maengel.flatMap(alleBilder));
   const daneben = path.dirname(DATA_FILE);
   const sicherungen = [
     ...(await fs.readdir(daneben)).filter(n => n.startsWith(`${path.basename(DATA_FILE)}.`)).map(n => path.join(daneben, n)),

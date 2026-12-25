@@ -93,7 +93,7 @@ export function fuehreSicherungZusammen(jetzt: Daten, sicherung: Daten): { daten
   const bilder = new Set<string>();
   neu.maengel = maengel.liste.map(m => ({
     ...m, pruefungId: eigene.has(m.id) && m.pruefungId !== null ? pruefungen.ids.get(m.pruefungId) ?? null : m.pruefungId,
-    bilder: m.bilder.filter(b => !bilder.has(b) && bilder.add(b)),
+    bilder: m.bilder.filter(b => !bilder.has(b) && bilder.add(b)), ausgeblendet: m.ausgeblendet.filter(b => !bilder.has(b.bild) && bilder.add(b.bild)),
   }));
   vorschau.maengel = maengel.fehlten;
   const bekannt = new Set(neu.verlauf.map(v => `${v.artikelId}|${v.zeit}|${v.text}`));

@@ -1,7 +1,7 @@
 import type { ArtikelArt, Daten } from './typen';
 import {
   behebeMangel, bucheMaterial, gebeAus, legeArtikelAn, legeSerieAn, meldeMangel, pruefe, reserviere, schlauchpflege,
-  prueftGeraetewart, speichereMaterial, speichereStandort,
+  prueftGeraetewart, speichereMaterial, speichereStandort, uebernimmGrundlage,
 } from './domain/bestand';
 import { heute, plusTage } from './domain/fristen';
 import { OHNE_RECHTE } from './domain/rollen';
@@ -52,7 +52,7 @@ export function leererBestand(): Daten {
   for (const [name, art, praefix, maxAlterJahre, pruefungen] of VORLAGEN) {
     d.kategorien.push({
       id: d.naechsteId++, name, art, praefix, maxAlterJahre, pruefungGeraetewart: prueftGeraetewart(name, art),
-      pruefarten: pruefungen.map(([n, intervallMonate, checkliste = []]) => ({ id: d.naechsteId++, name: n, intervallMonate, checkliste })),
+      pruefarten: pruefungen.map(([n, intervallMonate, checkliste = []]) => ({ id: d.naechsteId++, name: n, intervallMonate, checkliste, grundlage: uebernimmGrundlage(n) })),
     });
   }
   d.standorte.push({ id: d.naechsteId++, name: 'Schlauchlager', art: 'lager', info: '', kennzeichen: '' });

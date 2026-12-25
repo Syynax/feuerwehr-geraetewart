@@ -6,6 +6,7 @@ import type { AddressInfo } from 'net';
 import test, { after, before } from 'node:test';
 import os from 'os';
 import path from 'path';
+import { heute } from './domain/fristen';
 import type { Daten, RechteAnsicht, Stand } from './typen';
 
 /** config liest die Umgebung beim Laden – sie muss vor dem Import stehen. */
@@ -173,6 +174,24 @@ test('Schlauchwart sieht und ändert nur Schläuche', async () => {
   assert.deepEqual(await ruf('Schlauch', 'POST', '/umlagern', { ids: [999999] }), await ruf('Schlauch', 'POST', '/umlagern', { ids: [geraet.id] }));
 });
 
+test('Prüfer zum Konto: Liste nur für Prüfende, den Namen setzt der Server', async () => {
+  await teileZu('Niemand', 'Prüfer');
+  assert.equal((await ruf('Kai', 'GET', '/pruefer')).status, 403);
+  const { daten: liste } = await ruf('Niemand', 'GET', '/pruefer');
+  assert.ok(liste.some((p: any) => p.schluessel === 'login:kai' && Object.keys(p).join() === 'schluessel,name'));
+  const d = daten();
+  const k = d.kategorien.find(x => x.name === 'C-Druckschlauch')!;
+  const a = d.artikel.find(x => x.kategorieId === k.id && x.status === 'einsatzbereit')!;
+  const trageEin = (wer: string, prueferKonto: string) => ruf(wer, 'POST', '/pruefungen', { auftraege: [{ artikelId: a.id, pruefartId: k.pruefarten[0].id }], datum: heute(), druck: 12, bestanden: true, pruefer: 'Jemand anders', prueferKonto });
+  assert.equal((await trageEin('Kai', 'login:gibtsnicht')).status, 403, 'verrät nicht, welche Konten es gibt');
+  assert.equal((await trageEin('Niemand', 'login:gibtsnicht')).status, 409);
+  assert.equal((await trageEin('Niemand', 'login:kai')).status, 200);
+  const p = daten().pruefungen.at(-1)!;
+  assert.deepEqual([p.pruefer, p.prueferKonto, p.eingetragenVon!.konto], ['Kai', 'login:kai', 'login:niemand']);
+  assert.ok(!JSON.stringify((await ruf('Niemand', 'GET', '/stand')).daten.pruefungen).includes('login:'), 'Konten gehen nicht an die Oberfläche');
+  await teileZu('Niemand');
+});
+
 test('A-Saugschläuche prüft der Gerätewart, nicht der Schlauchwart', async () => {
   await teileZu('Schlauch', 'Schlauchwart');
   await teileZu('Geraet', 'Gerätewart');
@@ -182,7 +201,7 @@ test('A-Saugschläuche prüft der Gerätewart, nicht der Schlauchwart', async ()
   assert.deepEqual([saug.pruefungGeraetewart, druck.pruefungGeraetewart, kat('Haltegurt').pruefungGeraetewart], [true, false, false]);
   const a = d.artikel.find(x => x.kategorieId === saug.id && x.status === 'einsatzbereit')!;
   const c = d.artikel.find(x => x.kategorieId === druck.id && x.status === 'einsatzbereit')!;
-  const prüfe = (wer: string, x: typeof a, k: typeof saug) => ruf(wer, 'POST', '/pruefungen', { auftraege: [{ artikelId: x.id, pruefartId: k.pruefarten[0].id }], datum: '2026-06-01', bestanden: true, pruefer: 'P' });
+  const prüfe = (wer: string, x: typeof a, k: typeof saug) => ruf(wer, 'POST', '/pruefungen', { auftraege: [{ artikelId: x.id, pruefartId: k.pruefarten[0].id }], datum: '2026-06-01', nachtragGrund: 'Papier', druck: 10, bestanden: true, pruefer: 'P' });
   assert.equal((await prüfe('Schlauch', c, druck)).status, 200);
   assert.equal((await prüfe('Schlauch', a, saug)).status, 403);
 
@@ -195,7 +214,7 @@ test('A-Saugschläuche prüft der Gerätewart, nicht der Schlauchwart', async ()
   assert.equal((await aendere({ kategorieId: druck.id })).status, 403);
   assert.equal((await aendere({ startPruefungen: a.startPruefungen, fach: 'Dach 2' })).status, 200);
   assert.equal((await ruf('Schlauch', 'POST', '/umlagern', { ids: [a.id], standortId: a.standortId, fach: 'Dach' })).status, 200);
-  for (const schritt of ['schmutzig', 'gewaschen', 'einlagern']) assert.equal((await ruf('Schlauch', 'POST', '/schlauchpflege', { schritt, ids: [a.id], datum: '2026-06-01', pruefer: 'P' })).status, 200, schritt);
+  for (const schritt of ['schmutzig', 'gewaschen', 'einlagern']) assert.equal((await ruf('Schlauch', 'POST', '/schlauchpflege', { schritt, ids: [a.id], datum: '2026-06-01', nachtragGrund: 'Papier', druck: 10, pruefer: 'P' })).status, 200, schritt);
   assert.equal(daten().pruefungen.filter(p => p.artikelId === a.id).length, d.pruefungen.filter(p => p.artikelId === a.id).length);
   assert.ok((await stand('Schlauch')).artikel.find(x => x.id === a.id)!.faelligkeiten.length > 0, 'die Frist sieht er');
 
@@ -205,7 +224,7 @@ test('A-Saugschläuche prüft der Gerätewart, nicht der Schlauchwart', async ()
   // Gehört die Prüfung zu jeder Wäsche, trägt auch das Waschen sie ein.
   const jeWaesche = { ...saug, pruefarten: [{ ...saug.pruefarten[0], intervallMonate: 0 }] };
   assert.equal((await ruf('Geraet', 'PUT', `/kategorien/${saug.id}`, jeWaesche)).status, 200);
-  const wasche = (wer: string) => ruf(wer, 'POST', '/schlauchpflege', { schritt: 'gewaschen', ids: [a.id], datum: '2026-06-01', pruefer: 'P' });
+  const wasche = (wer: string) => ruf(wer, 'POST', '/schlauchpflege', { schritt: 'gewaschen', ids: [a.id], datum: '2026-06-01', nachtragGrund: 'Papier', druck: 10, pruefer: 'P' });
   assert.equal((await ruf('Schlauch', 'POST', '/schlauchpflege', { schritt: 'schmutzig', ids: [a.id] })).status, 200);
   assert.equal((await wasche('Schlauch')).status, 403);
   assert.equal((await wasche('Geraet')).status, 200);

@@ -7,9 +7,9 @@ import type { ArtikelArt } from '../typen';
  * Je Bereich gibt es Stufen, jede schliesst die vorigen ein. Der Index ist die Stufe.
  */
 export const BEREICHE = {
-  bestand: { name: 'Schläuche und Geräte', jeArtikel: true, stufen: ['Nicht sichtbar', 'Ansehen', 'Umlagern', 'Anlegen, ändern und ausmustern', 'Auch endgültig löschen'] },
+  bestand: { name: 'Schläuche und Geräte', jeArtikel: true, stufen: ['Nicht sichtbar', 'Ansehen', 'Umlagern', 'Anlegen, ändern und ausmustern', 'Auch falsch Angelegtes löschen'] },
   ausgabe: { name: 'Ausgabe an Personen', jeArtikel: true, stufen: ['Namen verborgen', 'Sehen, wer etwas hat', 'Ausgeben und zurücknehmen'] },
-  pruefungen: { name: 'Prüfungen', jeArtikel: true, stufen: ['Nicht sichtbar', 'Fristen sehen', 'Auch das Prüfbuch sehen', 'Prüfungen eintragen', 'Auch Prüfungen löschen'] },
+  pruefungen: { name: 'Prüfungen', jeArtikel: true, stufen: ['Nicht sichtbar', 'Fristen sehen', 'Auch das Prüfbuch sehen', 'Prüfungen eintragen', 'Auch berichtigen und stornieren'] },
   maengel: { name: 'Mängel', jeArtikel: true, stufen: ['Nicht sichtbar', 'Ansehen', 'Melden', 'Beheben'] },
   pflege: { name: 'Schlauchpflege', jeArtikel: true, stufen: ['Nicht sichtbar', 'Ansehen', 'Gebrauchte Schläuche melden', 'Waschen, prüfen und einlagern'] },
   standorte: { name: 'Fahrzeuge & Lager', jeArtikel: false, stufen: ['Nicht sichtbar', 'Ansehen', 'Anlegen und ändern'] },

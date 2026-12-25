@@ -86,22 +86,23 @@ test('Jeder Endpunkt, der etwas ändert, hinterlässt einen Eintrag mit Konto un
   await tu('POST', '/ausmustern', {}, { ids: [id], grund: 'alt' }, 'Artikel');
   await tu('POST', '/artikel/:id/reaktivieren', { id }, {}, 'Artikel');
   const haken = { [geraet.pruefarten[0].id]: geraet.pruefarten[0].checkliste.map(() => true) };
-  await tu('POST', '/pruefungen', {}, { datum: '2026-02-01', bestanden: true, pruefer: 'Kim', checklisten: haken, auftraege: [{ artikelId: id, pruefartId: geraet.pruefarten[0].id }] }, 'Prüfung');
+  await tu('POST', '/pruefungen', {}, { datum: '2026-02-01', nachtragGrund: 'Papier', bestanden: true, pruefer: 'Kim', checklisten: haken, auftraege: [{ artikelId: id, pruefartId: geraet.pruefarten[0].id }] }, 'Prüfung');
   const p = daten().pruefungen.at(-1)!.id;
-  await tu('PUT', '/pruefungen/:id', { id: p }, { datum: '2026-02-02', pruefer: 'Kim' }, 'Prüfung', e => assert.deepEqual(feld(e, 'Prüfung', 'Datum'), { feld: 'Datum', alt: '2026-02-01', neu: '2026-02-02' }));
-  await tu('DELETE', '/pruefungen/:id', { id: p }, undefined, 'Prüfung', e => assert.equal(feld(e, 'Prüfung', 'Prüfer')!.alt, 'Kim'));
+  await tu('PUT', '/pruefungen/:id', { id: p }, { datum: '2026-02-02', pruefer: 'Kim', grund: 'Datum' }, 'Prüfung', e => assert.deepEqual(feld(e, 'Prüfung', 'Datum'), { feld: 'Datum', alt: '2026-02-01', neu: '2026-02-02' }));
+  await tu('POST', '/pruefungen/:id/stornieren', { id: p }, { grund: 'Falsches Gerät' }, 'Prüfung', e => assert.equal(e[0].inhalt!.grund, 'Falsches Gerät'));
   const schlauch = s.artikel.find(a => a.art === 'schlauch' && a.status === 'einsatzbereit' && !a.ausgabe)!.id;
   await tu('POST', '/schlauchpflege', {}, { schritt: 'schmutzig', ids: [schlauch] }, 'Artikel');
   const bild = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]).toString('base64');
   const { id: m } = await tu('POST', '/maengel', {}, { artikelId: id, beschreibung: 'Riss' }, 'Mangel');
   await tu('POST', '/maengel/:id/bilder', { id: m }, { bilder: [bild] }, 'Mangel');
   const b = daten().maengel.find(x => x.id === m)!.bilder[0];
-  await tu('DELETE', '/bilder/:bild', { bild: b }, undefined, 'Mangel');
+  await tu('POST', '/bilder/:bild/ausblenden', { bild: b }, { grund: 'unscharf' }, 'Mangel');
+  await tu('POST', '/bilder/:bild/entfernen', { bild: b }, { grund: 'Person darauf' }, 'Mangel');
   await gut('POST', `/maengel/${m}/bilder`, { bilder: [bild] });
   const b2 = daten().maengel.find(x => x.id === m)!.bilder[0];
   fs.rmSync(path.join(ordner, 'bilder', `${b2}.jpg`));
   await tu('PUT', '/bilder/:bild', { bild: b2 }, { inhalt: bild }, 'Vermerk');
-  await tu('PUT', '/maengel/:id', { id: m }, { beschreibung: 'Riss im Griff' }, 'Mangel');
+  await tu('PUT', '/maengel/:id', { id: m }, { beschreibung: 'Riss im Griff', grund: 'genauer' }, 'Mangel');
   await tu('POST', '/maengel/:id/beheben', { id: m }, { massnahme: 'geklebt' }, 'Mangel');
   const { id: st } = await tu('POST', '/standorte', {}, { name: 'GW', art: 'fahrzeug' }, 'Standort');
   await tu('PUT', '/standorte/:id', { id: st }, { name: 'GW-L', art: 'fahrzeug' }, 'Standort');
@@ -135,10 +136,9 @@ test('Jeder Endpunkt, der etwas ändert, hinterlässt einen Eintrag mit Konto un
   await tu('DELETE', '/rechte/rollen/:id', { id: ro }, undefined, 'Rolle');
   const sicherung = await tu('GET', '/sicherung', {}, undefined, 'Vermerk');
   await tu('POST', '/import', {}, { ...sicherung, artikel: sicherung.artikel.slice(0, 1).map((a: object) => ({ ...a, nummer: 'IMP-1', barcode: '', weitereBarcodes: [] })), pruefungen: [], maengel: [], verlauf: [], material: [] }, 'Artikel');
-  await tu('DELETE', '/artikel/:id', { id }, undefined, 'Artikel', e => {
-    assert.equal(feld(e, 'Artikel', 'Name')!.alt, 'Säge groß');
-    assert.equal(feld(e, 'Mangel', 'Beschreibung')!.alt, 'Riss im Griff');
-  });
+  assert.equal((await ruf('DELETE', `/artikel/${id}`)).status, 409, 'mit Nachweisen bleibt es');
+  const { id: falsch } = await gut('POST', '/artikel', { kategorieId: geraet.id, bezeichnung: 'Vertippt' });
+  await tu('DELETE', '/artikel/:id', { id: falsch }, undefined, 'Artikel', e => assert.equal(feld(e, 'Artikel', 'Name')!.alt, 'Vertippt'));
   await tu('POST', '/sicherung', {}, { daten: sicherung, grund: 'Übung' }, 'Vermerk', e => assert.equal(e[0].inhalt!.grund, 'Übung'));
 
   // Kommt ein neuer Endpunkt dazu, muss er hier auftauchen.
@@ -153,7 +153,7 @@ test('Entfällt eine Prüfung in der Kategorie, steht die Freigabe im Protokoll 
   const { id: k } = await gut('POST', '/kategorien', { name: 'Zelt', art: 'geraet', pruefarten: [{ name: 'Sicht', intervallMonate: 12 }] });
   const { id } = await gut('POST', '/artikel', { kategorieId: k });
   const kat = daten().kategorien.find(x => x.id === k)!;
-  await gut('POST', '/pruefungen', { datum: '2026-02-01', bestanden: false, auftraege: [{ artikelId: id, pruefartId: kat.pruefarten[0].id }] });
+  await gut('POST', '/pruefungen', { datum: '2026-02-01', nachtragGrund: 'Papier', bestanden: false, auftraege: [{ artikelId: id, pruefartId: kat.pruefarten[0].id }] });
   await gut('POST', `/maengel/${daten().maengel.at(-1)!.id}/beheben`, {});
   assert.equal(daten().artikel.find(a => a.id === id)!.status, 'defekt');
   await neue();
@@ -273,8 +273,8 @@ test('Eine alte Sicherung nimmt keine Prüfung mit und vergibt keine Nummer dopp
   const { id: ohne } = await gut('POST', '/artikel', { kategorieId: k.id, bezeichnung: 'Ohne Nachweis' });
   const da = alt.artikel.find(a => a.kategorieId === k.id && a.status !== 'ausgemustert') ?? alt.artikel.find(a => a.status === 'einsatzbereit' && a.kategorieId === alt.kategorien.find(x => x.name === 'Pressluftatmer')!.id)!;
   const art = alt.kategorien.find(x => x.id === da.kategorieId)!.pruefarten[0].id;
-  await gut('POST', '/pruefungen', { datum: '2026-03-01', bestanden: true, pruefer: 'Kim', auftraege: [{ artikelId: id, pruefartId: k.pruefarten[0].id }] });
-  await gut('POST', '/pruefungen', { datum: '2026-03-02', bestanden: false, pruefer: 'Kim', auftraege: [{ artikelId: da.id, pruefartId: art }] });
+  await gut('POST', '/pruefungen', { datum: '2026-03-01', nachtragGrund: 'Papier', bestanden: true, pruefer: 'Kim', auftraege: [{ artikelId: id, pruefartId: k.pruefarten[0].id }] });
+  await gut('POST', '/pruefungen', { datum: '2026-03-02', nachtragGrund: 'Papier', bestanden: false, pruefer: 'Kim', auftraege: [{ artikelId: da.id, pruefartId: art }] });
   await gut('PUT', `/artikel/${da.id}`, { ...da, bezeichnung: 'Falsch umbenannt' });
   const vorher = daten();
   const v = await gut('POST', '/sicherung/vorschau', { daten: alt });

@@ -1,10 +1,69 @@
-import { useState } from 'react';
-import { pruefartenVon } from '../../../server/src/domain/fristen';
+import { useEffect, useState, type ReactNode } from 'react';
+import { NACHTRAG_TAGE, brauchtDruck, istNachtrag, pruefartenVon } from '../../../server/src/domain/fristen';
+import { ruf } from '../api';
 import { BildWahl, MangelBilder } from '../bilder';
-import { artikelName, aufzaehlung, zuZahl } from '../hilfen';
+import { artikelName, aufzaehlung, datumDe, zahlDe, zeitDe, zuZahl } from '../hilfen';
 import { useApp } from '../kontext';
-import type { ArtikelAnsicht, Mangel, Pruefung, Stand } from '../typen';
-import { ArtikelName, Feld, Formular, Haken, Knopf, Schalter, Textfeld, Welches, usePruefer } from '../ui';
+import type { ArtikelAnsicht, Fassung, Mangel, Pruefung, Stand } from '../typen';
+import { ArtikelName, Feld, Formular, Haken, Knopf, Schalter, SuchWahl, Textfeld, Welches, usePruefer } from '../ui';
+
+interface PrueferKonto { schluessel: string; name: string }
+
+/** Wer hat wann geprüft? Für alle Formulare gleich. `alt`: beim Berichtigen. */
+function usePruefAngaben(alt?: Pruefung): { felder: ReactNode; angaben: Record<string, string> } {
+  const { stand } = useApp();
+  const [gemerkt, merke] = usePruefer();
+  const [name, setName] = useState(alt ? alt.pruefer : gemerkt);
+  const [extern, setExtern] = useState(Boolean(alt?.prueferFirma));
+  const [firma, setFirma] = useState(alt?.prueferFirma ?? '');
+  const [datum, setDatum] = useState(alt?.datum ?? stand.heute);
+  const [nachtragGrund, setNachtragGrund] = useState('');
+  const [konten, setKonten] = useState<PrueferKonto[]>([]);
+  useEffect(() => { ruf<PrueferKonto[]>('GET', '/pruefer').then(setKonten, () => {}); }, []);
+  // Heißen zwei gleich, ist nicht klar, wer gemeint ist.
+  const passend = extern ? [] : konten.filter(k => k.name === name.trim());
+  const nachtrag = !alt && datum !== '' && istNachtrag(datum, stand.heute);
+  return {
+    angaben: {
+      pruefer: name, prueferKonto: passend.length === 1 ? passend[0].schluessel : '', prueferFirma: extern ? firma : '',
+      datum, nachtragGrund: nachtrag ? nachtragGrund : '',
+    },
+    felder: <>
+      <SuchWahl label="Geprüft von" required frei wert={name} setze={n => { setName(n); if (!alt && !extern) merke(n); }} maxLength={80}
+        optionen={extern ? [] : [...new Set(konten.map(k => k.name))].map((n): [string, string] => [n, n])} />
+      <Feld label="Prüfdatum" type="date" required max={stand.heute} wert={datum} setze={setDatum} />
+      {extern && <Feld label="Firma" required wert={firma} setze={setFirma} maxLength={120} />}
+      {nachtrag && <Feld label="Warum erst jetzt eingetragen?" required wert={nachtragGrund} setze={setNachtragGrund} maxLength={300} placeholder="z. B. von Papier übertragen"
+        hilfe={`Das Prüfdatum liegt mehr als ${NACHTRAG_TAGE} Tage zurück`} />}
+      <div className="ganz"><Haken label="Externe Firma hat geprüft" wert={extern} setze={an => { setExtern(an); if (an && name === gemerkt) setName(''); if (!an && name === '') setName(gemerkt); }} /></div>
+    </>,
+  };
+}
+
+/** Was vor jeder Berichtigung dastand. */
+export function Fassungen({ fassungen }: { fassungen: Fassung[] }) {
+  if (fassungen.length === 0) return null;
+  const NAME: Record<string, string> = { datum: 'Datum', pruefer: 'Geprüft von', prueferFirma: 'Firma', druck: 'Prüfdruck', bemerkung: 'Bemerkung', beschreibung: 'Beschreibung', massnahme: 'Maßnahme' };
+  const wert = (feld: string, w: string | number | null) => (w === null || w === '' ? 'leer' : feld === 'datum' ? datumDe(String(w)) : feld === 'druck' ? `${zahlDe(Number(w))} bar` : `„${w}“`);
+  return (
+    <details><summary>Berichtigt ({fassungen.length})</summary>
+      <ul className="punkte">{[...fassungen].reverse().map((f, i) => (
+        <li key={i} className="umbruch">Bis {zeitDe(f.bis)}: {Object.entries(f.alt).filter(([k]) => k in NAME).map(([k, w]) => `${NAME[k]} ${wert(k, w)}`).join(', ')}. Geändert von {f.von.name}, Grund: {f.grund}</li>
+      ))}</ul>
+    </details>
+  );
+}
+
+export function StornoFormular({ pruefung: p }: { pruefung: Pruefung }) {
+  const { sende } = useApp();
+  const [grund, setGrund] = useState('');
+  return (
+    <Formular titel="Prüfung stornieren?" knopf="Stornieren" art="gefahr" absenden={() => sende('POST', `/pruefungen/${p.id}/stornieren`, { grund }, 'Prüfung storniert')}>
+      <p>{p.pruefart} vom {datumDe(p.datum)}. Sie bleibt durchgestrichen stehen, zählt aber nicht mehr. Die Frist wird neu berechnet.{!p.bestanden && ' Der offene Mangel aus dieser Prüfung wird geschlossen.'}</p>
+      <Feld label="Grund" required autoFocus wert={grund} setze={setGrund} maxLength={500} placeholder="z. B. falsches Gerät gewählt" />
+    </Formular>
+  );
+}
 
 export interface Auftrag { artikelId: number; pruefartId: number }
 
@@ -46,8 +105,7 @@ export function PruefFormular({ artikel, auftraege, fertig }: { artikel: Artikel
   const [haken, setHaken] = useState<Record<string, (boolean | null)[]>>(() =>
     Object.fromEntries(arten.map(p => [p.schluessel, p.checkliste.map(() => null)])));
   const [ergebnis, setErgebnis] = useState<'ja' | 'nein' | null>(null);
-  const [pruefer, setPruefer] = usePruefer();
-  const [datum, setDatum] = useState(stand.heute);
+  const { felder, angaben } = usePruefAngaben();
   const [druck, setDruck] = useState('');
   const [bemerkung, setBemerkung] = useState('');
 
@@ -55,6 +113,7 @@ export function PruefFormular({ artikel, auftraege, fertig }: { artikel: Artikel
   const punkte = aktive.flatMap(p => haken[p.schluessel]);
   const mangelhaft = punkte.includes(false);
   const bestanden = mangelhaft ? 'nein' : ergebnis;
+  const druckNoetig = bestanden === 'ja' && aktive.some(p => brauchtDruck(artikel.find(a => a.id === p.auftraege[0].artikelId)!.art, p));
 
   const absenden = async () => {
     if (aktive.length === 0) throw new Error('Bitte wählen, was geprüft wurde.');
@@ -63,7 +122,7 @@ export function PruefFormular({ artikel, auftraege, fertig }: { artikel: Artikel
     await sende('POST', '/pruefungen', {
       auftraege: aktive.flatMap(p => p.auftraege),
       checklisten: Object.fromEntries(aktive.flatMap(p => p.auftraege.map(x => [x.pruefartId, haken[p.schluessel]]))),
-      datum, pruefer, bemerkung, druck: zuZahl(druck), bestanden: bestanden === 'ja',
+      ...angaben, bemerkung, druck: zuZahl(druck), bestanden: bestanden === 'ja',
     }, bestanden === 'ja' ? 'Prüfung eingetragen' : 'Eingetragen – Mangel angelegt');
     fertig?.();
   };
@@ -104,9 +163,8 @@ export function PruefFormular({ artikel, auftraege, fertig }: { artikel: Artikel
         ]} />
       </div>
       <div className="felder">
-        <Feld label="Prüfer" required wert={pruefer} setze={setPruefer} maxLength={80} />
-        <Feld label="Datum" type="date" required max={stand.heute} wert={datum} setze={setDatum} />
-        {artikel.some(a => a.art === 'schlauch') && <Feld label="Prüfdruck (bar)" inputMode="decimal" wert={druck} setze={setDruck} />}
+        {felder}
+        {artikel.some(a => a.art === 'schlauch') && <Feld label="Prüfdruck (bar)" inputMode="decimal" required={druckNoetig} wert={druck} setze={setDruck} />}
         <Textfeld label="Bemerkung" wert={bemerkung} setze={setBemerkung} maxLength={2000} />
       </div>
     </Formular>
@@ -117,14 +175,15 @@ export function PruefFormular({ artikel, auftraege, fertig }: { artikel: Artikel
 export function WaschFormular({ artikel, fertig }: { artikel: ArtikelAnsicht[]; fertig: () => void }) {
   const { stand, sende } = useApp();
   const [durchgefallen, setDurchgefallen] = useState<ReadonlySet<number>>(new Set());
-  const [pruefer, setPruefer] = usePruefer();
-  const [datum, setDatum] = useState(stand.heute);
+  const { felder, angaben } = usePruefAngaben();
   const [druck, setDruck] = useState('');
   const [bemerkung, setBemerkung] = useState('');
+  const druckNoetig = artikel.some(a => !durchgefallen.has(a.id)
+    && pruefartenVon(a, stand.kategorien.find(k => k.id === a.kategorieId)!).some(p => p.intervallMonate === 0 && brauchtDruck(a.art, p)));
   return (
     <Formular titel={`${artikel.length} ${artikel.length === 1 ? 'Schlauch' : 'Schläuche'} gewaschen und geprüft`} knopf="Speichern" breit absenden={async () => {
       await sende('POST', '/schlauchpflege', {
-        schritt: 'gewaschen', ids: artikel.map(a => a.id), durchgefallen: [...durchgefallen], pruefer, datum, druck: zuZahl(druck), bemerkung,
+        schritt: 'gewaschen', ids: artikel.map(a => a.id), durchgefallen: [...durchgefallen], ...angaben, druck: zuZahl(druck), bemerkung,
       }, durchgefallen.size ? `${durchgefallen.size} durchgefallen – als defekt markiert` : 'Alle bestanden – jetzt trocknen');
       fertig();
     }}>
@@ -140,9 +199,8 @@ export function WaschFormular({ artikel, fertig }: { artikel: ArtikelAnsicht[]; 
         ))}
       </div>
       <div className="felder">
-        <Feld label="Prüfer" required wert={pruefer} setze={setPruefer} maxLength={80} />
-        <Feld label="Datum" type="date" required max={stand.heute} wert={datum} setze={setDatum} />
-        <Feld label="Prüfdruck (bar)" inputMode="decimal" wert={druck} setze={setDruck} />
+        {felder}
+        <Feld label="Prüfdruck (bar)" inputMode="decimal" required={druckNoetig} wert={druck} setze={setDruck} />
         <Feld label="Bemerkung" wert={bemerkung} setze={setBemerkung} maxLength={2000} />
       </div>
     </Formular>
@@ -195,32 +253,35 @@ export function MangelAendern({ mangel }: { mangel: Mangel }) {
   const { sende } = useApp();
   const [beschreibung, setBeschreibung] = useState(mangel.beschreibung);
   const [massnahme, setMassnahme] = useState(mangel.massnahme);
+  const [grund, setGrund] = useState('');
   return (
     <Formular titel="Mangel berichtigen" knopf="Speichern" absenden={() =>
-      sende('PUT', `/maengel/${mangel.id}`, { beschreibung, massnahme }, 'Mangel berichtigt')}>
+      sende('PUT', `/maengel/${mangel.id}`, { beschreibung, massnahme, grund }, 'Mangel berichtigt')}>
       <Textfeld label="Was ist kaputt?" required autoFocus wert={beschreibung} setze={setBeschreibung} maxLength={2000} />
       {mangel.behobenAm && <Textfeld label="Was wurde gemacht?" wert={massnahme} setze={setMassnahme} maxLength={2000} />}
-      <p className="blass">Der alte Text bleibt im Verlauf.</p>
+      <Feld label="Grund der Änderung" required wert={grund} setze={setGrund} maxLength={500} placeholder="z. B. Tippfehler" />
+      <p className="blass">Der alte Text bleibt gespeichert.</p>
+      <Fassungen fassungen={mangel.fassungen} />
     </Formular>
   );
 }
 
 export function PruefungAendern({ pruefung: p, artikel }: { pruefung: Pruefung; artikel: ArtikelAnsicht }) {
-  const { stand, sende } = useApp();
-  const [datum, setDatum] = useState(p.datum);
-  const [pruefer, setPruefer] = useState(p.pruefer);
+  const { sende } = useApp();
+  const { felder, angaben } = usePruefAngaben(p);
+  const [grund, setGrund] = useState('');
   const [druck, setDruck] = useState(p.druck === null ? '' : String(p.druck).replace('.', ','));
   const [bemerkung, setBemerkung] = useState(p.bemerkung);
   return (
     <Formular titel={`${p.pruefart} berichtigen`} knopf="Speichern" absenden={() =>
-      sende('PUT', `/pruefungen/${p.id}`, { datum, pruefer, druck: zuZahl(druck), bemerkung }, 'Prüfung berichtigt')}>
+      sende('PUT', `/pruefungen/${p.id}`, { ...angaben, druck: zuZahl(druck), bemerkung, grund }, 'Prüfung berichtigt')}>
       <div className="felder">
-        <Feld label="Prüfer" required wert={pruefer} setze={setPruefer} maxLength={80} />
-        <Feld label="Datum" type="date" required max={stand.heute} wert={datum} setze={setDatum} />
-        {(artikel.art === 'schlauch' || p.druck !== null) && <Feld label="Prüfdruck (bar)" inputMode="decimal" wert={druck} setze={setDruck} />}
+        {felder}
+        {(artikel.art === 'schlauch' || p.druck !== null) && <Feld label="Prüfdruck (bar)" inputMode="decimal" required={p.druck !== null} wert={druck} setze={setDruck} />}
         <Textfeld label="Bemerkung" wert={bemerkung} setze={setBemerkung} maxLength={2000} />
       </div>
-      <p className="blass">Die alten Angaben bleiben im Verlauf. Stimmt das Ergebnis nicht, den Eintrag löschen und neu eintragen.</p>
+      <Feld label="Grund der Änderung" required wert={grund} setze={setGrund} maxLength={500} placeholder="z. B. Tippfehler" />
+      <p className="blass">Die alten Angaben bleiben gespeichert. Stimmt das Ergebnis nicht, die Prüfung stornieren und neu eintragen.</p>
     </Formular>
   );
 }

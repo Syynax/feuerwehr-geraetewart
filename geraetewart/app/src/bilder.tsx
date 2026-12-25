@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { BILDER_JE_MANGEL, BILD_ID } from '../../server/src/domain/bildregeln';
+import { BILDER_JE_MANGEL, BILD_ID, alleBilder } from '../../server/src/domain/bildregeln';
 import { ladeBild, ruf } from './api';
 import { useApp } from './kontext';
 import { Scanner } from './Scanner';
 import type { ArtikelAnsicht, Mangel } from './typen';
-import { Dialog, Formular, Icon, Knopf } from './ui';
+import { zeitDe } from './hilfen';
+import { Dialog, Feld, Formular, Icon, Knopf } from './ui';
 
 // --- Umwandeln ---------------------------------------------------------
 
@@ -38,9 +39,10 @@ const zuBase64 = (b: Blob): Promise<string> => new Promise((ok, fehler) => {
 
 // --- Sicherung ---------------------------------------------------------
 
-type MitMaengeln = { maengel?: { bilder?: unknown }[] };
+type MitMaengeln = { maengel?: { bilder?: unknown; ausgeblendet?: unknown }[] };
+const alsListe = (w: unknown) => (Array.isArray(w) ? w : []);
 const bildIds = (d: MitMaengeln): string[] =>
-  (Array.isArray(d.maengel) ? d.maengel : []).flatMap(m => (Array.isArray(m?.bilder) ? m.bilder : [])).filter((b): b is string => typeof b === 'string' && BILD_ID.test(b));
+  alsListe(d.maengel).flatMap(m => alleBilder({ bilder: alsListe(m?.bilder), ausgeblendet: alsListe(m?.ausgeblendet).filter(Boolean) })).filter((b): b is string => typeof b === 'string' && BILD_ID.test(b));
 
 /** Sicherungsdatei mit allen Bildern darin, in Stücken, damit kein riesiger Text entsteht. */
 export async function sicherungMitBildern(d: MitMaengeln): Promise<string[]> {
@@ -183,7 +185,7 @@ export function MangelBilder({ mangel }: { mangel: Mangel }) {
 
 /** Alle Bilder eines Mangels in groß, dazu hinzufügen und löschen. */
 export function BilderDialog({ mangelId }: { mangelId: number }) {
-  const { stand, darf, oeffne, sende } = useApp();
+  const { stand, darf, oeffne } = useApp();
   const mangel = stand.maengel.find(m => m.id === mangelId);
   const artikel = mangel && stand.artikel.find(a => a.id === mangel.artikelId);
   if (!mangel || !artikel) return <Dialog titel="Bilder"><div className="inhalt">Diesen Mangel gibt es nicht mehr.</div></Dialog>;
@@ -194,15 +196,37 @@ export function BilderDialog({ mangelId }: { mangelId: number }) {
         {mangel.bilder.map((b, i) => (
           <figure key={b} className="grossbild">
             <Bild id={b} alt={`Bild ${i + 1} zum Mangel`} />
-            {darf('maengel', 3, artikel) && <Knopf icon="trash" art="flach" onClick={() => oeffne(
-              <Formular titel="Bild löschen?" knopf="Löschen" art="gefahr" absenden={() => sende('DELETE', `/bilder/${b}`, undefined, 'Bild gelöscht')}>
-                <p>Das Bild ist danach weg. Der Mangel bleibt bestehen.</p>
-              </Formular>)}>Bild {i + 1} löschen</Knopf>}
+            {darf('maengel', 3, artikel) && <Knopf icon="eye-slash" art="flach" onClick={() => oeffne(<BildWeg id={b} was="ausblenden" />)}>Bild {i + 1} ausblenden</Knopf>}
+            {stand.ich.admin && <Knopf icon="trash" art="flach" onClick={() => oeffne(<BildWeg id={b} was="entfernen" />)}>Endgültig entfernen</Knopf>}
           </figure>
         ))}
+        {mangel.ausgeblendet.length > 0 && (
+          <details><summary>Ausgeblendet ({mangel.ausgeblendet.length})</summary>
+            {mangel.ausgeblendet.map(b => (
+              <figure key={b.bild} className="grossbild">
+                <p className="blass umbruch">{b.entfernt ? 'Endgültig entfernt' : 'Ausgeblendet'} {zeitDe(b.am)} von {b.von.name}, Grund: {b.grund}</p>
+                {!b.entfernt && <Bild id={b.bild} alt="Ausgeblendetes Bild" />}
+                {!b.entfernt && stand.ich.admin && <Knopf icon="trash" art="flach" onClick={() => oeffne(<BildWeg id={b.bild} was="entfernen" />)}>Endgültig entfernen</Knopf>}
+              </figure>
+            ))}
+          </details>
+        )}
         <BilderDazu mangel={mangel} artikel={artikel} />
       </div>
     </Dialog>
+  );
+}
+
+function BildWeg({ id, was }: { id: string; was: 'ausblenden' | 'entfernen' }) {
+  const { sende } = useApp();
+  const [grund, setGrund] = useState('');
+  return (
+    <Formular titel={was === 'ausblenden' ? 'Bild ausblenden?' : 'Bild endgültig entfernen?'} knopf={was === 'ausblenden' ? 'Ausblenden' : 'Entfernen'} art="gefahr"
+      absenden={() => sende('POST', `/bilder/${id}/${was}`, { grund }, was === 'ausblenden' ? 'Bild ausgeblendet' : 'Bild entfernt')}>
+      <p>{was === 'ausblenden' ? 'Es erscheint nicht mehr beim Mangel, bleibt aber als Nachweis gespeichert.'
+        : 'Nur nötig, wenn das Bild nicht gespeichert sein darf, etwa weil eine Person darauf ist. Der Vermerk dazu bleibt. Eine Kopie in SharePoint musst du dort selbst löschen.'}</p>
+      <Feld label="Grund" required autoFocus wert={grund} setze={setGrund} maxLength={500} />
+    </Formular>
   );
 }
 

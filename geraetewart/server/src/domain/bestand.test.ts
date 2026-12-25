@@ -5,7 +5,7 @@ import { beispielBestand, leererBestand } from '../vorlagen';
 import * as b from './bestand';
 import { importiere } from './importieren';
 import { stueckzahl } from './nummern';
-import { artikelAnsichten, artikelName, heute, kennzahlen, plusTage } from './fristen';
+import { artikelAnsichten, artikelName, heute, kennzahlen, plusTage, letztePruefung, faelligkeiten } from './fristen';
 
 const kat = (d: Daten, name: string) => d.kategorien.find(k => k.name === name)!;
 
@@ -75,7 +75,7 @@ test('Schlauchpflege: kompletter Kreislauf mit Druckprüfung', () => {
 
   b.behebeMangel(d, d.maengel[0].id, { massnahme: 'Neu eingebunden' }, 'T');
   assert.equal(status()[2], 'schmutzig', 'repariert heißt noch nicht geprüft');
-  b.schlauchpflege(d, { schritt: 'gewaschen', ids: [ids[2]], datum: heute(), pruefer: 'P' }, 'T');
+  b.schlauchpflege(d, { schritt: 'gewaschen', ids: [ids[2]], druck: 12, datum: heute(), pruefer: 'P' }, 'T');
   b.schlauchpflege(d, { schritt: 'einlagern', ids: [ids[2]] }, 'T');
   assert.equal(status()[2], 'einsatzbereit');
 });
@@ -83,7 +83,7 @@ test('Schlauchpflege: kompletter Kreislauf mit Druckprüfung', () => {
 test('Schlauch mit Mangel überspringt weder Wäsche noch Trocknen, auch nicht über das Ausmustern', () => {
   const { d, ids, status } = mitSchlaeuchen(4);
   b.schlauchpflege(d, { schritt: 'schmutzig', ids: ids.slice(0, 3) }, 'T');
-  b.schlauchpflege(d, { schritt: 'gewaschen', ids: [ids[1]], datum: heute(), pruefer: 'P' }, 'T');
+  b.schlauchpflege(d, { schritt: 'gewaschen', ids: [ids[1]], druck: 12, datum: heute(), pruefer: 'P' }, 'T');
   b.mustereAus(d, { ids: [ids[2]] }, 'T');
   for (const artikelId of [ids[0], ids[1], ids[3]]) b.meldeMangel(d, { artikelId, beschreibung: 'Kupplung' }, 'T');
   assert.deepEqual(status(), ['defekt', 'defekt', 'ausgemustert', 'defekt']);
@@ -121,7 +121,7 @@ test('Durchgefallenes Gerät geht erst nach bestandener Prüfung wieder in Diens
   assert.equal(a.status, 'defekt', 'eine Prüfung von vorher zählt nicht');
   const gut = pruefe(true);
   assert.equal(a.status, 'einsatzbereit');
-  b.loeschePruefung(d, gut.id, 'T');
+  b.stornierePruefung(d, gut.id, { grund: 'Tippfehler' }, 'T');
   assert.equal(a.status, 'defekt', 'ohne die Nachprüfung muss es wieder heraus');
   // Erst geprüft, dann den Mangel abgehakt, geht genauso.
   pruefe(false);
@@ -131,15 +131,15 @@ test('Durchgefallenes Gerät geht erst nach bestandener Prüfung wieder in Diens
   assert.equal(a.status, 'einsatzbereit');
 });
 
-test('Falsch eingetragene Prüfung löschen räumt Mangel und Status mit auf, fremde Mängel nicht', () => {
+test('Falsch eingetragene Prüfung stornieren räumt Mangel und Status mit auf, fremde Mängel nicht', () => {
   const { d, a, pruefe } = mitGeraet();
-  b.loeschePruefung(d, pruefe(false).id, 'T');
+  b.stornierePruefung(d, pruefe(false).id, { grund: 'Tippfehler' }, 'T');
   assert.deepEqual([a.status, d.maengel[0].behobenAm, d.maengel.length], ['einsatzbereit', heute(), 1]);
   // Eintrag aus einer Version, die den Zusammenhang noch nicht gespeichert hat.
   const alt = pruefe(false);
   d.maengel.at(-1)!.pruefungId = null;
   b.meldeMangel(d, { artikelId: a.id, beschreibung: 'Beule' }, 'T');
-  b.loeschePruefung(d, alt.id, 'T');
+  b.stornierePruefung(d, alt.id, { grund: 'Tippfehler' }, 'T');
   assert.deepEqual([a.status, d.maengel.filter(m => !m.behobenAm).map(m => m.beschreibung)], ['defekt', ['Beule']]);
 });
 
@@ -151,15 +151,98 @@ test('Fällt die Prüfung ganz weg, bleibt nichts für immer defekt', () => {
   assert.equal(a.status, 'einsatzbereit');
 });
 
+test('Storniertes bleibt stehen, zählt aber nirgends', () => {
+  const { d, k, art, a, pruefe } = mitGeraet();
+  const vorher = letztePruefung(a, art.id, d.pruefungen);
+  const p = pruefe(true);
+  assert.equal(letztePruefung(a, art.id, d.pruefungen), heute());
+  assert.throws(() => b.stornierePruefung(d, p.id, {}, 'T'), /Grund fehlt/);
+  b.stornierePruefung(d, p.id, { grund: 'Falsches Gerät' }, 'Kim', 'ha:kim');
+  assert.equal(letztePruefung(a, art.id, d.pruefungen), vorher);
+  assert.deepEqual([d.pruefungen.length, p.storniert!.grund, p.storniert!.von], [1, 'Falsches Gerät', { konto: 'ha:kim', name: 'Kim' }]);
+  assert.throws(() => b.stornierePruefung(d, p.id, { grund: 'x' }, 'T'), /schon storniert/);
+  assert.throws(() => b.aenderePruefung(d, p.id, { datum: heute(), pruefer: 'Z', grund: 'x' }, 'T'), /schon storniert/);
+  // Eine stornierte durchgefallene hält nichts mehr auf.
+  assert.equal(faelligkeiten(a, k, d.pruefungen, heute())[0].nachpruefung, false);
+  assert.deepEqual(b.pruefeDaten(JSON.parse(JSON.stringify(d))), d);
+});
+
+test('Berichtigen behält jede frühere Fassung', () => {
+  const { d, a, pruefe } = mitGeraet();
+  const p = pruefe(true);
+  assert.throws(() => b.aenderePruefung(d, p.id, { datum: p.datum, pruefer: 'Q' }, 'T'), /Grund fehlt/);
+  b.aenderePruefung(d, p.id, { datum: p.datum, pruefer: 'P' }, 'T');
+  assert.equal(p.fassungen.length, 0, 'ohne Änderung keine Fassung und kein Grund nötig');
+  b.aenderePruefung(d, p.id, { datum: p.datum, pruefer: 'Q', grund: 'Name' }, 'T');
+  b.aenderePruefung(d, p.id, { datum: plusTage(heute(), -60), pruefer: 'Q', prueferFirma: 'Prüf GmbH', grund: 'Datum' }, 'T');
+  assert.deepEqual(p.fassungen.map(f => [f.grund, f.alt]), [['Name', { pruefer: 'P' }], ['Datum', { datum: heute(), prueferFirma: '' }]]);
+  const m = b.meldeMangel(d, { artikelId: a.id, beschreibung: 'Bäule' }, 'T');
+  assert.throws(() => b.aendereMangel(d, m.id, { beschreibung: 'Beule' }, 'T'), /Grund fehlt/);
+  b.aendereMangel(d, m.id, { beschreibung: 'Beule', grund: 'Tippfehler' }, 'T');
+  assert.deepEqual(m.fassungen[0].alt, { beschreibung: 'Bäule' });
+  assert.deepEqual(b.pruefeDaten(JSON.parse(JSON.stringify(d))), d);
+});
+
+test('Eingetragen von und am setzt das Programm, Nachträge brauchen einen Grund', () => {
+  const { d, art, a, pruefe } = mitGeraet();
+  const auftrag = { auftraege: [{ artikelId: a.id, pruefartId: art.id }], bestanden: true, pruefer: 'Extern', prueferKonto: 'ha:x', eingetragenAm: '2000-01-01T00:00:00Z', eingetragenVon: { konto: 'ha:x', name: 'X' } };
+  assert.equal(pruefe(true, plusTage(heute(), -14)).nachtragGrund, '');
+  assert.throws(() => pruefe(true, plusTage(heute(), -15)), /mehr als 14 Tage zurück/);
+  const [p] = b.pruefe(d, { ...auftrag, datum: plusTage(heute(), -400), nachtragGrund: 'von Papier übertragen', prueferFirma: 'Prüf GmbH' }, 'Kim', 'ha:kim');
+  assert.deepEqual([p.eingetragenVon, p.eingetragenAm!.slice(0, 4) !== '2000', p.nachtragGrund], [{ konto: 'ha:kim', name: 'Kim' }, true, 'von Papier übertragen']);
+  assert.equal(p.prueferKonto, '', 'mit Firma ist es niemand aus der eigenen Wehr');
+  assert.equal(p.grundlage, 'DGUV Grundsatz 305-002');
+  assert.equal(b.pruefe(d, { ...auftrag, datum: heute() }, 'Kim')[0].prueferKonto, 'ha:x');
+});
+
+test('Bestandene Druckprüfung nur mit Prüfdruck', () => {
+  const { d, ids } = mitSchlaeuchen(2);
+  b.schlauchpflege(d, { schritt: 'schmutzig', ids }, 'T');
+  assert.throws(() => b.schlauchpflege(structuredClone(d), { schritt: 'gewaschen', ids, datum: heute() }, 'T'), /Prüfdruck/);
+  b.schlauchpflege(d, { schritt: 'gewaschen', ids, durchgefallen: ids, datum: heute() }, 'T');
+  assert.equal(d.pruefungen.length, 2, 'ein geplatzter Schlauch hat keinen');
+});
+
+test('Löschen geht nur, solange es nichts nachzuweisen gibt', () => {
+  const { d, a, pruefe } = mitGeraet();
+  const kopie = () => structuredClone(d);
+  const mitAusgabe = kopie();
+  b.gebeAus(mitAusgabe, { ids: [a.id], an: 'Kim' }, 'T');
+  b.nimmZurueck(mitAusgabe, { ids: [a.id] }, 'T');
+  assert.throws(() => b.loescheArtikel(mitAusgabe, a.id), /Ausgabe/);
+  const mitMangel = kopie();
+  b.meldeMangel(mitMangel, { artikelId: a.id, beschreibung: 'Riss' }, 'T');
+  assert.throws(() => b.loescheArtikel(mitMangel, a.id), /Mängel/);
+  const ohne = kopie();
+  b.loescheArtikel(ohne, a.id);
+  assert.equal(ohne.artikel.length, 0);
+  b.stornierePruefung(d, pruefe(true).id, { grund: 'x' }, 'T');
+  assert.throws(() => b.loescheArtikel(d, a.id), /Prüfungen/, 'auch storniert ist ein Nachweis');
+});
+
+test('Ein Bestand aus 1.13.0 lädt, ohne dass sich etwas daran ändert', () => {
+  const { d, a, pruefe } = mitGeraet();
+  pruefe(false);
+  const alt = JSON.parse(JSON.stringify(d));
+  for (const p of alt.pruefungen) for (const f of ['prueferKonto', 'prueferFirma', 'grundlage', 'eingetragenAm', 'eingetragenVon', 'nachtragGrund', 'storniert', 'fassungen']) delete p[f];
+  for (const m of alt.maengel) for (const f of ['bildSummen', 'ausgeblendet', 'eingetragenAm', 'eingetragenVon', 'behobenEingetragenVon', 'fassungen']) delete m[f];
+  for (const k of alt.kategorien) for (const p of k.pruefarten) delete p.grundlage;
+  const neu = b.pruefeDaten(alt);
+  assert.deepEqual(artikelAnsichten(neu, heute()), artikelAnsichten(d, heute()));
+  assert.deepEqual([neu.pruefungen[0].eingetragenAm, neu.pruefungen[0].grundlage, neu.maengel[0].eingetragenVon], [null, '', null], 'nichts dazuerfunden');
+  assert.deepEqual(['Druckprüfung', 'Hauptuntersuchung', 'Elektrische Prüfung'].map(n => neu.kategorien.flatMap(k => k.pruefarten).find(p => p.name === n)!.grundlage), ['DGUV Grundsatz 305-002', '', '']);
+  assert.equal(neu.artikel[0].id, a.id);
+});
+
 test('Berichtigen: Prüfung, Mangel und Reservierung', () => {
   const { d, a, pruefe } = mitGeraet();
   const p = pruefe(true);
-  b.aenderePruefung(d, p.id, { datum: plusTage(heute(), -3), pruefer: 'Q', druck: null, bemerkung: 'neu', bestanden: false }, 'T');
+  b.aenderePruefung(d, p.id, { datum: plusTage(heute(), -3), pruefer: 'Q', druck: null, bemerkung: 'neu', bestanden: false, grund: 'Tippfehler' }, 'T');
   assert.deepEqual([p.datum, p.pruefer, p.bemerkung, p.bestanden], [plusTage(heute(), -3), 'Q', 'neu', true]);
   assert.match(d.verlauf.at(-1)!.text, /Prüfer Q statt P/);
   assert.throws(() => b.aenderePruefung(d, p.id, { datum: plusTage(heute(), 1), pruefer: 'Q' }, 'T'), /Zukunft/);
   const m = b.meldeMangel(d, { artikelId: a.id, beschreibung: 'Bäule' }, 'T');
-  b.aendereMangel(d, m.id, { beschreibung: 'Beule', massnahme: 'egal' }, 'T');
+  b.aendereMangel(d, m.id, { beschreibung: 'Beule', massnahme: 'egal', grund: 'Tippfehler' }, 'T');
   assert.deepEqual([m.beschreibung, m.massnahme], ['Beule', '']);
   assert.match(d.verlauf.at(-1)!.text, /Bäule/);
 
@@ -241,7 +324,7 @@ test('Ausgeben abgeschaltet: nichts Neues, Ausgegebenes kommt zurück, alte Date
 test('Schlauchpflege: Schritte lassen sich nicht überspringen', () => {
   const { d, ids } = mitSchlaeuchen(1);
   assert.throws(() => b.schlauchpflege(d, { schritt: 'einlagern', ids }, 'T'), /passt nicht/);
-  assert.throws(() => b.schlauchpflege(d, { schritt: 'gewaschen', ids, datum: heute() }, 'T'), /passt nicht/);
+  assert.throws(() => b.schlauchpflege(d, { schritt: 'gewaschen', ids, druck: 12, datum: heute() }, 'T'), /passt nicht/);
 });
 
 test('Durchgefallener Schlauch wird auch ohne passende Prüfart defekt', () => {
@@ -392,9 +475,9 @@ test('Fristen je Gerät: eigener Abstand, eigener Termin, zusätzliche Prüfunge
   assert.equal(frist(eins.id, fest.name).nachpruefung, true, 'nicht bestanden geht dem Termin vor');
   const p = pruefe(true);
   assert.deepEqual([frist(eins.id, fest.name).vonHand, frist(eins.id, fest.name).dringlichkeit], [false, 'ok']);
-  b.loeschePruefung(d, p.id, 'T');
+  b.stornierePruefung(d, p.id, { grund: 'Tippfehler' }, 'T');
   assert.equal(frist(eins.id, fest.name).nachpruefung, true);
-  b.loeschePruefung(d, n.id, 'T');
+  b.stornierePruefung(d, n.id, { grund: 'Tippfehler' }, 'T');
   assert.equal(frist(eins.id, fest.name).naechste, plusTage(heute(), 10));
 
   // Eigene Prüfung eintragen; mit der ID an einem anderen Gerät geht das nicht.

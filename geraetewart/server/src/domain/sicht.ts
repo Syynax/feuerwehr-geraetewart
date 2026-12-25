@@ -1,4 +1,4 @@
-import type { Artikel, Daten, Stand } from '../typen';
+import type { Artikel, Daten, Fassung, Konto, Stand } from '../typen';
 import { artikelAnsichten, kennzahlen } from './fristen';
 import { stufe, type Bereich, type Ich } from './rechte';
 
@@ -7,6 +7,10 @@ export function stufeBei(d: Daten, ich: Ich, bereich: Bereich, a: Pick<Artikel, 
   const k = a && d.kategorien.find(x => x.id === a.kategorieId);
   return k ? stufe(ich, bereich, k) : 0;
 }
+
+/** Der Name genügt zum Lesen. Das Konto dahinter geht nur Administratoren etwas an, im Protokoll. */
+const ohneKonto = <T extends Konto | null>(k: T): T => (k && { konto: '', name: k.name }) as T;
+const fassungen = (x: { fassungen: Fassung[] }): Fassung[] => x.fassungen.map(f => ({ ...f, von: ohneKonto(f.von) }));
 
 /** Alles für die Oberfläche – aber nur, was diese Person sehen darf. */
 export function sichtbarerStand(d: Daten, ich: Ich, schluessel: string, stichtag: string): Omit<Stand, 'sharepoint' | 'rechteAktiv'> {
@@ -29,6 +33,7 @@ export function sichtbarerStand(d: Daten, ich: Ich, schluessel: string, stichtag
   const bis = (b: Bereich, n: number) => new Set(artikel.filter(a => bei(a, b) >= n).map(a => a.id));
   const mitPruefbuch = bis('pruefungen', 2);
   const mitMaengeln = bis('maengel', 1);
+  const mitAusgeblendeten = bis('maengel', 3);
   const mitPflege = bis('pflege', 1);
   const material = hat('material', 1) ? d.material.map(m => (hat('material', 3) ? m : { ...m, buchungen: [] })) : [];
   const reservierungen = hat('kalender', 1)
@@ -45,8 +50,14 @@ export function sichtbarerStand(d: Daten, ich: Ich, schluessel: string, stichtag
     kategorien: d.kategorien.filter(k => hat('einstellungen', 1) || stufe(ich, 'bestand', k) >= 1),
     standorte: d.standorte.filter(s => allePlaetze || plaetze.has(s.id)),
     artikel,
-    maengel: d.maengel.filter(m => mitMaengeln.has(m.artikelId)),
-    pruefungen: d.pruefungen.filter(p => mitPruefbuch.has(p.artikelId)),
+    maengel: d.maengel.filter(m => mitMaengeln.has(m.artikelId)).map(m => ({
+      ...m, eingetragenVon: ohneKonto(m.eingetragenVon), behobenEingetragenVon: ohneKonto(m.behobenEingetragenVon), fassungen: fassungen(m),
+      ausgeblendet: mitAusgeblendeten.has(m.artikelId) ? m.ausgeblendet.map(b => ({ ...b, von: ohneKonto(b.von) })) : [],
+    })),
+    pruefungen: d.pruefungen.filter(p => mitPruefbuch.has(p.artikelId)).map(p => ({
+      ...p, prueferKonto: '', eingetragenVon: ohneKonto(p.eingetragenVon), fassungen: fassungen(p),
+      storniert: p.storniert && { ...p.storniert, von: ohneKonto(p.storniert.von) },
+    })),
     material,
     reservierungen,
     gruppen: hat('einstellungen', 1) ? d.gruppen : [],

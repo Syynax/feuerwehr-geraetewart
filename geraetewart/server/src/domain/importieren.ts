@@ -14,7 +14,9 @@ const pruefSchluessel = (p: Pruefart) => `${code(p.name)}|${p.intervallMonate}`;
 const gleichePruefungen = (a: Kategorie, b: Kategorie) =>
   a.pruefarten.map(pruefSchluessel).sort().join('\n') === b.pruefarten.map(pruefSchluessel).sort().join('\n');
 
-export function importiere(d: Daten, eingabe: unknown, wer: string): Importergebnis {
+const NACHTRAG = 'Aus einer Datei importiert';
+
+export function importiere(d: Daten, eingabe: unknown, wer: string, konto = ''): Importergebnis {
   const quelle = pruefeDaten(eingabe);
   const neueId = () => d.naechsteId++;
   const ergebnis: Importergebnis = { neu: 0, vorhanden: 0, kategorienNeu: [], kategorienAngepasst: [], standorte: [], material: 0 };
@@ -101,10 +103,12 @@ export function importiere(d: Daten, eingabe: unknown, wer: string): Importergeb
     if (!neu) continue;
     pruefungIds.set(p.id, neu.id);
     // Prüfungen zu einer inzwischen gelöschten Prüfart bleiben als Historie lesbar.
-    d.pruefungen.push({ ...neu, pruefartId: pruefartIds.get(p.pruefartId) ?? neueId() });
+    // Was die Datei über das Eintragen sagt, hat hier niemand geprüft.
+    d.pruefungen.push({ ...neu, pruefartId: pruefartIds.get(p.pruefartId) ?? neueId(), prueferKonto: '', eingetragenAm: zeit, eingetragenVon: { konto, name: wer }, nachtragGrund: NACHTRAG });
   }
-  const bilder = new Set(d.maengel.flatMap(m => m.bilder));
-  d.maengel.push(...uebertrage(quelle.maengel).map(m => ({ ...m, bilder: m.bilder.filter(b => !bilder.has(b)), pruefungId: pruefungIds.get(m.pruefungId ?? 0) ?? null })));
+  const bilder = new Set(d.maengel.flatMap(m => [...m.bilder, ...m.ausgeblendet.map(b => b.bild)]));
+  d.maengel.push(...uebertrage(quelle.maengel).map(m => ({ ...m, bilder: m.bilder.filter(b => !bilder.has(b)), ausgeblendet: m.ausgeblendet.filter(b => !bilder.has(b.bild)),
+    eingetragenAm: zeit, eingetragenVon: { konto, name: wer }, pruefungId: pruefungIds.get(m.pruefungId ?? 0) ?? null })));
   d.verlauf.push(...uebertrage(quelle.verlauf));
   for (const id of artikelIds.values()) d.verlauf.push({ id: neueId(), artikelId: id, zeit, wer, text: 'Importiert' });
   d.material.push(...material.map(m => ({ ...m, id: neueId(), standortId: standort(m.standortId) })));

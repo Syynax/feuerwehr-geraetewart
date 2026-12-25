@@ -9,7 +9,7 @@ import type { Ereignis } from '../typen';
 import { Dialog, Formular, Frist, Icon, Knopf, StatusMarke } from '../ui';
 import { ArtikelFormular, AusgebenFormular, AusmusternFormular, UmlagernFormular } from './artikel';
 import { Etiketten } from './Etiketten';
-import { BehebenFormular, MangelAendern, MangelFormular, nochNoetig, PruefFormular, PruefungAendern } from './pruefen';
+import { BehebenFormular, Fassungen, MangelAendern, MangelFormular, nochNoetig, PruefFormular, PruefungAendern, StornoFormular } from './pruefen';
 import { FristenFormular } from './pruefplan';
 
 /** Geräteakte: alles zu einem Artikel an einer Stelle. */
@@ -67,7 +67,7 @@ export function Akte({ artikelId }: { artikelId: number }) {
         {maengel.map(m => (
           <div key={m.id} className="hinweis rot">
             <Icon name="wrench" />
-            <div><strong>{m.beschreibung}</strong><br /><small>{datumDe(m.gemeldetAm)}, {m.gemeldetVon}</small><MangelBilder mangel={m} /></div>
+            <div><strong>{m.beschreibung}</strong><br /><small>{datumDe(m.gemeldetAm)}, {m.gemeldetVon}</small><MangelBilder mangel={m} /><Fassungen fassungen={m.fassungen} /></div>
             {m.bilder.length === 0 && darf('maengel', 2, a) && <Knopf icon="camera" art="flach" aria-label="Bild hinzufügen" onClick={() => oeffne(<BilderDialog mangelId={m.id} />)} />}
             {darf('maengel', 3, a) && <Knopf icon="pen" art="flach" aria-label="Mangel berichtigen" onClick={() => oeffne(<MangelAendern mangel={m} />)} />}
             {darf('maengel', 3, a) && <Knopf onClick={() => oeffne(<BehebenFormular mangel={m} artikel={a} />)}>Beheben</Knopf>}
@@ -96,7 +96,7 @@ export function Akte({ artikelId }: { artikelId: number }) {
         <ul className="liste">
           {a.faelligkeiten.map(f => (
             <li key={f.pruefartId}>
-              <div><strong>{f.name}</strong><small>{abstandText(f.intervallMonate)} · zuletzt {datumDe(f.letzte)}{f.vonHand && ' · Termin von Hand gesetzt'}</small></div>
+              <div><strong>{f.name}</strong><small>{abstandText(f.intervallMonate)} · zuletzt {datumDe(f.letzte)}{f.letzte && f.letzte === a.startPruefungen[f.pruefartId] && !pruefungen.some(p => p.pruefartId === f.pruefartId && p.datum === f.letzte && p.bestanden && !p.storniert) && ' (Angabe ohne Prüfbericht)'}{f.vonHand && ' · Termin von Hand gesetzt'}</small></div>
               {(f.intervallMonate > 0 || f.vonHand || f.nachpruefung) && <Frist datum={f.naechste} dringlichkeit={f.dringlichkeit} nachpruefung={f.nachpruefung} />}
             </li>
           ))}
@@ -106,22 +106,22 @@ export function Akte({ artikelId }: { artikelId: number }) {
         {pruefungen.length > 0 && <h3>Prüfungen</h3>}
         <ul className="liste">
           {pruefungen.map(p => (
-            <li key={p.id}>
+            <li key={p.id} className={p.storniert ? 'storniert' : ''}>
               <div>
                 <strong>{datumDe(p.datum)} · {p.pruefart}</strong>
-                <small>{[p.pruefer, p.druck !== null && `${zahlDe(p.druck)} bar`, p.bemerkung].filter(Boolean).join(' · ')}</small>
+                <small>{[p.prueferFirma ? `${p.pruefer}, ${p.prueferFirma}` : p.pruefer, p.druck !== null && `${zahlDe(p.druck)} bar`, p.grundlage && `nach ${p.grundlage}`, p.bemerkung].filter(Boolean).join(' · ')}</small>
+                {p.eingetragenAm && <small>Eingetragen {zeitDe(p.eingetragenAm)} von {p.eingetragenVon?.name}{p.nachtragGrund && `, nachgetragen: ${p.nachtragGrund}`}</small>}
+                {p.storniert && <small className="umbruch">Storniert {zeitDe(p.storniert.am)} von {p.storniert.von.name}, Grund: {p.storniert.grund}</small>}
+                <Fassungen fassungen={p.fassungen} />
                 {p.checkliste.length > 0 && (
                   <details><summary>Checkliste</summary>
                     <ul className="punkte">{p.checkliste.map((c, i) => <li key={i} className={c.ok ? '' : 'rot'}><Icon name={c.ok ? 'check' : 'xmark'} /> {c.punkt}</li>)}</ul>
                   </details>
                 )}
               </div>
-              <span className={`marke ${p.bestanden ? 'gruen' : 'rot'}`}>{p.bestanden ? 'Bestanden' : 'Durchgefallen'}</span>
-              {darf('pruefungen', 4, a) && <Knopf icon="pen" art="flach" aria-label="Prüfung berichtigen" onClick={() => oeffne(<PruefungAendern pruefung={p} artikel={a} />)} />}
-              {darf('pruefungen', 4, a) && <Knopf icon="trash" art="flach" aria-label="Prüfung löschen" onClick={() => oeffne(
-                <Formular titel="Prüfung löschen?" knopf="Löschen" art="gefahr" absenden={() => sende('DELETE', `/pruefungen/${p.id}`, undefined, 'Prüfung gelöscht')}>
-                  <p>{p.pruefart} vom {datumDe(p.datum)}. Die Frist wird neu berechnet, das Löschen steht im Verlauf.{!p.bestanden && ' Der offene Mangel aus dieser Prüfung wird geschlossen.'}</p>
-                </Formular>)} />}
+              {p.storniert ? <span className="marke grau">Storniert</span> : <span className={`marke ${p.bestanden ? 'gruen' : 'rot'}`}>{p.bestanden ? 'Bestanden' : 'Durchgefallen'}</span>}
+              {!p.storniert && darf('pruefungen', 4, a) && <Knopf icon="pen" art="flach" aria-label="Prüfung berichtigen" onClick={() => oeffne(<PruefungAendern pruefung={p} artikel={a} />)} />}
+              {!p.storniert && darf('pruefungen', 4, a) && <Knopf icon="ban" art="flach" aria-label="Prüfung stornieren" onClick={() => oeffne(<StornoFormular pruefung={p} />)} />}
             </li>
           ))}
         </ul>
@@ -136,12 +136,12 @@ export function Akte({ artikelId }: { artikelId: number }) {
           {darf('bestand', 3, a) && (aktiv
             ? <Knopf icon="box-archive" art="flach" onClick={() => oeffne(<AusmusternFormular artikel={[a]} />)}>Ausmustern</Knopf>
             : <Knopf icon="arrow-rotate-left" onClick={() => void tue('POST', `/artikel/${a.id}/reaktivieren`, {}, 'Wieder im Bestand')}>Wieder in Dienst nehmen</Knopf>)}
-          {darf('bestand', 4, a) && <Knopf icon="trash" art="flach" onClick={() => oeffne(
+          {darf('bestand', 4, a) && pruefungen.length === 0 && !a.ausgabe && !stand.maengel.some(m => m.artikelId === a.id) && <Knopf icon="trash" art="flach" onClick={() => oeffne(
             <Formular titel={`${artikelName(a)} endgültig löschen?`} knopf="Endgültig löschen" art="gefahr" absenden={async () => {
               await sende('DELETE', `/artikel/${a.id}`, undefined, `${artikelName(a)} gelöscht`);
               schliesse(); // auch die Akte darunter
             }}>
-              <p>Damit gehen auch alle Prüfungen, Mängel und der Verlauf verloren, nur im Protokoll bleiben sie stehen. Für ausgediente Geräte ist „Ausmustern“ der richtige Weg.</p>
+              <p>Gedacht für falsch Angelegtes. Es geht nur, solange es dazu keine Prüfung, keinen Mangel und keine Ausgabe gibt. Für ausgediente Geräte ist „Ausmustern“ der richtige Weg.</p>
             </Formular>)}>Löschen</Knopf>}
         </div>
       </div>

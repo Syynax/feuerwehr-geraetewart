@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { leererBestand } from '../vorlagen';
-import { legeArtikelAn, loeschePruefung, pruefe, speichereKategorie } from './bestand';
+import { legeArtikelAn, stornierePruefung, pruefe, speichereKategorie } from './bestand';
 import { artikelAnsichten, dringlichkeit, heute, istDatum, plusMonate } from './fristen';
 
 test('Monatsende rutscht nicht in den Folgemonat', () => {
@@ -37,23 +37,23 @@ test('Frist: Startwert, bestandene Prüfung, nicht bestandene Prüfung, Löschen
   const eintrag = { auftraege: [{ artikelId: a.id, pruefartId: kat.pruefarten[0].id }], pruefer: 'P' };
   assert.equal(frist('2026-01-01').naechste, '2026-03-01');
 
-  const [gut] = pruefe(d, { ...eintrag, datum: '2026-02-10', bestanden: true }, 'Test');
+  const [gut] = pruefe(d, { ...eintrag, datum: '2026-02-10', bestanden: true, nachtragGrund: 'Papier' }, 'Test');
   assert.equal(frist('2026-03-01').naechste, '2027-02-10');
 
-  const [schlecht] = pruefe(d, { ...eintrag, datum: '2026-03-10', bestanden: false }, 'Test');
+  const [schlecht] = pruefe(d, { ...eintrag, datum: '2026-03-10', bestanden: false, nachtragGrund: 'Papier' }, 'Test');
   const f = frist('2026-03-10');
   assert.deepEqual([f.letzte, f.naechste, f.dringlichkeit, f.nachpruefung], ['2026-02-10', '2026-03-10', 'ueberfaellig', true], 'durchgefallen verlangt sofort eine neue Prüfung');
 
-  loeschePruefung(d, schlecht.id, 'Test');
+  stornierePruefung(d, schlecht.id, { grund: 'Tippfehler' }, 'Test');
   assert.equal(frist('2026-03-10').naechste, '2027-02-10');
 
-  loeschePruefung(d, gut.id, 'Test');
+  stornierePruefung(d, gut.id, { grund: 'Tippfehler' }, 'Test');
   assert.equal(frist('2026-01-01').naechste, '2026-03-01');
 });
 
 test('Eine nachgetragene ältere Prüfung verschiebt die Frist nicht nach hinten', () => {
   const { d, kat, a, frist } = mitGurt();
-  pruefe(d, { auftraege: [{ artikelId: a.id, pruefartId: kat.pruefarten[0].id }], datum: '2024-05-01', bestanden: true }, 'Test');
+  pruefe(d, { auftraege: [{ artikelId: a.id, pruefartId: kat.pruefarten[0].id }], datum: '2024-05-01', bestanden: true, nachtragGrund: 'Papier' }, 'Test');
   assert.equal(frist('2026-01-01').letzte, '2025-03-01');
 });
 

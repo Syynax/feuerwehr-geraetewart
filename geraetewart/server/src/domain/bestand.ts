@@ -1,13 +1,13 @@
 import {
   STATUS,
-  type Artikel, type ArtikelArt, type Daten, type Kategorie, type Mangel, type Material, type Pruefart, type Pruefung,
+  type Artikel, type ArtikelArt, type Daten, type Fassung, type Kategorie, type Konto, type Mangel, type Material, type Pruefart, type Pruefung,
   type Reservierung, type Standort, type Status,
 } from '../typen';
 import {
   Eingabefehler, auswahl, datum, ganzzahl, id, idListe, janein, liste, objekt, oderNull, text, zahl, zeitpunkt, type Roh,
 } from './eingabe';
 import { benachrichtigungFelder, gruppeFelder } from './benachrichtigung';
-import { artikelName, dienstStatus, durchgefallenAm, heute, letztePruefung, pruefartenVon } from './fristen';
+import { NACHTRAG_TAGE, artikelName, brauchtDruck, dienstStatus, durchgefallenAm, heute, istNachtrag, letztePruefung, pruefartenVon } from './fristen';
 import { BILDER_JE_MANGEL, BILD_ID } from './bildregeln';
 import { barcodesVon, mitPraefix, naechsteNummer } from './nummern';
 import { pruefeRechte } from './rollen';
@@ -20,6 +20,7 @@ import { pruefeRechte } from './rollen';
  */
 
 const neueId = (d: Daten): number => d.naechsteId++;
+const jetzt = (): string => new Date().toISOString();
 
 function finde<T extends { id: number }>(menge: T[], gesucht: number, name: string): T {
   const treffer = menge.find(e => e.id === gesucht);
@@ -114,6 +115,8 @@ function pruefartFelder(d: Daten, p: Roh, bekannt: Pruefart[]): Pruefart {
     name: text(p.name, 'Name der Prüfung', { pflicht: true, max: 80 }),
     intervallMonate: ganzzahl(p.intervallMonate, 'Prüfabstand (Monate)', 0, 240),
     checkliste: liste(p.checkliste ?? [], 'Checkliste').map(x => text(x, 'Prüfpunkt', { max: 200 })).filter(Boolean),
+    // Eine Seite von vor dem Update schickt das nicht mit.
+    grundlage: p.grundlage === undefined ? bekannt.find(b => b.id === pid)?.grundlage ?? '' : text(p.grundlage, 'Prüfgrundlage', { max: 120 }),
   };
 }
 
@@ -167,6 +170,7 @@ function planAenderungen(vorher: Pruefplan, nachher: Pruefplan, kategorie: Kateg
         a.name !== p.name && `${a.name} heißt jetzt ${p.name}`,
         a.intervallMonate !== p.intervallMonate && `${p.name} ${abstand(p.intervallMonate)} statt ${abstand(a.intervallMonate)}`,
         a.checkliste.join('\n') !== p.checkliste.join('\n') && `${p.name}: Checkliste`,
+        a.grundlage !== p.grundlage && `${p.name}: Grundlage ${p.grundlage || 'leer'} statt ${a.grundlage || 'leer'}`,
         vorher.startPruefungen[p.id] !== nachher.startPruefungen[p.id] && `${p.name}: zuletzt geprüft ${tagDe(nachher.startPruefungen[p.id])}`,
         vorher.fristen[p.id]?.termin?.am !== termin && `${p.name}: ${termin ? `nächster Termin ${tagDe(termin)}` : 'Termin wieder berechnet'}`,
       ].filter(x => x !== false);
@@ -306,12 +310,13 @@ export function entferneBarcode(d: Daten, artikelId: number, eingabe: unknown, w
   protokolliere(d, a.id, wer, `Barcode entfernt: ${barcode}`);
 }
 
-/** Löscht samt Historie – gedacht für Tippfehler. Für Altes gibt es "Ausmustern". */
+/** Nur für Tippfehler: Sobald es Nachweise gibt, bleibt der Artikel und lässt sich nur ausmustern. */
 export function loescheArtikel(d: Daten, artikelId: number): void {
-  findeArtikel(d, artikelId);
+  const a = findeArtikel(d, artikelId);
+  const grund = d.pruefungen.some(p => p.artikelId === artikelId) ? 'Prüfungen' : d.maengel.some(m => m.artikelId === artikelId) ? 'Mängel'
+    : a.ausgabe || d.verlauf.some(v => v.artikelId === artikelId && v.text.startsWith('Ausgegeben an ')) ? 'eine Ausgabe' : null;
+  if (grund) throw new Eingabefehler(`Zu ${artikelName(d, a)} gibt es ${grund}. Das muss nachweisbar bleiben, deshalb geht hier nur „Ausmustern“.`, 409);
   d.artikel = d.artikel.filter(a => a.id !== artikelId);
-  d.pruefungen = d.pruefungen.filter(p => p.artikelId !== artikelId);
-  d.maengel = d.maengel.filter(m => m.artikelId !== artikelId);
   d.verlauf = d.verlauf.filter(v => v.artikelId !== artikelId);
 }
 
@@ -389,26 +394,43 @@ interface Pruefangaben {
   pruefer: string;
   druck: number | null;
   bemerkung: string;
+  prueferKonto: string;
+  prueferFirma: string;
+  nachtragGrund: string;
 }
 
 function trageEin(
-  d: Daten, a: Artikel, pruefart: Pruefart, p: Pruefangaben, wer: string, checkliste: Pruefung['checkliste'] = [],
+  d: Daten, a: Artikel, pruefart: Pruefart, p: Pruefangaben, { konto, name: wer }: Konto, checkliste: Pruefung['checkliste'] = [],
 ): Pruefung {
-  const eintrag: Pruefung = { id: neueId(d), artikelId: a.id, pruefartId: pruefart.id, pruefart: pruefart.name, ...p, checkliste };
+  if (p.bestanden && p.druck === null && brauchtDruck(kategorieVon(d, a).art, pruefart)) throw new Eingabefehler(`Bei „${pruefart.name}“ bitte den Prüfdruck angeben.`);
+  const eintrag: Pruefung = {
+    id: neueId(d), artikelId: a.id, pruefartId: pruefart.id, pruefart: pruefart.name, ...p, checkliste, grundlage: pruefart.grundlage,
+    eingetragenAm: jetzt(), eingetragenVon: { konto, name: wer }, storniert: null, fassungen: [],
+  };
   d.pruefungen.push(eintrag);
-  protokolliere(d, a.id, wer, `${pruefart.name}: ${p.bestanden ? 'bestanden' : 'NICHT bestanden'} (Prüfer: ${p.pruefer})`);
+  protokolliere(d, a.id, wer, `${pruefart.name}: ${p.bestanden ? 'bestanden' : 'NICHT bestanden'} (Prüfer: ${p.pruefer}${p.prueferFirma ? `, ${p.prueferFirma}` : ''})${p.nachtragGrund ? ` – nachgetragen: ${p.nachtragGrund}` : ''}`);
   if (!p.bestanden) {
     const gruende = [...checkliste.filter(c => !c.ok).map(c => c.punkt), p.bemerkung].filter(Boolean).join('; ');
-    meldeMangelAn(d, a, `${pruefart.name} nicht bestanden${gruende ? `: ${gruende}` : ''}`, p.pruefer, p.datum, eintrag.id);
+    meldeMangelAn(d, a, `${pruefart.name} nicht bestanden${gruende ? `: ${gruende}` : ''}`, p.pruefer, p.datum, { konto, name: wer }, eintrag.id);
   } else {
     gebeFrei(d, a);
   }
   return eintrag;
 }
 
-function pruefangaben(roh: Roh, wer: string): Pruefangaben {
+/** `alt`: Beim Berichtigen braucht nur ein neues, altes Datum den Grund für den Nachtrag; dort nennt ihn die Berichtigung. */
+function pruefangaben(roh: Roh, wer: string, alt?: Pruefung): Pruefangaben {
+  const tag = nichtInZukunft(datum(roh.datum, 'Prüfdatum'), 'Das Prüfdatum');
+  const nachtragGrund = alt ? alt.nachtragGrund : istNachtrag(tag, heute()) ? text(roh.nachtragGrund, 'Grund', { max: 300 }) : '';
+  if (!alt && istNachtrag(tag, heute()) && !nachtragGrund) {
+    throw new Eingabefehler(`Das Prüfdatum liegt mehr als ${NACHTRAG_TAGE} Tage zurück. Bitte angeben, warum erst jetzt eingetragen wird, z. B. „von Papier übertragen“.`);
+  }
+  const prueferFirma = text(roh.prueferFirma ?? alt?.prueferFirma, 'Firma', { max: 120 });
   return {
-    datum: nichtInZukunft(datum(roh.datum, 'Prüfdatum'), 'Das Prüfdatum'),
+    datum: tag,
+    nachtragGrund,
+    prueferFirma,
+    prueferKonto: prueferFirma ? '' : text(roh.prueferKonto ?? (alt && alt.pruefer === roh.pruefer ? alt.prueferKonto : ''), 'Konto', { max: 200 }),
     bestanden: janein(roh.bestanden, 'Ergebnis'),
     pruefer: text(roh.pruefer, 'Prüfer', { max: 80 }) || wer,
     druck: oderNull(roh.druck, w => zahl(w, 'Prüfdruck', 0, 100)),
@@ -433,7 +455,7 @@ function pruefeCheckliste(p: Pruefart, roh: Roh, bestanden: boolean): Pruefung['
  * Trägt eine Prüfung mit gemeinsamen Angaben für mehrere Artikel ein.
  * `auftraege` nennt genau, welcher Artikel nach welcher Prüfart geprüft wurde.
  */
-export function pruefe(d: Daten, eingabe: unknown, wer: string): Pruefung[] {
+export function pruefe(d: Daten, eingabe: unknown, wer: string, konto = ''): Pruefung[] {
   const roh = objekt(eingabe);
   const angaben = pruefangaben(roh, wer);
   const checklisten = objekt(roh.checklisten ?? {}, 'Checklisten');
@@ -442,7 +464,7 @@ export function pruefe(d: Daten, eingabe: unknown, wer: string): Pruefung[] {
   return auftraege.map(auftrag => {
     const a = aktiv(d, findeArtikel(d, id(auftrag.artikelId, 'Artikel')));
     const p = finde(pruefartenVon(a, kategorieVon(d, a)), id(auftrag.pruefartId, 'Prüfart'), 'Diese Prüfart');
-    return trageEin(d, a, p, angaben, wer, pruefeCheckliste(p, checklisten, angaben.bestanden));
+    return trageEin(d, a, p, angaben, { konto, name: wer }, pruefeCheckliste(p, checklisten, angaben.bestanden));
   });
 }
 
@@ -462,29 +484,47 @@ function mitKorrektur(d: Daten, a: Artikel, aktion: () => void): void {
   }
 }
 
-/** Versehentlich eingetragene Prüfung entfernen, samt dem Mangel daraus; die Frist rechnet sich von selbst neu. */
-export function loeschePruefung(d: Daten, pruefungId: number, wer: string): void {
-  const p = finde(d.pruefungen, pruefungId, 'Diese Prüfung');
+function nichtStorniert(p: Pruefung): Pruefung {
+  if (p.storniert) throw new Eingabefehler('Diese Prüfung ist schon storniert.', 409);
+  return p;
+}
+const pflichtgrund = (roh: Roh): string => text(roh.grund, 'Grund', { pflicht: true, max: 500 });
+
+/** Falsch eingetragen: Die Prüfung bleibt lesbar, zählt aber nicht mehr. Der Mangel daraus schließt sich, die Frist rechnet sich neu. */
+export function stornierePruefung(d: Daten, pruefungId: number, eingabe: unknown, wer: string, konto = ''): void {
+  const p = nichtStorniert(finde(d.pruefungen, pruefungId, 'Diese Prüfung'));
+  const grund = pflichtgrund(objekt(eingabe));
   const a = findeArtikel(d, p.artikelId);
   const mangel = mangelAus(d, p);
-  mitKorrektur(d, a, () => { d.pruefungen = d.pruefungen.filter(e => e.id !== pruefungId); });
-  protokolliere(d, a.id, wer, `Eintrag gelöscht: ${p.pruefart} vom ${p.datum}`);
-  if (mangel) schliesseMangel(d, mangel, wer, 'Die Prüfung war falsch eingetragen');
+  mitKorrektur(d, a, () => { p.storniert = { am: jetzt(), von: { konto, name: wer }, grund }; });
+  protokolliere(d, a.id, wer, `Storniert: ${p.pruefart} vom ${tagDe(p.datum)}, Grund: ${grund}`);
+  if (mangel) schliesseMangel(d, mangel, wer, `Die Prüfung war falsch eingetragen: ${grund}`, '', konto);
 }
 
-/** Tippfehler berichtigen. Das Ergebnis bleibt: Daran hängen Mangel und Status, dafür löscht man den Eintrag. */
-export function aenderePruefung(d: Daten, pruefungId: number, eingabe: unknown, wer: string): void {
-  const p = finde(d.pruefungen, pruefungId, 'Diese Prüfung');
-  const { datum: tag, pruefer, druck, bemerkung } = pruefangaben({ ...objekt(eingabe), bestanden: p.bestanden }, wer);
+/** Legt die bisherigen Angaben als Fassung ab, bevor `neu` gilt. */
+function berichtige<T extends { fassungen: Fassung[] }>(x: T, neu: Partial<T>, von: Konto, grund: string): void {
+  const alt = Object.fromEntries((Object.keys(neu) as (keyof T & string)[]).filter(f => x[f] !== neu[f]).map(f => [f, x[f]])) as Fassung['alt'];
+  x.fassungen.push({ bis: jetzt(), von, grund, alt });
+  Object.assign(x, neu);
+}
+
+/** Tippfehler berichtigen. Das Ergebnis bleibt: Daran hängen Mangel und Status, dafür storniert man den Eintrag. */
+export function aenderePruefung(d: Daten, pruefungId: number, eingabe: unknown, wer: string, konto = ''): void {
+  const p = nichtStorniert(finde(d.pruefungen, pruefungId, 'Diese Prüfung'));
+  const roh = objekt(eingabe);
+  const { datum: tag, pruefer, prueferKonto, prueferFirma, druck, bemerkung } = pruefangaben({ ...roh, bestanden: p.bestanden }, wer, p);
+  if (druck === null && p.druck !== null) throw new Eingabefehler('Der Prüfdruck lässt sich berichtigen, aber nicht entfernen.');
   const geaendert = [
     tag !== p.datum && `Datum ${tagDe(tag)} statt ${tagDe(p.datum)}`,
     pruefer !== p.pruefer && `Prüfer ${pruefer} statt ${p.pruefer || 'leer'}`,
+    prueferFirma !== p.prueferFirma && `Firma ${prueferFirma || 'leer'} statt ${p.prueferFirma || 'leer'}`,
     druck !== p.druck && `Druck ${druck ?? 'leer'} statt ${p.druck ?? 'leer'}`,
     bemerkung !== p.bemerkung && `Bemerkung „${bemerkung}“ statt „${p.bemerkung}“`,
   ].filter(x => x !== false);
   if (geaendert.length === 0) return;
-  mitKorrektur(d, findeArtikel(d, p.artikelId), () => Object.assign(p, { datum: tag, pruefer, druck, bemerkung }));
-  protokolliere(d, p.artikelId, wer, `Eintrag berichtigt, ${p.pruefart}: ${geaendert.join('; ')}`);
+  const grund = pflichtgrund(roh);
+  mitKorrektur(d, findeArtikel(d, p.artikelId), () => berichtige(p, { datum: tag, pruefer, prueferKonto, prueferFirma, druck, bemerkung }, { konto, name: wer }, grund));
+  protokolliere(d, p.artikelId, wer, `Eintrag berichtigt, ${p.pruefart}: ${geaendert.join('; ')}. Grund: ${grund}`);
 }
 
 // --- Schlauchpflege ----------------------------------------------------
@@ -496,7 +536,7 @@ const SCHRITTE = ['schmutzig', 'gewaschen', 'einlagern'] as const;
  * "gewaschen" trägt die Prüfungen ohne feste Frist (Druckprüfung bei jeder
  * Wäsche) gleich mit ein. Schläuche aus `durchgefallen` werden dabei defekt.
  */
-export function schlauchpflege(d: Daten, eingabe: unknown, wer: string): void {
+export function schlauchpflege(d: Daten, eingabe: unknown, wer: string, konto = ''): void {
   const roh = objekt(eingabe);
   const schritt = auswahl(roh.schritt, 'Schritt', SCHRITTE);
   const ids = idListe(roh.ids);
@@ -532,9 +572,9 @@ export function schlauchpflege(d: Daten, eingabe: unknown, wer: string): void {
       if (bestanden) a.status = 'trocknet';
       // Ein durchgefallener Schlauch ohne passende Prüfart muss trotzdem raus.
       const arten = pruefartenVon(a, kategorieVon(d, a)).filter(p => p.intervallMonate === 0);
-      if (arten.length === 0 && !bestanden) meldeMangelAn(d, a, 'Druckprüfung nicht bestanden', angaben.pruefer, angaben.datum);
+      if (arten.length === 0 && !bestanden) meldeMangelAn(d, a, 'Druckprüfung nicht bestanden', angaben.pruefer, angaben.datum, { konto, name: wer });
       for (const p of arten) {
-        trageEin(d, a, p, { ...angaben, bestanden }, wer);
+        trageEin(d, a, p, { ...angaben, bestanden }, { konto, name: wer });
       }
     }
     return;
@@ -581,10 +621,11 @@ function mitFreigabe(d: Daten, artikel: Artikel[], aktion: () => void): void {
   for (const a of wartend) gebeFrei(d, a);
 }
 
-function meldeMangelAn(d: Daten, a: Artikel, beschreibung: string, von: string, am: string, pruefungId: number | null = null): Mangel {
+function meldeMangelAn(d: Daten, a: Artikel, beschreibung: string, von: string, am: string, eingetragenVon: Konto, pruefungId: number | null = null): Mangel {
   const mangel: Mangel = {
     id: neueId(d), artikelId: a.id, beschreibung, gemeldetVon: von, gemeldetAm: am,
-    behobenAm: null, behobenVon: '', massnahme: '', bilder: [], pruefungId,
+    behobenAm: null, behobenVon: '', massnahme: '', bilder: [], bildSummen: {}, ausgeblendet: [], pruefungId,
+    eingetragenAm: jetzt(), eingetragenVon, behobenEingetragenVon: null, fassungen: [],
   };
   d.maengel.push(mangel);
   merkePflege(a);
@@ -594,60 +635,80 @@ function meldeMangelAn(d: Daten, a: Artikel, beschreibung: string, von: string, 
 
 const bilderText = (n: number) => (n === 1 ? 'Ein Bild' : `${n} Bilder`);
 
-/** `bilder`: IDs der schon gespeicherten Dateien. */
-export function meldeMangel(d: Daten, eingabe: unknown, wer: string, bilder: string[] = []): Mangel {
+/** Bild-ID → Prüfsumme der schon gespeicherten Datei. */
+export type NeueBilder = Record<string, string>;
+
+export function meldeMangel(d: Daten, eingabe: unknown, wer: string, bildSummen: NeueBilder = {}, konto = ''): Mangel {
   const roh = objekt(eingabe);
   const a = aktiv(d, findeArtikel(d, id(roh.artikelId, 'Artikel')));
   const beschreibung = text(roh.beschreibung, 'Beschreibung', { pflicht: true, max: 2000 });
   const von = text(roh.gemeldetVon, 'Gemeldet von', { max: 80 }) || wer;
   const einsatzbereitBleiben = oderNull(roh.einsatzbereit, w => janein(w, 'Einsatzbereit')) ?? false;
   const { status, pflegeOffen } = a;
-  const mangel = meldeMangelAn(d, a, beschreibung, von, heute());
+  const mangel = meldeMangelAn(d, a, beschreibung, von, heute(), { konto, name: wer });
+  const bilder = Object.keys(bildSummen);
   // Kleiner Schönheitsfehler: Mangel notieren, Gerät bleibt im Dienst.
   if (einsatzbereitBleiben) Object.assign(a, { status, pflegeOffen });
-  mangel.bilder = bilder;
+  Object.assign(mangel, { bilder, bildSummen });
   protokolliere(d, a.id, wer, `Mangel gemeldet: ${beschreibung}${bilder.length > 0 ? ` (${bilderText(bilder.length)})` : ''}`);
   return mangel;
 }
 
-export function haengeBilderAn(d: Daten, mangelId: number, bilder: string[], wer: string): void {
+export function haengeBilderAn(d: Daten, mangelId: number, bildSummen: NeueBilder, wer: string): void {
+  const bilder = Object.keys(bildSummen);
   const m = finde(d.maengel, mangelId, 'Diesen Mangel');
   if (bilder.length === 0) throw new Eingabefehler('Es ist kein Bild ausgewählt.');
   if (m.bilder.length + bilder.length > BILDER_JE_MANGEL) throw new Eingabefehler(`Höchstens ${BILDER_JE_MANGEL} Bilder je Mangel.`, 409);
   m.bilder.push(...bilder);
+  Object.assign(m.bildSummen, bildSummen);
   protokolliere(d, m.artikelId, wer, `${bilderText(bilder.length)} zum Mangel: ${m.beschreibung}`);
 }
 
-export function entferneBild(d: Daten, bild: string, wer: string): void {
+/** Falsches oder unscharfes Bild. Die Datei bleibt, wer beheben darf, kann es noch ansehen. */
+export function blendeBildAus(d: Daten, bild: string, eingabe: unknown, wer: string, konto = ''): void {
   const m = d.maengel.find(x => x.bilder.includes(bild));
   if (!m) throw new Eingabefehler('Dieses Bild gibt es nicht (mehr).', 404);
+  const grund = pflichtgrund(objekt(eingabe));
   m.bilder = m.bilder.filter(b => b !== bild);
-  protokolliere(d, m.artikelId, wer, `Bild gelöscht, Mangel: ${m.beschreibung}`);
+  m.ausgeblendet.push({ bild, am: jetzt(), von: { konto, name: wer }, grund, entfernt: false });
+  protokolliere(d, m.artikelId, wer, `Bild ausgeblendet: ${grund}. Mangel: ${m.beschreibung}`);
 }
 
-export function behebeMangel(d: Daten, mangelId: number, eingabe: unknown, wer: string): void {
+/** Etwa weil eine Person darauf ist. Der Vermerk mit der Prüfsumme bleibt, die Datei löscht der Aufrufer. */
+export function entferneBild(d: Daten, bild: string, eingabe: unknown, wer: string, konto = ''): void {
+  if (d.maengel.some(x => x.bilder.includes(bild))) blendeBildAus(d, bild, eingabe, wer, konto);
+  const m = d.maengel.find(x => x.ausgeblendet.some(b => b.bild === bild && !b.entfernt));
+  if (!m) throw new Eingabefehler('Dieses Bild gibt es nicht (mehr).', 404);
+  const grund = pflichtgrund(objekt(eingabe));
+  m.ausgeblendet = m.ausgeblendet.map(b => (b.bild === bild ? { bild, am: jetzt(), von: { konto, name: wer }, grund, entfernt: true } : b));
+  protokolliere(d, m.artikelId, wer, `Bild endgültig entfernt: ${grund}. Mangel: ${m.beschreibung}`);
+}
+
+export function behebeMangel(d: Daten, mangelId: number, eingabe: unknown, wer: string, konto = ''): void {
   const roh = objekt(eingabe);
   const m = finde(d.maengel, mangelId, 'Diesen Mangel');
   if (m.behobenAm !== null) throw new Eingabefehler('Dieser Mangel ist schon behoben.', 409);
-  schliesseMangel(d, m, wer, text(roh.massnahme, 'Maßnahme', { max: 2000 }), text(roh.behobenVon, 'Behoben von', { max: 80 }));
+  schliesseMangel(d, m, wer, text(roh.massnahme, 'Maßnahme', { max: 2000 }), text(roh.behobenVon, 'Behoben von', { max: 80 }), konto);
 }
 
-function schliesseMangel(d: Daten, m: Mangel, wer: string, massnahme: string, behobenVon = ''): void {
-  Object.assign(m, { behobenAm: heute(), behobenVon: behobenVon || wer, massnahme });
+function schliesseMangel(d: Daten, m: Mangel, wer: string, massnahme: string, behobenVon: string, konto: string): void {
+  Object.assign(m, { behobenAm: heute(), behobenVon: behobenVon || wer, massnahme, behobenEingetragenVon: { konto, name: wer } });
   const a = findeArtikel(d, m.artikelId);
   protokolliere(d, a.id, wer, `Mangel behoben: ${m.beschreibung}${massnahme ? ` – ${massnahme}` : ''}`);
   gebeFrei(d, a);
 }
 
 /** Beschreibung berichtigen, bei behobenen auch die Maßnahme. */
-export function aendereMangel(d: Daten, mangelId: number, eingabe: unknown, wer: string): void {
+export function aendereMangel(d: Daten, mangelId: number, eingabe: unknown, wer: string, konto = ''): void {
   const roh = objekt(eingabe);
   const m = finde(d.maengel, mangelId, 'Diesen Mangel');
   const beschreibung = text(roh.beschreibung, 'Beschreibung', { pflicht: true, max: 2000 });
   const massnahme = m.behobenAm === null ? m.massnahme : text(roh.massnahme, 'Maßnahme', { max: 2000 });
-  if (beschreibung !== m.beschreibung) protokolliere(d, m.artikelId, wer, `Mangel berichtigt: ${beschreibung} (vorher: ${m.beschreibung})`);
-  if (massnahme !== m.massnahme) protokolliere(d, m.artikelId, wer, `Maßnahme berichtigt: ${massnahme || 'leer'} (vorher: ${m.massnahme || 'leer'})`);
-  Object.assign(m, { beschreibung, massnahme });
+  if (beschreibung === m.beschreibung && massnahme === m.massnahme) return;
+  const grund = pflichtgrund(roh);
+  if (beschreibung !== m.beschreibung) protokolliere(d, m.artikelId, wer, `Mangel berichtigt: ${beschreibung} (vorher: ${m.beschreibung}). Grund: ${grund}`);
+  if (massnahme !== m.massnahme) protokolliere(d, m.artikelId, wer, `Maßnahme berichtigt: ${massnahme || 'leer'} (vorher: ${m.massnahme || 'leer'}). Grund: ${grund}`);
+  berichtige(m, { beschreibung, massnahme }, { konto, name: wer }, grund);
 }
 
 // --- Stammdaten --------------------------------------------------------
@@ -820,6 +881,12 @@ export function loescheReservierung(d: Daten, reservierungId: number): void {
  * baut ihn Feld für Feld neu auf. Unbekannte Felder fallen weg, kaputte
  * Verweise lehnen die ganze Datei ab.
  */
+const GRUNDLAGE = 'DGUV Grundsatz 305-002';
+/** Namen aus der Startausstattung, deren Abstände dem Grundsatz folgen. Elektrik, Feuerlöscher und Fahrzeuge haben eigene Regeln. */
+const MITGELIEFERT = new Set(['Druckprüfung', 'Sicht-, Druck- und Saugprüfung', 'Sicht- und Funktionsprüfung', 'Sicht-, Funktions- und Belastungsprüfung',
+  'Sicht- und Belastungsprüfung', 'Sichtprüfung', 'Funktions- und Belastungsprüfung', 'Prüfung alle 5 Jahre']);
+export const uebernimmGrundlage = (name: string): string => (MITGELIEFERT.has(name) ? GRUNDLAGE : '');
+
 export function pruefeDaten(eingabe: unknown): Daten {
   const roh = objekt(eingabe, 'Datei');
   if (roh.version !== 1) throw new Eingabefehler('Das ist keine Sicherung aus dem Gerätewart.');
@@ -832,10 +899,17 @@ export function pruefeDaten(eingabe: unknown): Daten {
     return n;
   };
   const lang = { max: 5000 };
+  const zeitstempel = (wert: unknown): string => {
+    const zeit = text(wert, 'Zeitpunkt', { pflicht: true });
+    if (Number.isNaN(Date.parse(zeit))) throw new Eingabefehler('Ungültiger Zeitpunkt.');
+    return zeit;
+  };
 
   const pruefart = (x: unknown): Pruefart => {
     const p = objekt(x, 'Prüfung');
     return {
+      // Fehlt bis Version 1.13.0. Nur bei den mitgelieferten Prüfungen ist klar, wonach sie gehen.
+      grundlage: p.grundlage === undefined ? uebernimmGrundlage(text(p.name, 'Prüfung')) : text(p.grundlage, 'Prüfgrundlage'),
       id: eindeutig(p.id),
       name: text(p.name, 'Prüfung', { pflicht: true }),
       intervallMonate: ganzzahl(p.intervallMonate, 'Prüfabstand', 0, 240),
@@ -930,6 +1004,15 @@ export function pruefeDaten(eingabe: unknown): Daten {
     return n;
   };
 
+  // Alles Folgende fehlt bis Version 1.13.0.
+  const konto = (wert: unknown): Konto => { const k = objekt(wert, 'Konto'); return { konto: text(k.konto, 'Konto'), name: text(k.name, 'Name') }; };
+  const fassungen = (wert: unknown): Fassung[] => liste(wert ?? [], 'Fassungen').map(x => {
+    const f = objekt(x, 'Fassung');
+    const alt: Fassung['alt'] = {};
+    for (const [k, v] of Object.entries(objekt(f.alt, 'Fassung'))) alt[text(k, 'Feld')] = typeof v === 'number' || v === null ? v : text(v, 'Fassung', lang);
+    return { bis: zeitstempel(f.bis), von: konto(f.von), grund: text(f.grund, 'Grund', { max: 500 }), alt };
+  });
+
   const pruefungen: Pruefung[] = liste(roh.pruefungen, 'Prüfungen').map(w => {
     const p = objekt(w, 'Prüfung');
     return {
@@ -941,6 +1024,13 @@ export function pruefeDaten(eingabe: unknown): Daten {
         const c = objekt(x, 'Prüfpunkt');
         return { punkt: text(c.punkt, 'Prüfpunkt'), ok: janein(c.ok, 'Prüfpunkt') };
       }),
+      prueferKonto: text(p.prueferKonto, 'Konto'), prueferFirma: text(p.prueferFirma, 'Firma'), grundlage: text(p.grundlage, 'Prüfgrundlage'),
+      eingetragenAm: oderNull(p.eingetragenAm, zeitstempel), eingetragenVon: oderNull(p.eingetragenVon, konto), nachtragGrund: text(p.nachtragGrund, 'Grund', { max: 500 }),
+      storniert: oderNull(p.storniert, x => {
+        const s = objekt(x, 'Storno');
+        return { am: zeitstempel(s.am), von: konto(s.von), grund: text(s.grund, 'Grund', { max: 500 }) };
+      }),
+      fassungen: fassungen(p.fassungen),
     };
   });
   const pruefungIds = new Set(pruefungen.map(p => p.id));
@@ -960,6 +1050,16 @@ export function pruefeDaten(eingabe: unknown): Daten {
       gemeldetAm: datum(m.gemeldetAm, 'Gemeldet am'), behobenAm: oderNull(m.behobenAm, x => datum(x, 'Behoben am')),
       behobenVon: text(m.behobenVon, 'Behoben von'), massnahme: text(m.massnahme, 'Maßnahme', lang),
       bilder: liste(m.bilder ?? [], 'Bilder').map(bildRef),
+      bildSummen: Object.fromEntries(Object.entries(objekt(m.bildSummen ?? {}, 'Bilder')).map(([b, s]) => {
+        if (!BILD_ID.test(b) || !/^[0-9a-f]{64}$/.test(String(s))) throw new Eingabefehler('Die Prüfsumme eines Bildes ist ungültig.');
+        return [b, String(s)];
+      })),
+      ausgeblendet: liste(m.ausgeblendet ?? [], 'Bilder').map(x => {
+        const b = objekt(x, 'Bild');
+        return { bild: bildRef(b.bild), am: zeitstempel(b.am), von: konto(b.von), grund: text(b.grund, 'Grund', { max: 500 }), entfernt: janein(b.entfernt, 'Bild') };
+      }),
+      eingetragenAm: oderNull(m.eingetragenAm, zeitstempel), eingetragenVon: oderNull(m.eingetragenVon, konto),
+      behobenEingetragenVon: oderNull(m.behobenEingetragenVon, konto), fassungen: fassungen(m.fassungen),
       // Fehlt bis Version 1.11.1. Die Prüfung kann inzwischen gelöscht sein.
       pruefungId: oderNull(m.pruefungId, x => (pruefungIds.has(Number(x)) ? id(x) : null)),
     };
@@ -968,11 +1068,6 @@ export function pruefeDaten(eingabe: unknown): Daten {
     const n = id(wert, 'Standort');
     if (!standortIds.has(n)) throw new Eingabefehler(`Ein Eintrag verweist auf den fehlenden Standort ${n}.`);
     return n;
-  };
-  const zeitstempel = (wert: unknown): string => {
-    const zeit = text(wert, 'Zeitpunkt', { pflicht: true });
-    if (Number.isNaN(Date.parse(zeit))) throw new Eingabefehler('Ungültiger Zeitpunkt.');
-    return zeit;
   };
   const material: Material[] = liste(roh.material ?? [], 'Material').map(w => {
     const m = objekt(w, 'Material');

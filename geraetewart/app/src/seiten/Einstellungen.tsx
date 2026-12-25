@@ -195,7 +195,7 @@ function Sicherungsliste({ spieleEin }: { spieleEin: (datei: File) => void }) {
   );
 }
 
-interface PruefartEingabe extends Abstand { schluessel: number; id: number | null; name: string; checkliste: string }
+interface PruefartEingabe extends Abstand { schluessel: number; id: number | null; name: string; checkliste: string; grundlage: string }
 let zaehler = 0;
 
 function KategorieFormular({ kategorie }: { kategorie?: Kategorie }) {
@@ -206,7 +206,7 @@ function KategorieFormular({ kategorie }: { kategorie?: Kategorie }) {
   const [maxAlter, setMaxAlter] = useState(String(kategorie?.maxAlterJahre ?? ''));
   const [geraetewart, setGeraetewart] = useState(kategorie?.pruefungGeraetewart ?? false);
   const [pruefarten, setPruefarten] = useState<PruefartEingabe[]>(() => (kategorie?.pruefarten ?? []).map(p => ({
-    schluessel: zaehler++, id: p.id, name: p.name, ...abstandAus(p.intervallMonate), checkliste: p.checkliste.join('\n'),
+    schluessel: zaehler++, id: p.id, name: p.name, ...abstandAus(p.intervallMonate), checkliste: p.checkliste.join('\n'), grundlage: p.grundlage,
   })));
   const aendere = (schluessel: number, feld: Partial<PruefartEingabe>) =>
     setPruefarten(alt => alt.map(p => (p.schluessel === schluessel ? { ...p, ...feld } : p)));
@@ -215,7 +215,7 @@ function KategorieFormular({ kategorie }: { kategorie?: Kategorie }) {
     <Formular titel={kategorie ? kategorie.name : 'Kategorie anlegen'} knopf="Speichern" breit absenden={() => sende(
       kategorie ? 'PUT' : 'POST', kategorie ? `/kategorien/${kategorie.id}` : '/kategorien', {
         name, art, praefix, maxAlterJahre: zuZahl(maxAlter), pruefungGeraetewart: art === 'schlauch' && geraetewart,
-        pruefarten: pruefarten.map(p => ({ id: p.id, name: p.name, intervallMonate: zuZahl(p.monate), checkliste: p.checkliste.split('\n') })),
+        pruefarten: pruefarten.map(p => ({ id: p.id, name: p.name, intervallMonate: zuZahl(p.monate), checkliste: p.checkliste.split('\n'), grundlage: p.grundlage })),
         vorher: kategorie,
       }, `${name} gespeichert`)}>
       {!kategorie && <Schalter label="Art" wert={art} setze={setArt} optionen={[{ wert: 'geraet', text: 'Gerät' }, { wert: 'schlauch', text: 'Schlauch' }]} />}
@@ -232,12 +232,13 @@ function KategorieFormular({ kategorie }: { kategorie?: Kategorie }) {
           <div className="felder">
             <Feld label="Name der Prüfung" required wert={p.name} setze={w => aendere(p.schluessel, { name: w })} maxLength={80} />
             <AbstandWahl art={art} wert={p} setze={({ monate, frei }) => aendere(p.schluessel, { monate, frei })} />
+            <Feld label="Geprüft nach" wert={p.grundlage} setze={w => aendere(p.schluessel, { grundlage: w })} maxLength={120} hilfe="Steht danach in jeder Prüfung, z. B. DGUV Grundsatz 305-002" />
             <Textfeld label="Checkliste" wert={p.checkliste} setze={w => aendere(p.schluessel, { checkliste: w })} hilfe="Ein Punkt je Zeile. Leer lassen, wenn keine nötig ist." />
           </div>
           <Knopf icon="trash" art="flach" onClick={() => setPruefarten(alt => alt.filter(x => x.schluessel !== p.schluessel))}>Prüfung entfernen</Knopf>
         </div>
       ))}
-      <Knopf icon="plus" onClick={() => setPruefarten(alt => [...alt, { schluessel: zaehler++, id: null, name: '', monate: '12', frei: false, checkliste: '' }])}>Prüfung hinzufügen</Knopf>
+      <Knopf icon="plus" onClick={() => setPruefarten(alt => [...alt, { schluessel: zaehler++, id: null, name: '', monate: '12', frei: false, checkliste: '', grundlage: '' }])}>Prüfung hinzufügen</Knopf>
       {kategorie && <Knopf icon="trash" art="flach" onClick={() => oeffne(
         <Formular titel={`${kategorie.name} löschen?`} knopf="Löschen" art="gefahr" absenden={async () => {
           await sende('DELETE', `/kategorien/${kategorie.id}`, undefined, 'Kategorie gelöscht');

@@ -1,4 +1,4 @@
-import type { Artikel, ArtikelAnsicht, Daten, Dringlichkeit, Faelligkeit, Kategorie, Kennzahlen, Material, Pruefart, Pruefung, Status } from '../typen';
+import type { Artikel, ArtikelAnsicht, ArtikelArt, Daten, Dringlichkeit, Faelligkeit, Kategorie, Kennzahlen, Material, Pruefart, Pruefung, Status } from '../typen';
 
 /** Namen, die mehr als einmal vorkommen. Schläuche heißen fast alle gleich. */
 function mehrfacheNamen(d: Daten): Set<string> {
@@ -59,11 +59,18 @@ export function pruefartenVon(a: Pick<Artikel, 'eigenePruefarten' | 'fristen'>, 
 export const pruefungBeimWaschen = (a: Pick<Artikel, 'eigenePruefarten' | 'fristen'>, kategorie: Kategorie): boolean =>
   pruefartenVon(a, kategorie).some(p => p.intervallMonate === 0);
 
+/** Ohne Prüfdruck ist eine bestandene Druckprüfung nicht nachvollziehbar. */
+export const brauchtDruck = (art: ArtikelArt, p: Pick<Pruefart, 'name'>): boolean => art === 'schlauch' && /druck/i.test(p.name);
+
+/** Älteres gilt als nachgetragen und braucht einen Grund. */
+export const NACHTRAG_TAGE = 14;
+export const istNachtrag = (tag: string, stichtag: string): boolean => tag < plusTage(stichtag, -NACHTRAG_TAGE);
+
 /** Datum der letzten bestandenen Prüfung. Nur eine bestandene setzt die Frist zurück. */
 export function letztePruefung(a: Pick<Artikel, 'id' | 'startPruefungen'>, pruefartId: number, pruefungen: Pruefung[]): string | null {
   let letzte: string | null = a.startPruefungen[pruefartId] ?? null;
   for (const e of pruefungen) {
-    if (e.artikelId === a.id && e.pruefartId === pruefartId && e.bestanden && (letzte === null || e.datum > letzte)) letzte = e.datum;
+    if (e.artikelId === a.id && e.pruefartId === pruefartId && e.bestanden && !e.storniert && (letzte === null || e.datum > letzte)) letzte = e.datum;
   }
   return letzte;
 }
@@ -72,7 +79,7 @@ export function letztePruefung(a: Pick<Artikel, 'id' | 'startPruefungen'>, pruef
 export function durchgefallenAm(a: Pick<Artikel, 'id' | 'startPruefungen'>, pruefartId: number, pruefungen: Pruefung[]): string | null {
   let letzte: Pruefung | null = null;
   for (const e of pruefungen) {
-    if (e.artikelId !== a.id || e.pruefartId !== pruefartId) continue;
+    if (e.artikelId !== a.id || e.pruefartId !== pruefartId || e.storniert) continue;
     if (letzte === null || e.datum > letzte.datum || (e.datum === letzte.datum && e.id > letzte.id)) letzte = e;
   }
   return letzte && !letzte.bestanden && !((a.startPruefungen[pruefartId] ?? '') > letzte.datum) ? letzte.datum : null;
@@ -89,7 +96,7 @@ export function dienstStatus(a: Artikel, kategorie: Kategorie, pruefungen: Pruef
 
 /**
  * Fälligkeiten werden immer frisch aus den Prüfungen berechnet und nirgends
- * gespeichert. Ändert jemand das Intervall oder löscht eine versehentliche
+ * gespeichert. Ändert jemand das Intervall oder storniert eine versehentliche
  * Prüfung, stimmt die Anzeige sofort.
  */
 export function faelligkeiten(
@@ -101,7 +108,7 @@ export function faelligkeiten(
   return pruefartenVon(artikel, kategorie).map(p => {
     const letzte = letztePruefung(artikel, p.id, pruefungen);
     const termin = artikel.fristen[p.id]?.termin;
-    // Wird eine versehentliche Prüfung gelöscht, gilt der gesetzte Termin von selbst wieder.
+    // Wird eine versehentliche Prüfung storniert, gilt der gesetzte Termin von selbst wieder.
     const vonHand = Boolean(termin && (letzte === null || (termin.letzte !== null && letzte <= termin.letzte)));
     const ergebnis = { pruefartId: p.id, name: p.name, letzte, intervallMonate: p.intervallMonate, vonHand, nachpruefung: false };
     const durchgefallen = durchgefallenAm(artikel, p.id, pruefungen);

@@ -1,6 +1,7 @@
 import path from 'path';
 import { liesBild } from './bilder';
 import { DATA_FILE, GRAPH_API, LOGIN_API, SHAREPOINT, type SharepointAngaben } from './config';
+import { alleBilder } from './domain/bildregeln';
 import { Eingabefehler } from './domain/eingabe';
 import { heute } from './domain/fristen';
 import { meldeUploadFehler } from './haNachrichten';
@@ -226,7 +227,7 @@ export function erzeugeSharepoint({ angaben, statusDatei, lade: ladeDaten, melde
       const datei = `${stamm}.json`;
       v = await verbinde(angaben);
       // Zuerst die Bilder: Liegt die Sicherung dort, sind auch alle da, die sie nennt.
-      for (const id of d.maengel.flatMap(m => m.bilder)) {
+      for (const id of d.maengel.flatMap(alleBilder)) {
         const inhalt = bilder.includes(id) ? null : await bild(id);
         if (!inhalt) continue;
         await v.ladeHoch(['Bilder'], `${id}.jpg`, inhalt);
