@@ -1,5 +1,6 @@
-import type { Daten, Importergebnis, Kategorie, Pruefart } from '../typen';
+import type { Artikel, Daten, Importergebnis, Kategorie, Pruefart } from '../typen';
 import { pruefeDaten } from './bestand';
+import { barcodesVon } from './nummern';
 
 /**
  * Übernimmt Artikel aus einer Datei in den laufenden Bestand. Anders als beim
@@ -18,8 +19,9 @@ export function importiere(d: Daten, eingabe: unknown, wer: string): Importergeb
   const neueId = () => d.naechsteId++;
   const ergebnis: Importergebnis = { neu: 0, vorhanden: 0, kategorienNeu: [], kategorienAngepasst: [], standorte: [], material: 0 };
 
-  const vergeben = new Set(d.artikel.flatMap(a => [code(a.nummer), code(a.barcode)]).filter(Boolean));
-  const artikel = quelle.artikel.filter(a => !vergeben.has(code(a.nummer)) && !(a.barcode && vergeben.has(code(a.barcode))));
+  const codes = (a: Artikel) => [a.nummer, ...barcodesVon(a)].map(code);
+  const vergeben = new Set(d.artikel.flatMap(codes));
+  const artikel = quelle.artikel.filter(a => !codes(a).some(c => vergeben.has(c)));
   ergebnis.neu = artikel.length;
   ergebnis.vorhanden = quelle.artikel.length - artikel.length;
   const material = quelle.material.filter(m => !d.material.some(v => code(v.name) === code(m.name)));

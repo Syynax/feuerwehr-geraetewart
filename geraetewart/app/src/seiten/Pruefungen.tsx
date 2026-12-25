@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { barcodesVon } from '../../../server/src/domain/nummern';
 import { AusmusternFormular } from '../dialoge/artikel';
 import { PruefFormular } from '../dialoge/pruefen';
 import { Druck } from '../druck';
@@ -130,7 +131,7 @@ function Pruefbuch() {
         ['Datum', 'Name', stand.nummernZeigen ? 'Nummer' : 'Barcode', 'Prüfung', 'Ergebnis', 'Prüfer', 'Druck (bar)', 'Bemerkung'],
         liste.map(p => {
           const a = artikel.get(p.artikelId)!;
-          return [datumDe(p.datum), a.bezeichnung, stand.nummernZeigen ? a.nummer : a.barcode, p.pruefart, p.bestanden ? 'bestanden' : 'nicht bestanden', p.pruefer, p.druck, p.bemerkung];
+          return [datumDe(p.datum), a.bezeichnung, stand.nummernZeigen ? a.nummer : barcodesVon(a).join(', '), p.pruefart, p.bestanden ? 'bestanden' : 'nicht bestanden', p.pruefer, p.druck, p.bemerkung];
         }))}><span className="nur-breit">Excel-Liste</span></Knopf>
     </div>
     {liste.length === 0 ? <Leer icon="book">Für {jahr} ist nichts eingetragen.</Leer> : <div className="karte tabelle">{tabelle}</div>}

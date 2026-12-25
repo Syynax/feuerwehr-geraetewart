@@ -79,6 +79,9 @@ Unter **Barcodes anlernen** bekommen Geräte und Schläuche ihre vorhandenen Auf
 - **Der Reihe nach:** Standort wählen, erstes Gerät antippen, Aufkleber scannen. Danach ist sofort das nächste Gerät der Liste
   dran. **Vor jedem Scan prüfen, welches Gerät angezeigt wird.** Fehlt eines, auf **Überspringen** tippen.
 
+Ein Gerät darf mehrere Barcodes haben, jeder öffnet dieselbe Akte. Beginnt der Name mit „2x“ (bis „10x“), bleibt das Gerät dran, bis
+so viele Aufkleber gescannt sind. Ein neuer Barcode kommt immer dazu; entfernen geht in der Akte unter **Bearbeiten**.
+
 Ein Barcode gehört immer nur zu einem Gerät, doppelte lehnt das Programm ab. Ein Fehlgriff lässt sich unter „Gerade angelernt“
 zurücknehmen. Anlernen darf, wer den jeweiligen Artikel auch ändern darf.
 

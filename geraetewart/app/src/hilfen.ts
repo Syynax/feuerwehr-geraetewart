@@ -1,3 +1,4 @@
+import { barcodesVon } from '../../server/src/domain/nummern';
 import type { ArtikelAnsicht, Dringlichkeit, Stand, Status } from './typen';
 
 export const datumDe = (d: string | null): string => (d ? d.slice(0, 10).split('-').reverse().join('.') : '–');
@@ -83,7 +84,7 @@ export const ort = (stand: Stand, a: ArtikelAnsicht): string =>
 
 export function passt(stand: Stand, a: ArtikelAnsicht, suche: string): boolean {
   const heu = [
-    a.nummer, a.barcode, a.bezeichnung, a.hersteller, a.seriennummer, a.fach, a.bemerkung, a.ausgabe?.an,
+    a.nummer, ...barcodesVon(a), a.bezeichnung, a.hersteller, a.seriennummer, a.fach, a.bemerkung, a.ausgabe?.an,
     standortName(stand, a.standortId), stand.kategorien.find(k => k.id === a.kategorieId)?.name,
   ].join(' ').toLowerCase();
   return suche.toLowerCase().split(/\s+/).every(wort => heu.includes(wort));
@@ -92,7 +93,7 @@ export function passt(stand: Stand, a: ArtikelAnsicht, suche: string): boolean {
 /** Gescannter oder getippter Code: Nummer und Barcode zählen gleich. */
 export function findeCode(stand: Stand, code: string): ArtikelAnsicht | undefined {
   const c = code.trim().toLowerCase();
-  return c ? stand.artikel.find(a => a.nummer.toLowerCase() === c || a.barcode.toLowerCase() === c) : undefined;
+  return c ? stand.artikel.find(a => [a.nummer, ...barcodesVon(a)].some(x => x.toLowerCase() === c)) : undefined;
 }
 
 export function ladeHerunter(name: string, inhalt: string | string[], typ: string): void {

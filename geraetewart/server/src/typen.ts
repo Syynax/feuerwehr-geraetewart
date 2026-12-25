@@ -44,6 +44,8 @@ export interface Artikel {
   nummer: string;
   bezeichnung: string;
   barcode: string;
+  /** Für Artikel aus mehreren Stücken („2x …“). Leer, solange `barcode` leer ist. */
+  weitereBarcodes: string[];
   hersteller: string;
   seriennummer: string;
   baujahr: number | null;

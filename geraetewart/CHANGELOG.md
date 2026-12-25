@@ -1,5 +1,14 @@
 # Änderungen
 
+## 1.10.0
+
+- **Mehrere Barcodes je Gerät**: Ein Gerät wie „2x Kupplungsschlüssel“ darf mehrere Aufkleber haben, jeder davon öffnet dasselbe
+  Gerät.
+- „Barcodes anlernen“ erkennt „2x“ bis „10x“ am Anfang des Namens und bleibt bei dem Gerät, bis alle Aufkleber gescannt sind.
+  Solche Geräte mit erst einem Barcode stehen deshalb wieder in der Liste.
+- Beim Anlernen kommt ein neuer Barcode jetzt immer dazu und ersetzt keinen mehr. Entfernen geht unter „Bearbeiten“.
+- Hat ein Gerät mehrere Barcodes, druckt „Etikett“ für jeden eins.
+
 ## 1.9.0
 
 - **Bilder am Mangel**: Beim Melden lassen sich bis zu fünf Bilder anhängen, direkt mit der Kamera aufgenommen oder aus den

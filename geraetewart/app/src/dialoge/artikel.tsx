@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { mitPraefix, naechsteNummer } from '../../../server/src/domain/nummern';
+import { barcodesVon, mitPraefix, naechsteNummer } from '../../../server/src/domain/nummern';
 import { abstandText, artikelName, zuZahl } from '../hilfen';
 import { useHandscanner } from '../handscanner';
 import { useApp } from '../kontext';
 import type { ArtikelArt, ArtikelAnsicht } from '../typen';
-import { Feld, Formular, Haken, Textfeld, Wahl } from '../ui';
+import { Feld, Formular, Haken, Knopf, Textfeld, Wahl } from '../ui';
 
 const text = (n: number | null | undefined) => (n == null ? '' : String(n).replace('.', ','));
 
@@ -27,7 +27,6 @@ export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; ar
     kategorieId: String(artikel?.kategorieId ?? ersteKategorie?.id ?? ''),
     nummer: artikel?.nummer ?? vorschlag(ersteKategorie?.praefix ?? ''),
     bezeichnung: artikel?.bezeichnung ?? '',
-    barcode: artikel?.barcode ?? barcode ?? '',
     hersteller: artikel?.hersteller ?? '',
     seriennummer: artikel?.seriennummer ?? '',
     baujahr: text(artikel?.baujahr),
@@ -37,12 +36,18 @@ export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; ar
     ausmusternAm: artikel?.ausmusternAm ?? '',
     bemerkung: artikel?.bemerkung ?? '',
   }));
+  const [barcodes, setBarcodes] = useState(() => [...(artikel ? barcodesVon(artikel) : []), ...(barcode ? [barcode] : [])]);
   const [start, setStart] = useState<Record<string, string>>(artikel?.startPruefungen ?? {});
   const [serie, setSerie] = useState(false);
   const [anzahl, setAnzahl] = useState('10');
   const setze = (feld: keyof typeof f) => (wert: string) => setF(alt => ({ ...alt, [feld]: wert }));
   const kategorie = kategorien.find(k => k.id === Number(f.kategorieId));
-  useHandscanner(code => { setze('barcode')(code); meldung(`Barcode ${code} übernommen`); });
+  // Ein Scan kommt dazu, in das erste leere Feld.
+  useHandscanner(code => {
+    if (barcodes.some(b => b.trim().toLowerCase() === code.toLowerCase())) return meldung(`Barcode ${code} steht schon da`);
+    setBarcodes(alt => [...alt.filter(b => b.trim()), code]);
+    meldung(`Barcode ${code} übernommen`);
+  });
 
   if (!kategorie) {
     return (
@@ -55,6 +60,8 @@ export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; ar
   const absenden = async () => {
     const daten = {
       ...f,
+      barcode: barcodes[0] ?? '',
+      weitereBarcodes: barcodes.slice(1),
       // Ausgeblendet: Neue Nummern vergibt der Server, vorhandene bleiben.
       nummer: nummern ? f.nummer : artikel?.nummer ?? '',
       kategorieId: kategorie.id,
@@ -113,7 +120,14 @@ export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; ar
       <details open={Boolean(artikel || barcode)}>
         <summary>Weitere Angaben</summary>
         <div className="felder">
-          {!serie && <Feld label="Barcode" wert={f.barcode} setze={setze('barcode')} hilfe="Nur nötig, wenn schon ein Etikett klebt. Viele auf einmal: „Barcodes anlernen“" maxLength={100} />}
+          {!serie && (barcodes.length > 0 ? barcodes : ['']).map((b, i) => (
+            <Feld key={i} label={i === 0 ? 'Barcode' : `Barcode ${i + 1}`} wert={b} maxLength={100}
+              setze={w => setBarcodes(alt => (alt.length > 0 ? alt.map((x, j) => (j === i ? w : x)) : [w]))}
+              hilfe={i === 0 ? 'Nur nötig, wenn schon ein Etikett klebt. Viele auf einmal: „Barcodes anlernen“' : 'Zum Entfernen leeren'} />
+          ))}
+          {!serie && barcodes.length > 0 && barcodes.every(b => b.trim()) && (
+            <div className="feld-knopf"><Knopf icon="plus" onClick={() => setBarcodes(alt => [...alt, ''])}>Weiterer Barcode</Knopf></div>
+          )}
           {!serie && <Feld label="Seriennummer" wert={f.seriennummer} setze={setze('seriennummer')} maxLength={200} />}
           <Feld label="Hersteller" wert={f.hersteller} setze={setze('hersteller')} maxLength={200} />
           <Feld label="Baujahr" inputMode="numeric" wert={f.baujahr} setze={setze('baujahr')}

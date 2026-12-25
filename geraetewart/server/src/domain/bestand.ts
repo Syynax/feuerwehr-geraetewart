@@ -9,7 +9,7 @@ import {
 import { benachrichtigungFelder, gruppeFelder } from './benachrichtigung';
 import { artikelName, heute } from './fristen';
 import { BILDER_JE_MANGEL, BILD_ID } from './bildregeln';
-import { mitPraefix, naechsteNummer } from './nummern';
+import { barcodesVon, mitPraefix, naechsteNummer } from './nummern';
 import { pruefeRechte } from './rollen';
 
 /**
@@ -61,15 +61,26 @@ function nichtInZukunft(tag: string, name: string): string {
 const code = (s: string) => s.trim().toLowerCase();
 
 /** Nummer und Barcode teilen sich einen Namensraum: ein Scan muss eindeutig sein. */
-function pruefeCodes(d: Daten, nummer: string, barcode: string, eigeneId: number | null): void {
+function pruefeCodes(d: Daten, nummer: string, barcodes: string[], eigeneId: number | null): void {
   for (const a of d.artikel) {
     if (a.id === eigeneId) continue;
-    const vergeben = [code(a.nummer), code(a.barcode)].filter(Boolean);
+    const vergeben = [a.nummer, ...barcodesVon(a)].map(code);
     if (vergeben.includes(code(nummer))) throw new Eingabefehler(`Die Nummer ${nummer} ist schon vergeben.`, 409);
     // Ohne zu sagen, bei wem: Den Artikel darf vielleicht nicht jeder sehen.
-    if (barcode && vergeben.includes(code(barcode))) throw new Eingabefehler(`Der Barcode ${barcode} ist schon vergeben.`, 409);
+    const doppelt = barcodes.find(b => vergeben.includes(code(b)));
+    if (doppelt) throw new Eingabefehler(`Der Barcode ${doppelt} ist schon vergeben.`, 409);
   }
 }
+
+const MAX_BARCODES = 20;
+
+/** Ohne Lücken und Doppelte, der erste ist der, der auch in Listen steht. */
+function barcodeFelder(alle: string[]): Pick<Artikel, 'barcode' | 'weitereBarcodes'> {
+  const [barcode = '', ...weitereBarcodes] = alle.filter((b, i) => b && alle.findIndex(x => code(x) === code(b)) === i);
+  if (weitereBarcodes.length >= MAX_BARCODES) throw new Eingabefehler(`Höchstens ${MAX_BARCODES} Barcodes je Artikel.`);
+  return { barcode, weitereBarcodes };
+}
+const liesBarcodes = (roh: Roh) => barcodeFelder([roh.barcode, ...liste(roh.weitereBarcodes ?? [], 'Barcodes')].map(b => text(b, 'Barcode', { max: 100 })));
 
 function artikelFelder(d: Daten, roh: Roh) {
   const kategorie = finde(d.kategorien, id(roh.kategorieId, 'Kategorie'), 'Diese Kategorie');
@@ -83,7 +94,7 @@ function artikelFelder(d: Daten, roh: Roh) {
     kategorieId: kategorie.id,
     nummer: text(roh.nummer, 'Nummer', { pflicht: true, max: 40 }),
     bezeichnung: text(roh.bezeichnung, 'Name') || kategorie.name,
-    barcode: text(roh.barcode, 'Barcode', { max: 100 }),
+    ...liesBarcodes(roh),
     hersteller: text(roh.hersteller, 'Hersteller'),
     seriennummer: text(roh.seriennummer, 'Seriennummer'),
     baujahr: oderNull(roh.baujahr, w => ganzzahl(w, 'Baujahr', 1900, new Date().getFullYear() + 1)),
@@ -101,7 +112,7 @@ function freieNummer(d: Daten, kategorieId: number): string {
   const k = finde(d.kategorien, kategorieId, 'Diese Kategorie');
   // Nie nur Ziffern: Die stehen oft auf Aufklebern, und dann wäre deren Code schon vergeben.
   const praefix = k.praefix || k.name.slice(0, 3).toUpperCase();
-  const vergeben = new Set(d.artikel.flatMap(a => [code(a.nummer), code(a.barcode)]));
+  const vergeben = new Set(d.artikel.flatMap(a => [a.nummer, ...barcodesVon(a)].map(code)));
   let n = naechsteNummer(d.artikel, praefix);
   while (vergeben.has(code(mitPraefix(praefix, n)))) n++;
   return mitPraefix(praefix, n);
@@ -112,7 +123,7 @@ export function legeArtikelAn(d: Daten, eingabe: unknown, wer: string): Artikel 
   const roh = objekt(eingabe);
   const nummer = text(roh.nummer, 'Nummer', { max: 40 }) || freieNummer(d, id(roh.kategorieId, 'Kategorie'));
   const felder = artikelFelder(d, { ...roh, nummer });
-  pruefeCodes(d, felder.nummer, felder.barcode, null);
+  pruefeCodes(d, felder.nummer, barcodesVon(felder), null);
   const artikel: Artikel = { id: neueId(d), ...felder, status: 'einsatzbereit', ausgabe: null };
   d.artikel.push(artikel);
   protokolliere(d, artikel.id, wer, `Angelegt (${standortName(d, artikel.standortId)})`);
@@ -130,21 +141,22 @@ export function legeSerieAn(d: Daten, eingabe: unknown, wer: string): Artikel[] 
     nummer: von === null ? '' : mitPraefix(praefix, von + i),
     // Eindeutig je Stück – das lässt sich nicht für alle auf einmal angeben.
     barcode: '',
+    weitereBarcodes: [],
     seriennummer: '',
   }, wer));
 }
 
 export function aendereArtikel(d: Daten, artikelId: number, eingabe: unknown, wer: string): Artikel {
   const artikel = findeArtikel(d, artikelId);
-  const felder = artikelFelder(d, objekt(eingabe));
+  const felder = artikelFelder(d, { weitereBarcodes: artikel.weitereBarcodes, ...objekt(eingabe) });
   const alteArt = kategorieVon(d, artikel).art;
   if (finde(d.kategorien, felder.kategorieId, 'Diese Kategorie').art !== alteArt) {
     throw new Eingabefehler('Ein Schlauch kann nicht zum Gerät werden und umgekehrt.');
   }
-  pruefeCodes(d, felder.nummer, felder.barcode, artikel.id);
+  pruefeCodes(d, felder.nummer, barcodesVon(felder), artikel.id);
 
   const namen: Record<string, string> = {
-    kategorieId: 'Kategorie', nummer: 'Nummer', bezeichnung: 'Name', barcode: 'Barcode', hersteller: 'Hersteller',
+    kategorieId: 'Kategorie', nummer: 'Nummer', bezeichnung: 'Name', barcode: 'Barcode', weitereBarcodes: 'Weitere Barcodes', hersteller: 'Hersteller',
     seriennummer: 'Seriennummer', baujahr: 'Baujahr', laenge: 'Länge', standortId: 'Standort', fach: 'Fach',
     bemerkung: 'Bemerkung', ausmusternAm: 'Ausmustern am', startPruefungen: 'Letzte Prüfung',
   };
@@ -156,16 +168,24 @@ export function aendereArtikel(d: Daten, artikelId: number, eingabe: unknown, we
   return artikel;
 }
 
-/** Vorhandenen Aufkleber zuordnen. `bisher` ist, was die Oberfläche kennt – so überschreibt niemand, was gerade ein anderer angelernt hat. */
+/** Vorhandenen Aufkleber zuordnen. Er kommt immer dazu, ersetzt wird nie etwas. */
 export function lerneBarcodeAn(d: Daten, artikelId: number, eingabe: unknown, wer: string): void {
-  const roh = objekt(eingabe);
   const a = aktiv(d, findeArtikel(d, artikelId));
-  const barcode = text(roh.barcode, 'Barcode', { max: 100 });
-  if (text(roh.bisher ?? '', 'Bisheriger Barcode') !== a.barcode) throw new Eingabefehler(`${artikelName(d, a)} hat inzwischen einen anderen Barcode. Bitte neu laden.`, 409);
-  if (barcode === a.barcode) return;
-  pruefeCodes(d, a.nummer, barcode, a.id);
-  a.barcode = barcode;
-  protokolliere(d, a.id, wer, barcode ? `Barcode angelernt: ${barcode}` : 'Barcode entfernt');
+  const barcode = text(objekt(eingabe).barcode, 'Barcode', { pflicht: true, max: 100 });
+  const bisher = barcodesVon(a);
+  if (bisher.some(b => code(b) === code(barcode))) return;
+  pruefeCodes(d, a.nummer, [barcode], a.id);
+  Object.assign(a, barcodeFelder([...bisher, barcode]));
+  protokolliere(d, a.id, wer, `Barcode angelernt: ${barcode}`);
+}
+
+export function entferneBarcode(d: Daten, artikelId: number, eingabe: unknown, wer: string): void {
+  const a = findeArtikel(d, artikelId);
+  const barcode = text(objekt(eingabe).barcode, 'Barcode', { pflicht: true, max: 100 });
+  const bleibt = barcodesVon(a).filter(b => code(b) !== code(barcode));
+  if (bleibt.length === barcodesVon(a).length) throw new Eingabefehler(`Den Barcode ${barcode} hat ${artikelName(d, a)} nicht (mehr).`, 409);
+  Object.assign(a, barcodeFelder(bleibt));
+  protokolliere(d, a.id, wer, `Barcode entfernt: ${barcode}`);
 }
 
 /** Löscht samt Historie – gedacht für Tippfehler. Für Altes gibt es "Ausmustern". */
@@ -646,8 +666,8 @@ export function pruefeDaten(eingabe: unknown): Daten {
     const standortId = oderNull(a.standortId, x => id(x, 'Standort'));
     if (!kategorieIds.has(kategorieId)) throw new Eingabefehler(`${nummer}: Kategorie fehlt in der Datei.`);
     if (standortId !== null && !standortIds.has(standortId)) throw new Eingabefehler(`${nummer}: Standort fehlt in der Datei.`);
-    const barcode = text(a.barcode, 'Barcode');
-    for (const c of new Set([code(nummer), code(barcode)].filter(Boolean))) {
+    const barcodes = liesBarcodes(a);
+    for (const c of new Set([nummer, ...barcodesVon(barcodes)].map(code))) {
       if (codes.has(c)) throw new Eingabefehler(`${nummer}: Nummer oder Barcode kommt doppelt vor.`);
       codes.add(c);
     }
@@ -656,7 +676,7 @@ export function pruefeDaten(eingabe: unknown): Daten {
       startPruefungen[String(id(Number(k)))] = datum(v, `${nummer}: letzte Prüfung`);
     }
     return {
-      id: eindeutig(a.id), kategorieId, nummer, barcode, standortId, startPruefungen,
+      id: eindeutig(a.id), kategorieId, nummer, ...barcodes, standortId, startPruefungen,
       bezeichnung: text(a.bezeichnung, 'Name'),
       hersteller: text(a.hersteller, 'Hersteller'),
       seriennummer: text(a.seriennummer, 'Seriennummer'),

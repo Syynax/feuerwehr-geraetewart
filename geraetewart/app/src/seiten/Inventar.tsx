@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { barcodesVon } from '../../../server/src/domain/nummern';
 import { AusgebenFormular, AusmusternFormular, ArtikelFormular, UmlagernFormular } from '../dialoge/artikel';
 import { Etiketten } from '../dialoge/Etiketten';
 import { PruefFormular } from '../dialoge/pruefen';
@@ -14,7 +15,7 @@ export function exportiere(stand: Stand, artikel: ArtikelAnsicht[], name: string
     artikel.map(a => {
       const t = termine(a).at(0);
       return [a.bezeichnung, ...(stand.nummernZeigen ? [a.nummer] : []), stand.kategorien.find(k => k.id === a.kategorieId)!.name, STATUS_NAME[a.status],
-        standortName(stand, a.standortId), a.fach, a.ausgabe ? a.ausgabe.an || 'ja' : '', a.laenge, a.hersteller, a.seriennummer, a.baujahr, a.barcode,
+        standortName(stand, a.standortId), a.fach, a.ausgabe ? a.ausgabe.an || 'ja' : '', a.laenge, a.hersteller, a.seriennummer, a.baujahr, barcodesVon(a).join(', '),
         t?.name ?? '', t ? (t.datum ? datumDe(t.datum) : 'nie geprüft') : '', a.bemerkung];
     }));
 }

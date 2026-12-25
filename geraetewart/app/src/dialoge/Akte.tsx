@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ruf } from '../api';
+import { barcodesVon } from '../../../server/src/domain/nummern';
 import { BilderDialog, MangelBilder } from '../bilder';
 import { abstandText, artikelName, datumDe, findeCode, ort, zahlDe, zeitDe } from '../hilfen';
 import { useHandscanner } from '../handscanner';
@@ -40,7 +41,7 @@ export function Akte({ artikelId }: { artikelId: number }) {
 
   const angaben: [string, string | null][] = [
     ['Kategorie', kategorie.name], ['Standort', ort(stand, a)], ['Länge', a.laenge ? `${zahlDe(a.laenge)} m` : null],
-    ['Hersteller', a.hersteller], ['Seriennummer', a.seriennummer], ['Barcode', a.barcode], ['Baujahr', a.baujahr ? String(a.baujahr) : null],
+    ['Hersteller', a.hersteller], ['Seriennummer', a.seriennummer], [a.weitereBarcodes.length > 0 ? 'Barcodes' : 'Barcode', barcodesVon(a).join(', ')], ['Baujahr', a.baujahr ? String(a.baujahr) : null],
   ];
 
   return (

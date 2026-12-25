@@ -286,6 +286,9 @@ dialog footer { position: sticky; bottom: 0; display: flex; justify-content: fle
 .etiketten b { font-size: 12pt; font-weight: 400; }
 .etiketten small { font-size: 6.5pt; color: #333; }
 
+.fortschritt { display: block; font-weight: 600; }
+.feld-knopf { align-self: end; }
+
 .bilder { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .bilder > * { position: relative; width: 88px; height: 88px; padding: 0; border: 1px solid var(--linie); border-radius: 8px; overflow: hidden; background: var(--flaeche-2); cursor: pointer; }
 .bilder img { width: 100%; height: 100%; object-fit: cover; display: block; }

@@ -3,6 +3,8 @@ import test from 'node:test';
 import type { Daten } from '../typen';
 import { beispielBestand, leererBestand } from '../vorlagen';
 import * as b from './bestand';
+import { importiere } from './importieren';
+import { stueckzahl } from './nummern';
 import { artikelAnsichten, artikelName, heute, kennzahlen, plusTage } from './fristen';
 
 const kat = (d: Daten, name: string) => d.kategorien.find(k => k.name === name)!;
@@ -165,4 +167,33 @@ test('Sicherung: kaputte Verweise und doppelte IDs werden abgelehnt', () => {
   const c = kopie(); c.artikel[1].id = c.artikel[0].id;
   assert.throws(() => b.pruefeDaten(c), /doppelt/);
   assert.throws(() => b.pruefeDaten({ sorten: [] }), /keine Sicherung/);
+});
+
+test('Mehrere Barcodes: bearbeiten, eindeutig bleiben, Sicherung und Import', () => {
+  const d = leererBestand();
+  const kategorieId = kat(d, 'Sonstiges').id;
+  const a = b.legeArtikelAn(d, { kategorieId, nummer: 'G-1', bezeichnung: '2x Schlüssel', barcode: ' ', weitereBarcodes: ['A1', 'a1', '', 'A2'] }, 'T');
+  assert.deepEqual([a.barcode, a.weitereBarcodes], ['A1', ['A2']], 'ohne Lücken und Doppelte');
+  assert.throws(() => b.legeArtikelAn(d, { kategorieId, nummer: 'a2' }, 'T'), /Nummer a2 ist schon vergeben/);
+  assert.throws(() => b.legeArtikelAn(d, { kategorieId, nummer: 'G-2', barcode: 'B1', weitereBarcodes: ['g-1'] }, 'T'), /Barcode g-1 ist schon vergeben/);
+  assert.throws(() => b.legeArtikelAn(d, { kategorieId, nummer: 'G-2', weitereBarcodes: Array.from({ length: 21 }, (_, i) => `Z${i}`) }, 'T'), /Höchstens 20/);
+  // Eine noch offene Seite von vorher kennt das Feld nicht und darf nichts löschen.
+  b.aendereArtikel(d, a.id, { kategorieId, nummer: 'G-1', bezeichnung: '2x Schlüssel', barcode: 'A1' }, 'T');
+  assert.deepEqual(a.weitereBarcodes, ['A2']);
+  b.aendereArtikel(d, a.id, { kategorieId, nummer: 'G-1', bezeichnung: '2x Schlüssel', barcode: '', weitereBarcodes: ['A2', 'A3'] }, 'T');
+  assert.deepEqual([a.barcode, a.weitereBarcodes], ['A2', ['A3']]);
+
+  const kopie = JSON.parse(JSON.stringify(d));
+  assert.deepEqual(b.pruefeDaten(kopie).artikel, d.artikel);
+  const { weitereBarcodes: _, ...alt } = kopie.artikel[0];
+  assert.deepEqual(b.pruefeDaten({ ...kopie, artikel: [alt] }).artikel[0].weitereBarcodes, [], 'alte Sicherung');
+  const doppelt = { ...kopie, artikel: [kopie.artikel[0], { ...kopie.artikel[0], id: 900, nummer: 'G-9', barcode: 'x', weitereBarcodes: ['a3'] }] };
+  assert.throws(() => b.pruefeDaten(doppelt), /kommt doppelt vor/);
+  const quelle = { ...kopie, artikel: [{ ...kopie.artikel[0], nummer: 'NEU', barcode: 'neu', weitereBarcodes: ['A3'] }] };
+  assert.deepEqual([importiere(d, quelle, 'T').vorhanden, d.artikel.length], [1, 1], 'der zweite Barcode ist schon da');
+});
+
+test('Stückzahl aus dem Namen', () => {
+  const faelle: [string, number][] = [['2x Kupplungsschlüssel', 2], ['2 x Funkgerät', 2], ['3× Leine', 3], ['2X 15 m Leine', 2], ['Schlüssel', 1], ['1x Axt', 1], ['20x Schelle', 1], ['4x4 Fahrzeug', 1], ['2XL Jacke', 1], ['2xLeine', 2], ['Leine 2x', 1]];
+  for (const [name, n] of faelle) assert.equal(stueckzahl(name), n, name);
 });
