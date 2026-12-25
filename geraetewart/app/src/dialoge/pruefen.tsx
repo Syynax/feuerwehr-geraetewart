@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { artikelName, zuZahl } from '../hilfen';
+import { artikelName, aufzaehlung, zuZahl } from '../hilfen';
 import { useApp } from '../kontext';
 import type { ArtikelAnsicht, Mangel } from '../typen';
-import { ArtikelName, Feld, Formular, Haken, Knopf, Schalter, Textfeld, usePruefer } from '../ui';
+import { ArtikelName, Feld, Formular, Haken, Knopf, Schalter, Textfeld, Welches, usePruefer } from '../ui';
 
 export interface Auftrag { artikelId: number; pruefartId: number }
 
@@ -51,7 +51,7 @@ export function PruefFormular({ artikel, auftraege, fertig }: { artikel: Artikel
   return (
     <Formular titel={artikel.length === 1 ? `${artikel[0].bezeichnung} prüfen` : `${artikel.length} Artikel prüfen`} knopf="Prüfung speichern"
       breit gesperrt={arten.length === 0} absenden={absenden}>
-      {artikel.length === 1 ? <p>Nummer {artikel[0].nummer}</p> : <p className="blass">{artikel.map(artikelName).join(', ')}</p>}
+      {artikel.length === 1 ? <Welches a={artikel[0]} /> : <p className="blass">{aufzaehlung(artikel)}</p>}
       {arten.length === 0 && <p>Für diese Kategorie ist keine Prüfung hinterlegt. Das geht unter „Einstellungen“.</p>}
 
       {arten.map(p => (
@@ -136,7 +136,7 @@ export function MangelFormular({ artikel }: { artikel: ArtikelAnsicht }) {
   return (
     <Formular titel={`Mangel melden: ${artikel.bezeichnung}`} knopf="Mangel melden" absenden={() =>
       sende('POST', '/maengel', { artikelId: artikel.id, beschreibung, gemeldetVon: von, einsatzbereit: imDienst }, 'Mangel gemeldet')}>
-      <p>Nummer {artikel.nummer}</p>
+      <Welches a={artikel} />
       <Textfeld label="Was ist kaputt?" required autoFocus wert={beschreibung} setze={setBeschreibung} maxLength={2000} />
       <Feld label="Gemeldet von" required wert={von} setze={setVon} maxLength={80} />
       <Haken label="Kleinigkeit – bleibt trotzdem einsatzbereit" wert={imDienst} setze={setImDienst} />

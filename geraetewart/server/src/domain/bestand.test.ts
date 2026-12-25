@@ -3,7 +3,7 @@ import test from 'node:test';
 import type { Daten } from '../typen';
 import { beispielBestand, leererBestand } from '../vorlagen';
 import * as b from './bestand';
-import { artikelAnsichten, heute, kennzahlen, plusTage } from './fristen';
+import { artikelAnsichten, artikelName, heute, kennzahlen, plusTage } from './fristen';
 
 const kat = (d: Daten, name: string) => d.kategorien.find(k => k.name === name)!;
 
@@ -29,6 +29,33 @@ test('Nummer und Barcode sind gegenseitig eindeutig', () => {
   b.legeArtikelAn(d, { kategorieId, nummer: 'G-1', barcode: '4711' }, 'T');
   assert.throws(() => b.legeArtikelAn(d, { kategorieId, nummer: '4711' }, 'T'), /vergeben/);
   assert.throws(() => b.legeArtikelAn(d, { kategorieId, nummer: 'G-2', barcode: 'g-1' }, 'T'), /ist schon vergeben/);
+});
+
+test('Ohne Nummer vergibt das Programm die nächste freie, auch bei Serien', () => {
+  const d = leererBestand();
+  const c = kat(d, 'C-Druckschlauch').id;
+  assert.equal(b.legeArtikelAn(d, { kategorieId: c, nummer: 'C-007' }, 'T').nummer, 'C-007');
+  b.legeArtikelAn(d, { kategorieId: kat(d, 'Sonstiges').id, nummer: 'X-1', barcode: 'c-009' }, 'T');
+  assert.deepEqual(b.legeSerieAn(d, { kategorieId: c, anzahl: 3 }, 'T').map(a => a.nummer), ['C-008', 'C-010', 'C-011']);
+  const ohneKuerzel = b.speichereKategorie(d, null, { name: 'Zelt', art: 'geraet', praefix: '', pruefarten: [] }).id;
+  assert.equal(b.legeArtikelAn(d, { kategorieId: ohneKuerzel, nummer: '' }, 'T').nummer, 'ZEL-001');
+});
+
+test('Ausgeblendete Nummern: Gleichnamige unterscheidet der Barcode, sonst steht nur der Name da', () => {
+  const d = leererBestand();
+  const kategorieId = kat(d, 'Sonstiges').id;
+  const lege = (nummer: string, bezeichnung: string, barcode = '') => b.legeArtikelAn(d, { kategorieId, nummer, bezeichnung, barcode }, 'T');
+  const alle = [lege('S-1', 'Zelt', '4711'), lege('S-2', 'Zelt'), lege('S-3', 'Lampe', '4712')];
+  assert.deepEqual(alle.map(a => artikelName(d, a)), ['Zelt (4711)', 'Zelt', 'Lampe']);
+  assert.deepEqual(artikelAnsichten(d, heute()).map(a => a.kennung), ['4711', '', '']);
+  assert.throws(() => b.nimmZurueck(d, { ids: [alle[2].id] }, 'T'), /Lampe ist nicht ausgegeben/);
+  d.nummernZeigen = true;
+  assert.deepEqual(alle.map(a => artikelName(d, a)), ['Zelt (S-1)', 'Zelt (S-2)', 'Lampe (S-3)']);
+  assert.equal(b.pruefeDaten(JSON.parse(JSON.stringify(d))).nummernZeigen, true);
+  const { nummernZeigen: _, ...alt } = JSON.parse(JSON.stringify(d));
+  const geladen = b.pruefeDaten(alt);
+  assert.equal(geladen.nummernZeigen, false);
+  assert.deepEqual(geladen.artikel, d.artikel);
 });
 
 test('Schlauchpflege: kompletter Kreislauf mit Druckprüfung', () => {

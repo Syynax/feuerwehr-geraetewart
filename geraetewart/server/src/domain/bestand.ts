@@ -8,6 +8,7 @@ import {
 } from './eingabe';
 import { benachrichtigungFelder, gruppeFelder } from './benachrichtigung';
 import { artikelName, heute } from './fristen';
+import { mitPraefix, naechsteNummer } from './nummern';
 import { pruefeRechte } from './rollen';
 
 /**
@@ -94,8 +95,22 @@ function artikelFelder(d: Daten, roh: Roh) {
   };
 }
 
+/** Sind die Nummern ausgeblendet, fragt niemand danach – dann vergibt sie das Programm. */
+function freieNummer(d: Daten, kategorieId: number): string {
+  const k = finde(d.kategorien, kategorieId, 'Diese Kategorie');
+  // Nie nur Ziffern: Die stehen oft auf Aufklebern, und dann wäre deren Code schon vergeben.
+  const praefix = k.praefix || k.name.slice(0, 3).toUpperCase();
+  const vergeben = new Set(d.artikel.flatMap(a => [code(a.nummer), code(a.barcode)]));
+  let n = naechsteNummer(d.artikel, praefix);
+  while (vergeben.has(code(mitPraefix(praefix, n)))) n++;
+  return mitPraefix(praefix, n);
+}
+
+/** Ohne Nummer bekommt der Artikel die nächste freie. */
 export function legeArtikelAn(d: Daten, eingabe: unknown, wer: string): Artikel {
-  const felder = artikelFelder(d, objekt(eingabe));
+  const roh = objekt(eingabe);
+  const nummer = text(roh.nummer, 'Nummer', { max: 40 }) || freieNummer(d, id(roh.kategorieId, 'Kategorie'));
+  const felder = artikelFelder(d, { ...roh, nummer });
   pruefeCodes(d, felder.nummer, felder.barcode, null);
   const artikel: Artikel = { id: neueId(d), ...felder, status: 'einsatzbereit', ausgabe: null };
   d.artikel.push(artikel);
@@ -103,15 +118,15 @@ export function legeArtikelAn(d: Daten, eingabe: unknown, wer: string): Artikel 
   return artikel;
 }
 
-/** Mehrere gleiche Artikel mit fortlaufender Nummer, z.B. C-001 bis C-020. */
+/** Mehrere gleiche Artikel mit fortlaufender Nummer, z.B. C-001 bis C-020. Ohne `von` geht es bei der nächsten freien los. */
 export function legeSerieAn(d: Daten, eingabe: unknown, wer: string): Artikel[] {
   const roh = objekt(eingabe);
   const praefix = text(roh.praefix, 'Nummernkürzel', { max: 20 });
-  const von = ganzzahl(roh.von, 'Erste Nummer', 0, 999999);
+  const von = oderNull(roh.von, w => ganzzahl(w, 'Erste Nummer', 0, 999999));
   const anzahl = ganzzahl(roh.anzahl, 'Anzahl', 1, 300);
   return Array.from({ length: anzahl }, (_, i) => legeArtikelAn(d, {
     ...roh,
-    nummer: `${praefix}${praefix ? '-' : ''}${String(von + i).padStart(3, '0')}`,
+    nummer: von === null ? '' : mitPraefix(praefix, von + i),
     // Eindeutig je Stück – das lässt sich nicht für alle auf einmal angeben.
     barcode: '',
     seriennummer: '',
@@ -140,19 +155,19 @@ export function aendereArtikel(d: Daten, artikelId: number, eingabe: unknown, we
   return artikel;
 }
 
-/** Löscht samt Historie – gedacht für Tippfehler. Für Altes gibt es "Ausmustern". */
 /** Vorhandenen Aufkleber zuordnen. `bisher` ist, was die Oberfläche kennt – so überschreibt niemand, was gerade ein anderer angelernt hat. */
 export function lerneBarcodeAn(d: Daten, artikelId: number, eingabe: unknown, wer: string): void {
   const roh = objekt(eingabe);
-  const a = aktiv(findeArtikel(d, artikelId));
+  const a = aktiv(d, findeArtikel(d, artikelId));
   const barcode = text(roh.barcode, 'Barcode', { max: 100 });
-  if (text(roh.bisher ?? '', 'Bisheriger Barcode') !== a.barcode) throw new Eingabefehler(`${artikelName(a)} hat inzwischen einen anderen Barcode. Bitte neu laden.`, 409);
+  if (text(roh.bisher ?? '', 'Bisheriger Barcode') !== a.barcode) throw new Eingabefehler(`${artikelName(d, a)} hat inzwischen einen anderen Barcode. Bitte neu laden.`, 409);
   if (barcode === a.barcode) return;
   pruefeCodes(d, a.nummer, barcode, a.id);
   a.barcode = barcode;
   protokolliere(d, a.id, wer, barcode ? `Barcode angelernt: ${barcode}` : 'Barcode entfernt');
 }
 
+/** Löscht samt Historie – gedacht für Tippfehler. Für Altes gibt es "Ausmustern". */
 export function loescheArtikel(d: Daten, artikelId: number): void {
   findeArtikel(d, artikelId);
   d.artikel = d.artikel.filter(a => a.id !== artikelId);
@@ -189,7 +204,7 @@ export function mustereAus(d: Daten, eingabe: unknown, wer: string): void {
 /** Ausmusterung zurücknehmen. Offene Mängel gelten weiter. */
 export function reaktiviere(d: Daten, artikelId: number, wer: string): void {
   const a = findeArtikel(d, artikelId);
-  if (a.status !== 'ausgemustert') throw new Eingabefehler(`${artikelName(a)} ist nicht ausgemustert.`, 409);
+  if (a.status !== 'ausgemustert') throw new Eingabefehler(`${artikelName(d, a)} ist nicht ausgemustert.`, 409);
   a.status = offeneMaengel(d, a.id).length > 0 ? 'defekt' : 'einsatzbereit';
   protokolliere(d, a.id, wer, 'Ausmusterung zurückgenommen');
 }
@@ -202,9 +217,9 @@ export function gebeAus(d: Daten, eingabe: unknown, wer: string): void {
   const rueckgabeBis = oderNull(roh.rueckgabeBis, w => datum(w, 'Rückgabe bis'));
   if (rueckgabeBis && rueckgabeBis < heute()) throw new Eingabefehler('Der Rückgabetermin liegt in der Vergangenheit.');
   for (const aid of idListe(roh.ids)) {
-    const a = aktiv(findeArtikel(d, aid));
-    if (a.ausgabe) throw new Eingabefehler(`${artikelName(a)} ist schon an ${a.ausgabe.an} ausgegeben.`, 409);
-    if (a.status !== 'einsatzbereit') throw new Eingabefehler(`${artikelName(a)} ist nicht einsatzbereit.`, 409);
+    const a = aktiv(d, findeArtikel(d, aid));
+    if (a.ausgabe) throw new Eingabefehler(`${artikelName(d, a)} ist schon an ${a.ausgabe.an} ausgegeben.`, 409);
+    if (a.status !== 'einsatzbereit') throw new Eingabefehler(`${artikelName(d, a)} ist nicht einsatzbereit.`, 409);
     a.ausgabe = { an, seit: heute(), rueckgabeBis };
     protokolliere(d, a.id, wer, `Ausgegeben an ${an}${rueckgabeBis ? ` bis ${rueckgabeBis}` : ''}`);
   }
@@ -213,7 +228,7 @@ export function gebeAus(d: Daten, eingabe: unknown, wer: string): void {
 export function nimmZurueck(d: Daten, eingabe: unknown, wer: string): void {
   for (const aid of idListe(objekt(eingabe).ids)) {
     const a = findeArtikel(d, aid);
-    if (!a.ausgabe) throw new Eingabefehler(`${artikelName(a)} ist nicht ausgegeben.`, 409);
+    if (!a.ausgabe) throw new Eingabefehler(`${artikelName(d, a)} ist nicht ausgegeben.`, 409);
     protokolliere(d, a.id, wer, `Zurück von ${a.ausgabe.an}`);
     a.ausgabe = null;
   }
@@ -221,8 +236,8 @@ export function nimmZurueck(d: Daten, eingabe: unknown, wer: string): void {
 
 // --- Prüfungen ---------------------------------------------------------
 
-function aktiv(a: Artikel): Artikel {
-  if (a.status === 'ausgemustert') throw new Eingabefehler(`${artikelName(a)} ist ausgemustert.`, 409);
+function aktiv(d: Daten, a: Artikel): Artikel {
+  if (a.status === 'ausgemustert') throw new Eingabefehler(`${artikelName(d, a)} ist ausgemustert.`, 409);
   return a;
 }
 
@@ -281,7 +296,7 @@ export function pruefe(d: Daten, eingabe: unknown, wer: string): Pruefung[] {
   const auftraege = liste(roh.auftraege, 'Auswahl').map(w => objekt(w, 'Auswahl'));
   if (auftraege.length === 0) throw new Eingabefehler('Es ist nichts ausgewählt.');
   return auftraege.map(auftrag => {
-    const a = aktiv(findeArtikel(d, id(auftrag.artikelId, 'Artikel')));
+    const a = aktiv(d, findeArtikel(d, id(auftrag.artikelId, 'Artikel')));
     const p = finde(kategorieVon(d, a).pruefarten, id(auftrag.pruefartId, 'Prüfart'), 'Diese Prüfart');
     return trageEin(d, a, p, angaben, wer, pruefeCheckliste(p, checklisten, angaben.bestanden));
   });
@@ -308,20 +323,20 @@ export function schlauchpflege(d: Daten, eingabe: unknown, wer: string): void {
   const schritt = auswahl(roh.schritt, 'Schritt', SCHRITTE);
   const ids = idListe(roh.ids);
   const schlaeuche = ids.map(aid => {
-    const a = aktiv(findeArtikel(d, aid));
-    if (kategorieVon(d, a).art !== 'schlauch') throw new Eingabefehler(`${artikelName(a)} ist kein Schlauch.`);
+    const a = aktiv(d, findeArtikel(d, aid));
+    if (kategorieVon(d, a).art !== 'schlauch') throw new Eingabefehler(`${artikelName(d, a)} ist kein Schlauch.`);
     return a;
   });
   const erwarte = (a: Artikel, erlaubt: Status[]) => {
     if (!erlaubt.includes(a.status)) {
-      throw new Eingabefehler(`${artikelName(a)} ist gerade "${STATUS_TEXT[a.status]}" – dieser Schritt passt nicht.`, 409);
+      throw new Eingabefehler(`${artikelName(d, a)} ist gerade "${STATUS_TEXT[a.status]}" – dieser Schritt passt nicht.`, 409);
     }
   };
 
   if (schritt === 'schmutzig') {
     for (const a of schlaeuche) {
       erwarte(a, ['einsatzbereit', 'trocknet', 'schmutzig']);
-      if (a.ausgabe) throw new Eingabefehler(`${artikelName(a)} ist noch an ${a.ausgabe.an} ausgegeben.`, 409);
+      if (a.ausgabe) throw new Eingabefehler(`${artikelName(d, a)} ist noch an ${a.ausgabe.an} ausgegeben.`, 409);
       if (a.status === 'schmutzig') continue;
       a.status = 'schmutzig';
       protokolliere(d, a.id, wer, `Gebraucht, muss gewaschen werden (kam von ${standortName(d, a.standortId)})`);
@@ -377,7 +392,7 @@ function meldeMangelAn(d: Daten, a: Artikel, beschreibung: string, von: string, 
 
 export function meldeMangel(d: Daten, eingabe: unknown, wer: string): Mangel {
   const roh = objekt(eingabe);
-  const a = aktiv(findeArtikel(d, id(roh.artikelId, 'Artikel')));
+  const a = aktiv(d, findeArtikel(d, id(roh.artikelId, 'Artikel')));
   const beschreibung = text(roh.beschreibung, 'Beschreibung', { pflicht: true, max: 2000 });
   const von = text(roh.gemeldetVon, 'Gemeldet von', { max: 80 }) || wer;
   const einsatzbereitBleiben = oderNull(roh.einsatzbereit, w => janein(w, 'Einsatzbereit')) ?? false;
@@ -720,5 +735,5 @@ export function pruefeDaten(eingabe: unknown): Daten {
   let naechsteId = ganzzahl(roh.naechsteId, 'Nächste ID', 1, Number.MAX_SAFE_INTEGER);
   for (const n of ids) if (n >= naechsteId) naechsteId = n + 1;
 
-  return { version: 1, naechsteId, kategorien, standorte, artikel, pruefungen, maengel, material, reservierungen, verlauf, gruppen, benachrichtigungen, rechte: pruefeRechte(roh.rechte, kategorien) };
+  return { version: 1, naechsteId, kategorien, standorte, artikel, pruefungen, maengel, material, reservierungen, verlauf, gruppen, benachrichtigungen, nummernZeigen: roh.nummernZeigen === true, rechte: pruefeRechte(roh.rechte, kategorien) };
 }

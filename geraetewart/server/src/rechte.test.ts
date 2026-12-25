@@ -210,6 +210,11 @@ test('Gerätewart richtet ein, kommt aber nicht an Sicherung und Rechte', async 
   assert.equal((await stand('Geraet')).artikel.length, d.artikel.length);
   assert.equal((await ruf('Geraet', 'GET', `/artikel/${d.artikel[0].id}/verlauf`)).status, 200);
   assert.equal((await ruf('Geraet', 'POST', '/kategorien', { name: 'Neu', art: 'geraet', praefix: 'N', pruefarten: [] })).status, 200);
+  assert.equal((await stand('Geraet')).nummernZeigen, false);
+  assert.equal((await ruf('Schlauch', 'PUT', '/nummern', { zeigen: true })).status, 403);
+  assert.equal((await ruf('Geraet', 'PUT', '/nummern', { zeigen: 'ja' })).status, 400);
+  assert.equal((await ruf('Geraet', 'PUT', '/nummern', { zeigen: true })).status, 200);
+  assert.equal((await stand('Schlauch')).nummernZeigen, true);
   for (const [m, p] of [['GET', '/sicherung'], ['POST', '/sicherung'], ['POST', '/import'], ['GET', '/rechte'], ['PUT', '/rechte'], ['PUT', '/rechte/personen'], ['GET', '/sharepoint']]) {
     assert.equal((await ruf('Geraet', m, p, m === 'GET' ? undefined : {})).status, 403, `${m} ${p}`);
   }

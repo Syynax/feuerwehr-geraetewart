@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { merker } from './api';
-import { STATUS_NAME, datumDe, termine } from './hilfen';
+import { STATUS_NAME, datumDe, ort, termine } from './hilfen';
+import { useHandscanner } from './handscanner';
 import { useApp } from './kontext';
 import type { ArtikelAnsicht, Dringlichkeit } from './typen';
 
@@ -42,6 +43,7 @@ export function Formular({ titel, knopf, art = 'haupt', breit, absenden, gesperr
   const { schliesse } = useApp();
   const [laeuft, setLaeuft] = useState(false);
   const [fehler, setFehler] = useState('');
+  useHandscanner(null);
   const abschicken = async (e: FormEvent) => {
     e.preventDefault();
     setLaeuft(true);
@@ -155,9 +157,21 @@ export function Frist({ datum, dringlichkeit }: { datum: string | null; dringlic
 /** Schläuche heissen fast alle gleich, erst die Nummer unterscheidet sie – dort ist sie so kräftig wie der Name. */
 export const nummerKlasse = (a: Pick<ArtikelAnsicht, 'art'>): string => (a.art === 'schlauch' ? 'nr kraeftig' : 'nr');
 
-/** Name fett, Nummer dahinter. */
-export function ArtikelName({ a }: { a: Pick<ArtikelAnsicht, 'bezeichnung' | 'nummer' | 'art'> }) {
-  return <span className="artikelname"><strong>{a.bezeichnung}</strong> <span className={nummerKlasse(a)}>{a.nummer}</span></span>;
+/** Name fett, Kennung dahinter. */
+export function ArtikelName({ a }: { a: Pick<ArtikelAnsicht, 'bezeichnung' | 'kennung' | 'art'> }) {
+  return <span className="artikelname"><strong>{a.bezeichnung}</strong>{a.kennung && <> <span className={nummerKlasse(a)}>{a.kennung}</span></>}</span>;
+}
+
+/** Kennung in Tabellen, neben dem Namen. Gibt es eine Spalte „Nummer“, dann nur am Handy – dort fehlt die Spalte. */
+export function TabellenKennung({ a }: { a: ArtikelAnsicht }) {
+  const { stand } = useApp();
+  return a.kennung ? <span className={`${stand.nummernZeigen ? 'nur-schmal ' : ''}${nummerKlasse(a)}`}>{a.kennung}</span> : null;
+}
+
+/** Zeile in Formularen, damit man sieht, ob es das richtige Gerät ist. */
+export function Welches({ a }: { a: ArtikelAnsicht }) {
+  const { stand } = useApp();
+  return <p>{stand.nummernZeigen ? `Nummer ${a.nummer}` : [a.barcode && `Barcode ${a.barcode}`, ort(stand, a)].filter(Boolean).join(' · ')}</p>;
 }
 
 export function NaechsterTermin({ a }: { a: ArtikelAnsicht }) {

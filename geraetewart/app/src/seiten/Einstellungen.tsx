@@ -6,6 +6,7 @@ import type { ArtikelArt, Kategorie } from '../typen';
 import { Feld, Formular, Knopf, Schalter, Seite, Textfeld, Wahl } from '../ui';
 import { Benachrichtigungen } from './Benachrichtigungen';
 import { Datenimport } from './Datenimport';
+import { ScannerTest } from './ScannerTest';
 import { SharepointUpload } from './SharepointUpload';
 
 const FARBSCHEMA = 'geraetewart.farbschema';
@@ -16,7 +17,7 @@ export function wendeSchemaAn(s: Schema = liesSchema()): void {
 }
 
 export function Einstellungen() {
-  const { stand, darf, sitzung, oeffne, sende, meldung } = useApp();
+  const { stand, darf, sitzung, oeffne, sende, tue, meldung } = useApp();
   const { admin, rollen } = stand.ich;
   const datei = useRef<HTMLInputElement>(null);
   const [schema, setSchema] = useState(liesSchema);
@@ -67,6 +68,13 @@ export function Einstellungen() {
         </details>
         <Knopf icon="plus" onClick={() => oeffne(<KategorieFormular />)}>Kategorie anlegen</Knopf>
       </section>
+
+      <section className="karte">
+        <h2>Nummern der Geräte und Schläuche</h2>
+        <Schalter label="Nummern" wert={stand.nummernZeigen ? 'an' : 'aus'} setze={w => void tue('PUT', '/nummern', { zeigen: w === 'an' }, w === 'an' ? 'Nummern werden angezeigt' : 'Nummern sind ausgeblendet')}
+          optionen={[{ wert: 'aus', text: 'Ausgeblendet' }, { wert: 'an', text: 'Angezeigt' }]} />
+        <p className="blass">Gilt für alle, auch in Listen, Ausdrucken und Benachrichtigungen. Ausgeblendete Nummern bleiben gespeichert. Heißen mehrere gleich, steht dann ihr Barcode dahinter.</p>
+      </section>
       </>}
 
       {admin && <>
@@ -93,6 +101,8 @@ export function Einstellungen() {
           optionen={[{ wert: 'auto', text: 'Automatisch' }, { wert: 'hell', text: 'Hell' }, { wert: 'dunkel', text: 'Dunkel' }]} />
       </section>
 
+      <ScannerTest />
+
       {stand.rechteAktiv && (
         <section className="karte">
           <h2>Deine Rolle</h2>
@@ -116,7 +126,7 @@ interface PruefartEingabe { schluessel: number; id: number | null; name: string;
 let zaehler = 0;
 
 function KategorieFormular({ kategorie }: { kategorie?: Kategorie }) {
-  const { sende, oeffne, schliesse } = useApp();
+  const { stand, sende, oeffne, schliesse } = useApp();
   const [name, setName] = useState(kategorie?.name ?? '');
   const [art, setArt] = useState<ArtikelArt>(kategorie?.art ?? 'geraet');
   const [praefix, setPraefix] = useState(kategorie?.praefix ?? '');
@@ -137,7 +147,7 @@ function KategorieFormular({ kategorie }: { kategorie?: Kategorie }) {
       {!kategorie && <Schalter label="Art" wert={art} setze={setArt} optionen={[{ wert: 'geraet', text: 'Gerät' }, { wert: 'schlauch', text: 'Schlauch' }]} />}
       <div className="felder">
         <Feld label="Name" required wert={name} setze={setName} maxLength={60} />
-        <Feld label="Nummernkürzel" wert={praefix} setze={setPraefix} hilfe={`Neue Nummern: ${praefix || '…'}-001`} maxLength={20} />
+        {stand.nummernZeigen && <Feld label="Nummernkürzel" wert={praefix} setze={setPraefix} hilfe={`Neue Nummern: ${praefix || '…'}-001`} maxLength={20} />}
         <Feld label="Höchstalter (Jahre)" inputMode="numeric" wert={maxAlter} setze={setMaxAlter} hilfe="Leer lassen, wenn es keines gibt" />
       </div>
       <h3>Prüfungen</h3>

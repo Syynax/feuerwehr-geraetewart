@@ -48,10 +48,25 @@ Die Datei hat dasselbe Format wie eine Sicherung. Vor dem Übernehmen zeigt eine
 
 ## Scannen
 
-- **Handscanner** (USB/Bluetooth): in das Suchfeld klicken und scannen.
-- **Kamera**: Symbol neben dem Suchfeld. Browser geben die Kamera nur über **https** frei; über
-  `http://homeassistant.local:8123` geht sie nicht. In der Home-Assistant-App muss sie die Kameraberechtigung haben.
+- **Scanner am PC** (USB oder Funk): anstecken und auf jeder Seite einfach scannen, der Cursor muss nirgends stehen. Ist gerade ein
+  Formular offen, passiert nichts; steht der Cursor in einem Eingabefeld, landet der Code dort. Der Scanner muss als Tastatur
+  arbeiten („USB-HID“ oder „Keyboard“).
+- **Scanner testen**: unter **Einstellungen → Scanner am PC** den Testcode scannen. Ist der Scanner auf eine amerikanische
+  Tastatur eingestellt (aus „-“ wird „ß“, Y und Z sind vertauscht), rechnet das Programm an diesem PC ab dann um.
+- **Kamera**: Symbol neben dem Suchfeld. Ist das Bild unscharf, auf den Code tippen. Je nach Handy gibt es auch Regler für Zoom
+  und Schärfe, Licht und eine andere Kamera. Hilft das nicht: **Foto machen** nimmt die Kamera-App des Handys.
+  Browser geben das Live-Bild nur über **https** frei; über `http://homeassistant.local:8123` geht nur „Foto machen“.
+  Die Home-Assistant-App muss die Kameraberechtigung haben.
 - Mit dem Code vom Aufkleber findet man das Gerät danach überall: in der Suche, bei der Schlauchpflege, mit Scanner und Kamera.
+
+### Nummern ein- und ausblenden
+
+Die Nummern der Geräte und Schläuche (z. B. C-001) sind ausgeblendet. Unter **Einstellungen → Nummern der Geräte und Schläuche**
+lassen sie sich für alle einblenden. Gespeichert bleiben sie immer, neue vergibt das Programm selbst, und alte Etiketten
+mit Nummer lassen sich weiter scannen.
+
+Heißen mehrere gleich, etwa alle C-Schläuche, steht bei ausgeblendeten Nummern der Barcode hinter dem Namen. **Ohne Barcode sind
+sie in Listen nicht zu unterscheiden** – dann zuerst anlernen oder die Nummern einblenden.
 
 ### Eigene Barcode-Aufkleber anlernen
 

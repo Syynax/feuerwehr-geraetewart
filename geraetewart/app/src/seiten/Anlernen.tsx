@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArtikelFormular } from '../dialoge/artikel';
 import { artikelName, findeCode, nachName, ort, passt } from '../hilfen';
+import { useHandscanner } from '../handscanner';
 import { Kontext, useApp } from '../kontext';
 import { ScanFeld, Scanner } from '../Scanner';
 import type { ArtikelAnsicht } from '../typen';
@@ -62,10 +63,15 @@ export function Anlernen({ start }: { start?: string }) {
   const gescannt = (roh: string) => {
     const neu = roh.trim();
     const besitzer = findeCode(stand, neu);
-    if (besitzer) return meldung(`„${neu}“ gehört schon zu ${artikelName(besitzer)}.`, true);
+    // Steht auf dem Aufkleber die eigene Nummer, passt das.
+    if (besitzer && besitzer.id !== aktuell?.id) {
+      return meldung(besitzer.barcode.toLowerCase() === neu.toLowerCase() ? `„${neu}“ gehört schon zu ${artikelName(besitzer)}.`
+        : `„${neu}“ ist schon die Nummer von ${artikelName(besitzer)}.${stand.nummernZeigen ? '' : ' Nummern lassen sich unter „Einstellungen“ einblenden.'}`, true);
+    }
     if (aktuell) return void ordneZu(aktuell, neu, danach(aktuell));
     setCode(neu);
   };
+  useHandscanner(gescannt);
   const ueberspringe = () => setAktuellId((aktuell && danach(aktuell)?.id) ?? null);
 
   const waehle = (a: ArtikelAnsicht) => {
@@ -88,6 +94,7 @@ export function Anlernen({ start }: { start?: string }) {
       <section className="karte anlernen" ref={bereich}>
         {offen ? <>
           <p><strong>Aufkleber „{offen}“ ist neu.</strong> Zu welchem Gerät gehört er? Unten antippen oder neu anlegen.</p>
+          {offen.includes('ß') && <p className="hinweis gelb">Ein „ß“ im Barcode heißt meist, dass der Scanner auf eine amerikanische Tastatur eingestellt ist. Bitte zuerst unter „Einstellungen“ den Scanner testen.</p>}
           <div className="knoepfe">
             {darf.irgendwo('bestand', 3, 'geraet') && <Knopf icon="plus" onClick={() => oeffne(<ArtikelFormular art="geraet" barcode={offen} />)}>Neues Gerät</Knopf>}
             {darf.irgendwo('bestand', 3, 'schlauch') && <Knopf icon="plus" onClick={() => oeffne(<ArtikelFormular art="schlauch" barcode={offen} />)}>Neuer Schlauch</Knopf>}
@@ -112,7 +119,7 @@ export function Anlernen({ start }: { start?: string }) {
           <ul className="liste">
             {zuletzt.slice(0, 5).map(z => {
               const a = stand.artikel.find(x => x.id === z.id);
-              return a && <li key={z.id}><div><ArtikelName a={a} /><small><Icon name="barcode" /> {z.barcode}</small></div>
+              return a && <li key={z.id}><div><strong>{a.bezeichnung}</strong><small><Icon name="barcode" /> {z.barcode}{stand.nummernZeigen && ` · ${a.nummer}`}</small></div>
                 <Knopf icon="arrow-rotate-left" art="flach" aria-label={`Zuordnung von ${artikelName(a)} zurücknehmen`} onClick={() => void macheRueckgaengig(z)}><span className="nur-breit">Zurücknehmen</span></Knopf></li>;
             })}
           </ul>
@@ -135,7 +142,7 @@ export function Anlernen({ start }: { start?: string }) {
           <ul className="liste klickbar">
             {liste.map(a => (
               <li key={a.id}><button type="button" aria-current={a.id === aktuellId || undefined} onClick={() => waehle(a)}>
-                <div><ArtikelName a={a} /><small>{ort(stand, a)}{a.barcode && ` · ${a.barcode}`}</small></div>
+                <div><ArtikelName a={a} /><small>{ort(stand, a)}{a.barcode && a.kennung !== a.barcode && ` · ${a.barcode}`}</small></div>
                 <span className="blass"><Icon name={offen ? 'link' : 'chevron-right'} /></span>
               </button></li>
             ))}

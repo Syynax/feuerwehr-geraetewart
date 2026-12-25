@@ -28,7 +28,7 @@ export function Uebersicht() {
           <p>Hier ist noch nichts erfasst. So geht es los:</p>
           <ol>
             {darf('standorte', 2) && <li><strong>Fahrzeuge und Lager anlegen</strong>, damit alles einen Platz hat. <Knopf onClick={() => gehe('standorte')}>Fahrzeuge & Lager</Knopf></li>}
-            {darf.irgendwo('bestand', 3, 'schlauch') && <li><strong>Schläuche anlegen</strong>, auch gleich mehrere mit fortlaufender Nummer. <Knopf onClick={() => oeffne(<ArtikelFormular art="schlauch" />)}>Schläuche anlegen</Knopf></li>}
+            {darf.irgendwo('bestand', 3, 'schlauch') && <li><strong>Schläuche anlegen</strong>, auch gleich mehrere auf einmal. <Knopf onClick={() => oeffne(<ArtikelFormular art="schlauch" />)}>Schläuche anlegen</Knopf></li>}
             {darf.irgendwo('bestand', 3, 'geraet') && <li><strong>Geräte anlegen</strong> und die letzte Prüfung von der Prüfkarte übernehmen. <Knopf onClick={() => oeffne(<ArtikelFormular art="geraet" />)}>Gerät anlegen</Knopf></li>}
           </ol>
           {admin && <p>Erst einmal ausprobieren? <Knopf icon="wand-magic-sparkles" onClick={() => oeffne(

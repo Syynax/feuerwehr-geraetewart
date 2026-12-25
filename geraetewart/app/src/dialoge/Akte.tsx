@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ruf } from '../api';
-import { abstandText, artikelName, datumDe, ort, zahlDe, zeitDe } from '../hilfen';
+import { abstandText, artikelName, datumDe, findeCode, ort, zahlDe, zeitDe } from '../hilfen';
+import { useHandscanner } from '../handscanner';
 import { useApp } from '../kontext';
 import type { Ereignis } from '../typen';
 import { Dialog, Formular, Frist, Icon, Knopf, StatusMarke } from '../ui';
@@ -10,7 +11,14 @@ import { BehebenFormular, MangelFormular, PruefFormular } from './pruefen';
 
 /** Geräteakte: alles zu einem Artikel an einer Stelle. */
 export function Akte({ artikelId }: { artikelId: number }) {
-  const { stand, darf, sende, tue, oeffne, schliesse } = useApp();
+  const { stand, darf, sende, tue, oeffne, schliesse, oeffneAkte, meldung } = useApp();
+  // Nächstes Gerät scannen, ohne die Akte erst zu schließen.
+  useHandscanner(code => {
+    const naechstes = findeCode(stand, code);
+    if (!naechstes) return meldung(`„${code}“ ist nicht bekannt.`, true);
+    schliesse();
+    oeffneAkte(naechstes.id);
+  });
   const a = stand.artikel.find(x => x.id === artikelId);
   const mitVerlauf = Boolean(a && darf('ausgabe', 1, a) && darf('pruefungen', 2, a) && darf('maengel', 1, a));
   const [verlauf, setVerlauf] = useState<Ereignis[]>([]);
@@ -37,7 +45,7 @@ export function Akte({ artikelId }: { artikelId: number }) {
   return (
     <Dialog titel={<>{a.bezeichnung} <StatusMarke a={a} /></>} breit>
       <div className="inhalt akte">
-        <p className="gross">Nummer {a.nummer}</p>
+        {stand.nummernZeigen && <p className="gross">Nummer {a.nummer}</p>}
 
         <div className="knoepfe">
           {aktiv && <>

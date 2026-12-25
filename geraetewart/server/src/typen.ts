@@ -199,6 +199,8 @@ export interface Daten {
   verlauf: Ereignis[];
   gruppen: Gruppe[];
   benachrichtigungen: Benachrichtigung[];
+  /** Sind die Nummern (C-001) sichtbar? Vergeben werden sie immer. */
+  nummernZeigen: boolean;
   rechte: Rechte;
 }
 
@@ -241,6 +243,8 @@ export interface Faelligkeit {
 /** Artikel samt allem, was sich aus Kategorie und Prüfungen ableitet. */
 export interface ArtikelAnsicht extends Artikel {
   art: ArtikelArt;
+  /** Steht hinter dem Namen: die Nummer, oder bei ausgeblendeten Nummern der Barcode, falls der Name mehrfach vorkommt. Kann leer sein. */
+  kennung: string;
   faelligkeiten: Faelligkeit[];
   ausmustern: { datum: string; dringlichkeit: Dringlichkeit } | null;
   offeneMaengel: number;
@@ -266,6 +270,7 @@ export interface ReservierungAnsicht extends Omit<Reservierung, 'angelegtVon'> {
 export interface Stand {
   ich: Ich;
   rechteAktiv: boolean;
+  nummernZeigen: boolean;
   heute: string;
   kategorien: Kategorie[];
   standorte: Standort[];

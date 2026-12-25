@@ -1,5 +1,17 @@
 # Änderungen
 
+## 1.7.0
+
+- **Nummern ausgeblendet**: Die Nummern der Geräte und Schläuche (z. B. C-001) erscheinen nicht mehr, auch nicht in Ausdrucken und
+  Benachrichtigungen. Einblenden geht unter „Einstellungen“ für alle. Gespeichert bleiben sie. Heißen mehrere gleich, steht ihr
+  Barcode hinter dem Namen.
+- **Bessere Kamera**: Antippen stellt scharf, dazu je nach Handy Zoom, Schärfe von Hand, Licht und Wechsel der Kamera.
+- **Foto machen** als Ausweg: nimmt die Kamera-App des Handys und geht auch ohne https.
+- **Scanner am PC** funktionieren auf jeder Seite, ohne vorher in ein Feld zu klicken. Unter „Einstellungen“ gibt es einen Testcode,
+  der auch falsch eingestellte Tastatursprachen erkennt.
+- Am Handy war unter „Prüfungen“ der Knopf „Ausmustern“ abgeschnitten.
+- Beim Anlernen darf auf dem Aufkleber auch die eigene Nummer des Geräts stehen.
+
 ## 1.6.0
 
 - **Barcodes anlernen** (neuer Menüpunkt): vorhandene Barcode-Aufkleber zügig den Geräten und Schläuchen zuordnen, mit

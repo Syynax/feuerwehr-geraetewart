@@ -1,7 +1,21 @@
 import type { Artikel, ArtikelAnsicht, Daten, Dringlichkeit, Faelligkeit, Kategorie, Kennzahlen, Material, Pruefung } from '../typen';
 
-/** Name zuerst, Nummer dahinter – in Meldungen und Nachrichten überall gleich. */
-export const artikelName = (a: Pick<Artikel, 'bezeichnung' | 'nummer'>): string => `${a.bezeichnung} (${a.nummer})`;
+/** Namen, die mehr als einmal vorkommen. Schläuche heißen fast alle gleich. */
+function mehrfacheNamen(d: Daten): Set<string> {
+  const gesehen = new Set<string>();
+  const mehrfach = new Set<string>();
+  for (const a of d.artikel) (gesehen.has(a.bezeichnung) ? mehrfach : gesehen).add(a.bezeichnung);
+  return mehrfach;
+}
+
+const kennung = (d: Daten, a: Artikel, mehrfach: Set<string>): string =>
+  (d.nummernZeigen ? a.nummer : mehrfach.has(a.bezeichnung) ? a.barcode : '');
+
+/** Name zuerst, Kennung dahinter – in Meldungen und Nachrichten überall gleich. */
+export function artikelName(d: Daten, a: Artikel): string {
+  const k = kennung(d, a, mehrfacheNamen(d));
+  return k ? `${a.bezeichnung} (${k})` : a.bezeichnung;
+}
 
 /** Ab so vielen Tagen vor Ablauf gilt eine Prüfung als "bald fällig". */
 export const VORLAUF_TAGE = 30;
@@ -74,6 +88,7 @@ export function artikelAnsichten(daten: Daten, stichtag: string): ArtikelAnsicht
     if (m.behobenAm === null) maengel.set(m.artikelId, (maengel.get(m.artikelId) ?? 0) + 1);
   }
 
+  const mehrfach = mehrfacheNamen(daten);
   return daten.artikel.map(a => {
     const k = kategorien.get(a.kategorieId)!;
     const aktiv = a.status !== 'ausgemustert';
@@ -82,6 +97,7 @@ export function artikelAnsichten(daten: Daten, stichtag: string): ArtikelAnsicht
     return {
       ...a,
       art: k.art,
+      kennung: kennung(daten, a, mehrfach),
       // Ausgemustertes muss niemand mehr prüfen.
       faelligkeiten: aktiv ? faelligkeiten(a, k, pruefungen.get(a.id) ?? [], stichtag) : [],
       ausmustern: ende ? { datum: ende, dringlichkeit: dringlichkeit(ende, stichtag) } : null,

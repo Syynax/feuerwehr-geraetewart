@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { abstandText, artikelName, mitPraefix, naechsteNummer, zuZahl } from '../hilfen';
+import { mitPraefix, naechsteNummer } from '../../../server/src/domain/nummern';
+import { abstandText, artikelName, zuZahl } from '../hilfen';
+import { useHandscanner } from '../handscanner';
 import { useApp } from '../kontext';
 import type { ArtikelArt, ArtikelAnsicht } from '../typen';
 import { Feld, Formular, Haken, Textfeld, Wahl } from '../ui';
@@ -13,13 +15,14 @@ function useStandortOptionen(): [string | number, string][] {
 
 /** Anlegen (einzeln oder als Serie) und Bearbeiten. */
 export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; artikel?: ArtikelAnsicht; barcode?: string }) {
-  const { stand, darf, sende } = useApp();
+  const { stand, darf, sende, meldung } = useApp();
   const kategorien = stand.kategorien.filter(k => k.art === art && darf('bestand', 3, { kategorieId: k.id }));
   const standortOptionen = useStandortOptionen();
   const name = art === 'schlauch' ? 'Schlauch' : 'Gerät';
+  const nummern = stand.nummernZeigen;
 
   const ersteKategorie = kategorien[0];
-  const vorschlag = (praefix: string) => mitPraefix(praefix, naechsteNummer(stand, praefix));
+  const vorschlag = (praefix: string) => mitPraefix(praefix, naechsteNummer(stand.artikel, praefix));
   const [f, setF] = useState(() => ({
     kategorieId: String(artikel?.kategorieId ?? ersteKategorie?.id ?? ''),
     nummer: artikel?.nummer ?? vorschlag(ersteKategorie?.praefix ?? ''),
@@ -39,6 +42,7 @@ export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; ar
   const [anzahl, setAnzahl] = useState('10');
   const setze = (feld: keyof typeof f) => (wert: string) => setF(alt => ({ ...alt, [feld]: wert }));
   const kategorie = kategorien.find(k => k.id === Number(f.kategorieId));
+  useHandscanner(code => { setze('barcode')(code); meldung(`Barcode ${code} übernommen`); });
 
   if (!kategorie) {
     return (
@@ -51,6 +55,8 @@ export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; ar
   const absenden = async () => {
     const daten = {
       ...f,
+      // Ausgeblendet: Neue Nummern vergibt der Server, vorhandene bleiben.
+      nummer: nummern ? f.nummer : artikel?.nummer ?? '',
       kategorieId: kategorie.id,
       standortId: f.standortId ? Number(f.standortId) : null,
       baujahr: zuZahl(f.baujahr),
@@ -58,8 +64,9 @@ export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; ar
       ausmusternAm: f.ausmusternAm || null,
       startPruefungen: start,
     };
-    if (artikel) return sende('PUT', `/artikel/${artikel.id}`, daten, `${f.bezeichnung || f.nummer} gespeichert`);
-    if (!serie) return sende('POST', '/artikel', daten, `${f.bezeichnung || kategorie.name} (${f.nummer}) angelegt`);
+    if (artikel) return sende('PUT', `/artikel/${artikel.id}`, daten, `${f.bezeichnung || kategorie.name} gespeichert`);
+    if (!serie) return sende('POST', '/artikel', daten, `${f.bezeichnung || kategorie.name}${nummern ? ` (${f.nummer})` : ''} angelegt`);
+    if (!nummern) return sende('POST', '/artikel/serie', { ...daten, anzahl: zuZahl(anzahl) }, `${anzahl} Stück angelegt`);
     const teile = /^(.*?)-?(\d+)$/.exec(f.nummer.trim());
     if (!teile) throw new Error('Die erste Nummer muss mit einer Zahl enden, z.B. C-001.');
     return sende('POST', '/artikel/serie', { ...daten, praefix: teile[1], von: Number(teile[2]), anzahl: zuZahl(anzahl) },
@@ -77,7 +84,7 @@ export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; ar
           }
         }} />
         <Feld label="Name" wert={f.bezeichnung} setze={setze('bezeichnung')} placeholder={kategorie.name} maxLength={200} />
-        <Feld label={serie ? 'Erste Nummer' : 'Nummer'} required maxLength={40} wert={f.nummer} setze={setze('nummer')} />
+        {nummern && <Feld label={serie ? 'Erste Nummer' : 'Nummer'} required maxLength={40} wert={f.nummer} setze={setze('nummer')} />}
         {art === 'schlauch' && <Feld label="Länge (m)" inputMode="decimal" wert={f.laenge} setze={setze('laenge')} />}
         <Wahl label="Standort" wert={f.standortId} setze={setze('standortId')} optionen={standortOptionen} />
         <Feld label="Geräteraum / Fach" wert={f.fach} setze={setze('fach')} placeholder="z. B. G3" maxLength={60} />
@@ -85,7 +92,7 @@ export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; ar
 
       {!artikel && !barcode && (
         <div className="kasten">
-          <Haken label="Gleich mehrere mit fortlaufender Nummer anlegen" wert={serie} setze={setSerie} />
+          <Haken label={`Gleich mehrere ${nummern ? 'mit fortlaufender Nummer ' : ''}anlegen`} wert={serie} setze={setSerie} />
           {serie && <Feld label="Anzahl" type="number" min={1} max={300} required wert={anzahl} setze={setAnzahl} />}
         </div>
       )}

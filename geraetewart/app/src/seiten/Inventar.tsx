@@ -5,15 +5,15 @@ import { PruefFormular } from '../dialoge/pruefen';
 import { STATUS_NAME, artikelName, datumDe, ladeCsv, nachName, ort, passt, standortName, termine, zahlDe } from '../hilfen';
 import { useApp } from '../kontext';
 import type { ArtikelAnsicht, ArtikelArt, Stand } from '../typen';
-import { Knopf, Leer, NaechsterTermin, Seite, StatusMarke, WahlFeld, nummerKlasse, useAuswahl } from '../ui';
+import { Knopf, Leer, NaechsterTermin, Seite, StatusMarke, TabellenKennung, WahlFeld, nummerKlasse, useAuswahl } from '../ui';
 
 export function exportiere(stand: Stand, artikel: ArtikelAnsicht[], name: string): void {
   ladeCsv(`${name}-${stand.heute}.csv`,
-    ['Name', 'Nummer', 'Kategorie', 'Status', 'Standort', 'Fach', 'Ausgegeben an', 'Länge (m)', 'Hersteller', 'Seriennummer',
+    ['Name', ...(stand.nummernZeigen ? ['Nummer'] : []), 'Kategorie', 'Status', 'Standort', 'Fach', 'Ausgegeben an', 'Länge (m)', 'Hersteller', 'Seriennummer',
       'Baujahr', 'Barcode', 'Nächster Termin', 'Termin am', 'Bemerkung'],
     artikel.map(a => {
       const t = termine(a).at(0);
-      return [a.bezeichnung, a.nummer, stand.kategorien.find(k => k.id === a.kategorieId)!.name, STATUS_NAME[a.status],
+      return [a.bezeichnung, ...(stand.nummernZeigen ? [a.nummer] : []), stand.kategorien.find(k => k.id === a.kategorieId)!.name, STATUS_NAME[a.status],
         standortName(stand, a.standortId), a.fach, a.ausgabe ? a.ausgabe.an || 'ja' : '', a.laenge, a.hersteller, a.seriennummer, a.baujahr, a.barcode,
         t?.name ?? '', t ? (t.datum ? datumDe(t.datum) : 'nie geprüft') : '', a.bemerkung];
     }));
@@ -98,7 +98,7 @@ export function Inventar({ art }: { art: ArtikelArt }) {
             <table>
               <thead><tr>
                 {waehlbar && <th className="wahl"><WahlFeld label="Alle wählen" text="Alle wählen" wert={auswahl.alle} setze={auswahl.schalteAlle} /></th>}
-                <th>Name</th><th>Nummer</th>{schlauch && <th className="rechts">Länge</th>}<th>Standort</th><th>Status</th>{mitTermin && <th>Nächster Termin</th>}
+                <th>Name</th>{stand.nummernZeigen && <th>Nummer</th>}{schlauch && <th className="rechts">Länge</th>}<th>Standort</th><th>Status</th>{mitTermin && <th>Nächster Termin</th>}
               </tr></thead>
               <tbody>
                 {liste.map(a => (
@@ -107,10 +107,10 @@ export function Inventar({ art }: { art: ArtikelArt }) {
                       <WahlFeld label={`${artikelName(a)} wählen`} wert={auswahl.hat(a.id)} setze={() => auswahl.schalte(a.id)} />
                     </td>}
                     <td className="name">
-                      <button type="button" className="textknopf">{a.bezeichnung}</button> <span className={`nur-schmal ${nummerKlasse(a)}`}>{a.nummer}</span>
+                      <button type="button" className="textknopf">{a.bezeichnung}</button> <TabellenKennung a={a} />
                       <small className="nur-schmal">{[a.laenge && `${zahlDe(a.laenge)} m`, ort(stand, a)].filter(Boolean).join(' · ')}</small>
                     </td>
-                    <td className={`nur-breit ${nummerKlasse(a)}`}>{a.nummer}</td>
+                    {stand.nummernZeigen && <td className={`nur-breit ${nummerKlasse(a)}`}>{a.nummer}</td>}
                     {schlauch && <td className="nur-breit rechts">{a.laenge ? `${zahlDe(a.laenge)} m` : '–'}</td>}
                     <td className="nur-breit">{ort(stand, a)}</td>
                     <td><StatusMarke a={a} />{a.offeneMaengel > 0 && a.status !== 'defekt' && <> <span className="marke rot">Mangel</span></>}</td>

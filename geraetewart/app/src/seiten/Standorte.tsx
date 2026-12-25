@@ -79,7 +79,7 @@ function Beladung({ standort }: { standort: Standort }) {
           {sortiert.map(([fach, artikel]) => (
             <table key={fach}>
               <thead><tr><th colSpan={3}>{fach || 'Ohne Fach'}</th><th>da</th></tr></thead>
-              <tbody>{artikel.map(a => <tr key={a.id}><td>{a.bezeichnung}</td><td>{a.nummer}</td><td>{a.laenge ? `${zahlDe(a.laenge)} m` : ''}</td><td>☐</td></tr>)}</tbody>
+              <tbody>{artikel.map(a => <tr key={a.id}><td>{a.bezeichnung}</td><td>{a.kennung}</td><td>{a.laenge ? `${zahlDe(a.laenge)} m` : ''}</td><td>☐</td></tr>)}</tbody>
             </table>
           ))}
         </Druck>

@@ -120,7 +120,7 @@ export function bericht(d: Daten, n: Benachrichtigung, stichtag: string): string
   const ueberfaellig: [string, string][] = [];
   const bald: [string, string][] = [];
   for (const a of ansichten) {
-    const name = artikelName(a);
+    const name = artikelName(d, a);
     const termine = [
       ...a.faelligkeiten.filter(f => f.naechste !== null || f.dringlichkeit !== 'ok').map(f => ({ was: f.name, am: f.naechste })),
       ...(a.ausmustern ? [{ was: 'Ausmustern', am: a.ausmustern.datum as string | null }] : []),
@@ -132,7 +132,7 @@ export function bericht(d: Daten, n: Benachrichtigung, stichtag: string): string
     }
   }
   const sortiert = (l: [string, string][]) => l.sort((a, b) => a[0].localeCompare(b[0])).map(e => e[1]);
-  const nameZu = (aid: number) => artikelName(d.artikel.find(a => a.id === aid)!);
+  const nameZu = (aid: number) => artikelName(d, d.artikel.find(a => a.id === aid)!);
 
   const teile: Record<Benachrichtigung['themen'][number], () => string[]> = {
     ueberfaellig: () => abschnitt('Prüfungen überfällig', sortiert(ueberfaellig)),
@@ -143,7 +143,7 @@ export function bericht(d: Daten, n: Benachrichtigung, stichtag: string): string
     material: () => abschnitt('Material nachbestellen', d.material.filter(nachbestellen).map(m => `${m.name}: noch ${m.bestand} ${m.einheit}`)),
     rueckgabe: () => abschnitt('Rückgabe überfällig', ansichten
       .filter(a => a.ausgabe?.rueckgabeBis && a.ausgabe.rueckgabeBis < stichtag)
-      .map(a => `${artikelName(a)}: ${a.ausgabe!.an}`)),
+      .map(a => `${artikelName(d, a)}: ${a.ausgabe!.an}`)),
   };
   const zeilen = THEMEN.filter(t => n.themen.includes(t)).flatMap(t => teile[t]());
   return zeilen.length > 0 ? zeilen.join('\n') : null;
@@ -152,6 +152,6 @@ export function bericht(d: Daten, n: Benachrichtigung, stichtag: string): string
 export function mangelText(d: Daten, neue: Mangel[]): string {
   return abschnitt(neue.length === 1 ? 'Neuer Mangel' : 'Neue Mängel', neue.map(m => {
     const a = d.artikel.find(x => x.id === m.artikelId);
-    return `${a ? artikelName(a) : 'Unbekannt'}: ${m.beschreibung}${m.gemeldetVon ? ` – ${m.gemeldetVon}` : ''}`;
+    return `${a ? artikelName(d, a) : 'Unbekannt'}: ${m.beschreibung}${m.gemeldetVon ? ` – ${m.gemeldetVon}` : ''}`;
   })).join('\n');
 }

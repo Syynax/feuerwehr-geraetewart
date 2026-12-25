@@ -7,7 +7,8 @@ import { Dialog, Knopf } from '../ui';
 
 /** QR-Etiketten zum Ausdrucken und Aufkleben. Im Code steht Barcode oder Nummer. */
 export function Etiketten({ artikel }: { artikel: ArtikelAnsicht[] }) {
-  const { sitzung, schliesse } = useApp();
+  const { stand, sitzung, schliesse } = useApp();
+  const beschriftung = (a: ArtikelAnsicht) => (stand.nummernZeigen ? a.nummer : a.barcode);
   const [codes, setCodes] = useState<string[] | null>(null);
   const [drucken, setDrucken] = useState(false);
   useEffect(() => {
@@ -22,7 +23,7 @@ export function Etiketten({ artikel }: { artikel: ArtikelAnsicht[] }) {
       {artikel.map((a, i) => (
         <div key={a.id}>
           <img src={codes[i]} alt="" />
-          <div><strong>{a.bezeichnung}</strong><b>{a.nummer}</b>{a.laenge && <span>{String(a.laenge).replace('.', ',')} m</span>}<small>{sitzung.feuerwehr}</small></div>
+          <div><strong>{a.bezeichnung}</strong>{beschriftung(a) && <b>{beschriftung(a)}</b>}{a.laenge && <span>{String(a.laenge).replace('.', ',')} m</span>}<small>{sitzung.feuerwehr}</small></div>
         </div>
       ))}
     </div>

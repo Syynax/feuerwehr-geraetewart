@@ -4,7 +4,7 @@ import { PruefFormular } from '../dialoge/pruefen';
 import { Druck } from '../druck';
 import { artikelName, datumDe, ladeCsv, nachDringlichkeit, ort, passt, termine, zahlDe, type Termin } from '../hilfen';
 import { useApp } from '../kontext';
-import { Frist, Knopf, Leer, Schalter, Seite, WahlFeld, nummerKlasse, useAuswahl } from '../ui';
+import { Frist, Knopf, Leer, Schalter, Seite, TabellenKennung, WahlFeld, nummerKlasse, useAuswahl } from '../ui';
 
 type Ansicht = 'ueberfaellig' | 'bald' | 'alle' | 'buch';
 
@@ -54,7 +54,7 @@ function Fristen({ ansicht }: { ansicht: 'ueberfaellig' | 'bald' | 'alle' }) {
         <table>
           <thead><tr>
             {pruefbar.length > 0 && <th className="wahl"><WahlFeld label="Alle wählen" text="Alle wählen" wert={auswahl.alle} setze={auswahl.schalteAlle} /></th>}
-            <th>Fällig</th><th>Name</th><th>Nummer</th><th>Prüfung</th><th>Standort</th><th />
+            <th>Fällig</th><th>Name</th>{stand.nummernZeigen && <th>Nummer</th>}<th>Prüfung</th><th>Standort</th><th />
           </tr></thead>
           <tbody>
             {liste.map(t => (
@@ -65,10 +65,10 @@ function Fristen({ ansicht }: { ansicht: 'ueberfaellig' | 'bald' | 'alle' }) {
                 </td>}
                 <td><Frist datum={t.datum} dringlichkeit={t.dringlichkeit} /></td>
                 <td className="name">
-                  <button type="button" className="textknopf">{t.artikel.bezeichnung}</button> <span className={`nur-schmal ${nummerKlasse(t.artikel)}`}>{t.artikel.nummer}</span>
+                  <button type="button" className="textknopf">{t.artikel.bezeichnung}</button> <TabellenKennung a={t.artikel} />
                   <small className="nur-schmal">{t.name} · {ort(stand, t.artikel)}</small>
                 </td>
-                <td className={`nur-breit ${nummerKlasse(t.artikel)}`}>{t.artikel.nummer}</td>
+                {stand.nummernZeigen && <td className={`nur-breit ${nummerKlasse(t.artikel)}`}>{t.artikel.nummer}</td>}
                 <td className="nur-breit">{t.name}</td>
                 <td className="nur-breit">{ort(stand, t.artikel)}</td>
                 <td className="aktion rechts" onClick={e => e.stopPropagation()}>
@@ -100,7 +100,7 @@ function Pruefbuch() {
 
   const tabelle = (
     <table>
-      <thead><tr><th>Datum</th><th>Name</th><th>Nummer</th><th>Prüfung</th><th>Ergebnis</th><th>Prüfer</th><th>Druck</th><th>Bemerkung</th></tr></thead>
+      <thead><tr><th>Datum</th><th>Name</th>{stand.nummernZeigen && <th>Nummer</th>}<th>Prüfung</th><th>Ergebnis</th><th>Prüfer</th><th>Druck</th><th>Bemerkung</th></tr></thead>
       <tbody>
         {liste.map(p => {
           const a = artikel.get(p.artikelId)!;
@@ -108,10 +108,10 @@ function Pruefbuch() {
             <tr key={p.id} onClick={() => oeffneAkte(a.id)}>
               <td className="nur-breit">{datumDe(p.datum)}</td>
               <td className="name">
-                <strong>{a.bezeichnung}</strong> <span className={`nur-schmal ${nummerKlasse(a)}`}>{a.nummer}</span>
+                <strong>{a.bezeichnung}</strong> <TabellenKennung a={a} />
                 <small className="nur-schmal">{[datumDe(p.datum), p.pruefart, p.pruefer, p.druck !== null && `${zahlDe(p.druck)} bar`, p.bemerkung].filter(Boolean).join(' · ')}</small>
               </td>
-              <td className={`nur-breit ${nummerKlasse(a)}`}>{a.nummer}</td><td className="nur-breit">{p.pruefart}</td>
+              {stand.nummernZeigen && <td className={`nur-breit ${nummerKlasse(a)}`}>{a.nummer}</td>}<td className="nur-breit">{p.pruefart}</td>
               <td className="aktion"><span className={`marke ${p.bestanden ? 'gruen' : 'rot'}`}>{p.bestanden ? 'Bestanden' : 'Durchgefallen'}</span></td>
               <td className="nur-breit">{p.pruefer}</td><td className="nur-breit">{p.druck === null ? '' : `${zahlDe(p.druck)} bar`}</td><td className="nur-breit">{p.bemerkung}</td>
             </tr>
@@ -127,10 +127,10 @@ function Pruefbuch() {
       <input type="search" placeholder="Suchen, z. B. Prüfer oder Name" aria-label="Suchen" value={suche} onChange={e => setSuche(e.target.value)} />
       <Knopf icon="print" aria-label="Drucken" disabled={liste.length === 0} onClick={() => setDrucken(true)}><span className="nur-breit">Drucken</span></Knopf>
       <Knopf icon="file-csv" aria-label="Excel-Liste" disabled={liste.length === 0} onClick={() => ladeCsv(`pruefbuch-${jahr}.csv`,
-        ['Datum', 'Name', 'Nummer', 'Prüfung', 'Ergebnis', 'Prüfer', 'Druck (bar)', 'Bemerkung'],
+        ['Datum', 'Name', stand.nummernZeigen ? 'Nummer' : 'Barcode', 'Prüfung', 'Ergebnis', 'Prüfer', 'Druck (bar)', 'Bemerkung'],
         liste.map(p => {
           const a = artikel.get(p.artikelId)!;
-          return [datumDe(p.datum), a.bezeichnung, a.nummer, p.pruefart, p.bestanden ? 'bestanden' : 'nicht bestanden', p.pruefer, p.druck, p.bemerkung];
+          return [datumDe(p.datum), a.bezeichnung, stand.nummernZeigen ? a.nummer : a.barcode, p.pruefart, p.bestanden ? 'bestanden' : 'nicht bestanden', p.pruefer, p.druck, p.bemerkung];
         }))}><span className="nur-breit">Excel-Liste</span></Knopf>
     </div>
     {liste.length === 0 ? <Leer icon="book">Für {jahr} ist nichts eingetragen.</Leer> : <div className="karte tabelle">{tabelle}</div>}

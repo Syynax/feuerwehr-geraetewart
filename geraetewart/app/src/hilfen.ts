@@ -62,8 +62,15 @@ export function nachDringlichkeit(a: Termin, b: Termin): number {
 
 type Benannt = Pick<ArtikelAnsicht, 'bezeichnung' | 'nummer'>;
 
-/** Name zuerst, Nummer dahinter – so steht es überall, für Listen gibt es <ArtikelName>. */
-export const artikelName = (a: Benannt): string => `${a.bezeichnung} (${a.nummer})`;
+/** Name zuerst, Kennung dahinter – so steht es überall, für Listen gibt es <ArtikelName>. */
+export const artikelName = (a: Pick<ArtikelAnsicht, 'bezeichnung' | 'kennung'>): string => (a.kennung ? `${a.bezeichnung} (${a.kennung})` : a.bezeichnung);
+
+/** Alle Namen hintereinander, Gleiches zusammengefasst: „3 × C-Druckschlauch, Steckleiter“. */
+export function aufzaehlung(artikel: ArtikelAnsicht[]): string {
+  const anzahl = new Map<string, number>();
+  for (const a of artikel) anzahl.set(artikelName(a), (anzahl.get(artikelName(a)) ?? 0) + 1);
+  return [...anzahl].map(([name, n]) => (n > 1 ? `${n} × ${name}` : name)).join(', ');
+}
 
 export const nachName = (a: Benannt, b: Benannt): number =>
   a.bezeichnung.localeCompare(b.bezeichnung, 'de', { numeric: true }) || a.nummer.localeCompare(b.nummer, 'de', { numeric: true });
@@ -87,19 +94,6 @@ export function findeCode(stand: Stand, code: string): ArtikelAnsicht | undefine
   const c = code.trim().toLowerCase();
   return c ? stand.artikel.find(a => a.nummer.toLowerCase() === c || a.barcode.toLowerCase() === c) : undefined;
 }
-
-/** Nächste freie Nummer zu einem Kürzel, z.B. "C" → 27, wenn C-026 die höchste ist. */
-export function naechsteNummer(stand: Stand, praefix: string): number {
-  const start = praefix ? `${praefix.toLowerCase()}-` : '';
-  let max = 0;
-  for (const a of stand.artikel) {
-    const n = a.nummer.toLowerCase();
-    if (n.startsWith(start) && /^\d+$/.test(n.slice(start.length))) max = Math.max(max, Number(n.slice(start.length)));
-  }
-  return max + 1;
-}
-
-export const mitPraefix = (praefix: string, n: number): string => `${praefix}${praefix ? '-' : ''}${String(n).padStart(3, '0')}`;
 
 export function ladeHerunter(name: string, inhalt: string, typ: string): void {
   const url = URL.createObjectURL(new Blob([inhalt], { type: typ }));

@@ -6,7 +6,7 @@ import { erzeugeToken, identitaet, istSupervisor, loginSchluessel, loginBremse, 
 import { ANMELDE_MODUS, BENUTZER, FEUERWEHR, PUBLIC_DIR } from './config';
 import { dienstName, loescheBenachrichtigung, loescheGruppe, speichereBenachrichtigung, speichereGruppe } from './domain/benachrichtigung';
 import * as bestand from './domain/bestand';
-import { Eingabefehler, id, idListe, liste, objekt } from './domain/eingabe';
+import { Eingabefehler, id, idListe, janein, liste, objekt } from './domain/eingabe';
 import { heute } from './domain/fristen';
 import { importiere } from './domain/importieren';
 import { stufe, type Bereich, type Ich } from './domain/rechte';
@@ -270,6 +270,7 @@ api.post('/import', mitRecht(nurAdmin, async (req, res) => {
   res.json(ergebnis);
 }));
 
+api.put('/nummern', aktion(ab('einstellungen', 1), (d, b) => { d.nummernZeigen = janein(objekt(b).zeigen, 'Nummern anzeigen'); }));
 api.get('/benachrichtigungen/ziele', mitRecht(ab('einstellungen', 1), async (_req, res) => {
   res.json({ moeglich: nachrichtenMoeglich(), ziele: nachrichtenMoeglich() ? await ladeZiele() : [] });
 }));

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { WaschFormular } from '../dialoge/pruefen';
 import { artikelName, findeCode, nachName, ort, STATUS_NAME } from '../hilfen';
+import { useHandscanner } from '../handscanner';
 import { useApp } from '../kontext';
 import { ScanFeld } from '../Scanner';
 import type { ArtikelAnsicht } from '../typen';
@@ -55,7 +56,7 @@ export function Schlauchpflege() {
 
   return (
     <Seite titel="Schlauchpflege">
-      {melden && <ScanFeld platzhalter="Scannen oder Nummer eingeben" treffer={gescannt} />}
+      {melden && <ScanFeld platzhalter="Scannen oder Code eintippen" treffer={gescannt} />}
       <div className="schritte">
         {melden && <section className="karte">
           <h2><b>1</b> Gebraucht</h2>
@@ -83,11 +84,17 @@ export function Schlauchpflege() {
 }
 
 export function GebrauchtDialog({ standortId }: { standortId?: number }) {
-  const { stand, darf, tue, schliesse } = useApp();
+  const { stand, darf, tue, schliesse, meldung } = useApp();
   const [standort, setStandort] = useState(String(standortId ?? ''));
   const liste = stand.artikel.filter(a => a.art === 'schlauch' && a.status === 'einsatzbereit' && !a.ausgabe && darf('pflege', 2, a)
     && (!standort || a.standortId === Number(standort))).sort(nachName);
   const auswahl = useAuswahl(liste.map(a => a.id));
+  useHandscanner(code => {
+    const a = findeCode(stand, code);
+    if (!a) return meldung(`„${code}“ ist nicht bekannt.`, true);
+    if (!liste.some(x => x.id === a.id)) return meldung(`${artikelName(a)} steht hier nicht zur Auswahl.`, true);
+    auswahl.waehle(a.id);
+  });
   return (
     <Dialog titel="Welche Schläuche wurden gebraucht?" breit>
       <div className="inhalt">

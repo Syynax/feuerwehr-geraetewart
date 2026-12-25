@@ -264,7 +264,14 @@ dialog footer { position: sticky; bottom: 0; display: flex; justify-content: fle
 .akte details summary { padding: 4px 0; }
 .punkte { list-style: none; font-size: .92rem; }
 .punkte .rot { color: var(--rot); font-weight: 600; }
-.kamera { width: 100%; max-height: 60vh; border-radius: 8px; background: #000; object-fit: cover; }
+.kamera { position: relative; overflow: hidden; border-radius: 8px; background: #000; }
+.kamera video { display: block; width: 100%; max-height: 50vh; object-fit: cover; touch-action: manipulation; }
+.fokus { position: absolute; width: 72px; height: 72px; margin: -36px; border: 2px solid #ffd43b; border-radius: 8px; pointer-events: none; animation: fokus 1.6s forwards; }
+@keyframes fokus { from { transform: scale(1.5); } 20% { transform: none; } 70% { opacity: 1; } to { opacity: 0; } }
+.knopf[aria-pressed='true'] { background: #ffd43b; border-color: #b08900; color: #1f2430; }
+.regler { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.regler span { min-width: 4.5em; }
+.regler input { flex: 1; min-width: 0; }
 .meldung {
   position: fixed; inset: auto auto 28px 50%; transform: translateX(-50%); margin: 0; padding: 12px 18px; max-width: calc(100vw - 32px);
   border: 0; border-radius: 8px; background: #1f6b34; color: #fff; font-weight: 600; box-shadow: 0 8px 24px rgb(0 0 0 / .3);
@@ -316,12 +323,13 @@ dialog footer { position: sticky; bottom: 0; display: flex; justify-content: fle
   .tabelle th .wahlfeld { justify-content: start; grid-template-columns: 48px auto; justify-items: center; font-size: .95rem; }
   /* Oben Name und Einzelheiten, darunter Marken, rechts der Knopf. */
   .tabelle tbody tr { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 12px 12px 12px 48px; }
-  .tabelle tbody tr:has(.aktion) { display: grid; grid-template-columns: 1fr auto; justify-items: start; gap: 6px 12px; }
+  .tabelle tbody tr:has(.aktion) { display: grid; grid-template-columns: minmax(0, 1fr) auto; justify-items: start; gap: 6px 12px; }
   .tabelle tbody tr:not(:has(.wahl)) { padding-left: 14px; }
   .tabelle td { padding: 0; }
   .tabelle td.wahl { position: absolute; inset: 0 auto 0 0; }
   .tabelle td.name { order: -1; flex: 1 0 100%; overflow-wrap: anywhere; }
-  .tabelle td.aktion { grid-column: 2; grid-row: 1 / span 2; }
+  .tabelle td.aktion { grid-column: 2; grid-row: 1; }
+  .tabelle tr:has(.aktion) > td:not(.name, .aktion, .wahl) { grid-column: 1 / -1; }
   .tabelle td:has(> .blass:only-child) { display: none; }
 
   /* #root: Ausdrucke liegen ausserhalb und zeigen immer die breite Fassung. */
@@ -367,3 +375,4 @@ dialog footer { position: sticky; bottom: 0; display: flex; justify-content: fle
   #druck .marke { padding: 0; background: none; color: #000; }
   #druck .etiketten > div { border-color: #ccc; }
 }
+.testcode { display: block; width: min(100%, 340px); margin: 12px 0; border-radius: 6px; }

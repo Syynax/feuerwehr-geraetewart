@@ -46,6 +46,7 @@ const um = (zeit: string, tage = 0) => new Date(`${plusTage(heute(), tage)}T${ze
 
 function mitGeraet() {
   const d = leererBestand();
+  d.nummernZeigen = true;
   const k = d.kategorien.find(x => x.name === 'Tragbare Leiter')!;
   const a = b.legeArtikelAn(d, { kategorieId: k.id, nummer: 'LEI-1', bezeichnung: 'Steckleiter' }, 'T');
   const versand = nachrichten.erzeugeVersand(async () => d, async fn => { fn(d); });

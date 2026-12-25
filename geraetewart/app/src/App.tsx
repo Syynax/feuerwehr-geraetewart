@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type React
 import { ABGEMELDET, merker, ruf, setzeToken, type Methode } from './api';
 import { Akte } from './dialoge/Akte';
 import { findeCode, nachName, ort, passt } from './hilfen';
+import { starteHandscanner, useHandscanner } from './handscanner';
 import { Kontext, erzeugeDarf, useApp, type AppKontext, type Darf } from './kontext';
 import { Scanner } from './Scanner';
 import { Anlernen } from './seiten/Anlernen';
@@ -170,6 +171,7 @@ function Verwaltung({ sitzung }: { sitzung: Sitzung }) {
     lade().then(() => setFehler(''), (e: Error) => setFehler(e.message));
   }, [lade]);
 
+  useEffect(starteHandscanner, []);
   useEffect(() => {
     versuche();
     const beiHash = () => { setZiel(liesZiel()); menueZu(); window.scrollTo(0, 0); };
@@ -254,7 +256,7 @@ function Hinweis({ text, fehler, weg }: { text: string; fehler: boolean; weg: ()
   );
 }
 
-/** Immer sichtbar: Nummer tippen oder scannen, Akte öffnen. */
+/** Immer sichtbar: Code tippen oder scannen, Akte öffnen. */
 function Schnellsuche() {
   const { stand, darf, oeffne, oeffneAkte, meldung, gehe } = useApp();
   const [text, setText] = useState('');
@@ -270,7 +272,7 @@ function Schnellsuche() {
       meldung(`„${code.trim()}“ ist nicht bekannt.`, true);
     }
   };
-  // Von der Kamera kommt nie ein Tippfehler – ein unbekannter Code ist dann ein neuer Aufkleber.
+  // Von Kamera und Scanner kommt nie ein Tippfehler – ein unbekannter Code ist dann ein neuer Aufkleber.
   const gescannt = (code: string) => {
     if (findeCode(stand, code) || !darf.irgendwo('bestand', 3)) return oeffneCode(code);
     oeffne(
@@ -278,10 +280,11 @@ function Schnellsuche() {
         <p>„{code.trim()}“ gehört noch zu keinem Gerät. Jetzt eines zuordnen?</p>
       </Formular>);
   };
+  useHandscanner(gescannt);
   return (
     <form className="schnellsuche" role="search" onSubmit={e => { e.preventDefault(); if (text.trim()) oeffneCode(text); }}>
       <Icon name="magnifying-glass" />
-      <input value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setText(''); }}
+      <input data-scan value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setText(''); }}
         placeholder="Suchen oder scannen" aria-label="Suchen oder scannen" autoComplete="off" />
       <button type="button" className="knopf flach" aria-label="Mit der Kamera scannen" onClick={() => oeffne(<Scanner treffer={gescannt} />)}><Icon name="qrcode" /></button>
       {treffer.length > 0 && (
