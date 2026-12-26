@@ -103,7 +103,7 @@ export function Aufbewahrung() {
 }
 
 const Kopien = () => (
-  <p className="hinweis gelb">Kopien an anderen Orten bleiben: Monatssicherungen, Nachweise, Bilder und Prüfberichte in SharePoint, Sicherungen von Home Assistant und heruntergeladene Dateien. Die muss jemand von Hand löschen. Die täglichen Sicherungen im Add-on laufen von selbst aus.</p>
+  <p className="hinweis gelb">Kopien an anderen Orten bleiben: Nachweise, Bilder und Prüfberichte in SharePoint, Sicherungen von Home Assistant und heruntergeladene Dateien. Die muss jemand von Hand löschen. Die täglichen Sicherungen im Add-on laufen von selbst aus, die Monatssicherungen in SharePoint nach zwölf Monaten.</p>
 );
 
 function FristenAendern({ a, speichere }: { a: AufbewahrungAnsicht; speichere: Speichern }) {

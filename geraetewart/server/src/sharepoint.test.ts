@@ -313,7 +313,7 @@ test('Zum Monatswechsel kommt der Nachweis dazu, versäumte Monate auch, und kei
 const monatlich = () => liegt().filter(n => n.startsWith('Monatssicherungen/')).map(n => n.split('/')[1]);
 const paarVom = (n: string) => [`${n}-protokoll.jsonl`, `${n}.json`];
 
-test('Die erste Sicherung jedes Monats bleibt für immer, samt Protokoll, neben den zwei täglichen', async t => {
+test('Die erste Sicherung jedes Monats bleibt, samt Protokoll, neben den zwei täglichen', async t => {
   protokollText = '{"nr":1}\n';
   t.after(() => { protokollText = ''; });
   const { d, s, neu } = baue(undefined, {}, {});
@@ -350,6 +350,36 @@ test('Kommt die Monatssicherung nur halb an, verschwindet sie wieder und wird na
   await s.takt(um(20, 1, 5));
   status = await s.status();
   assert.deepEqual([monatlich(), status.zusatzFehler], [paarVom('geraetewart-2026-12-20-0105'), null]);
+});
+
+test('Es bleiben die letzten zwölf Monatssicherungen, Fremdes und alle Nachweise', async t => {
+  protokollText = '{"nr":1}\n';
+  t.after(() => { protokollText = ''; });
+  const { s } = baue(undefined, {}, {});
+  const M = `${O}Monatssicherungen/`;
+  const fremd = ['geraetewart-2020-01-01-0005 (Kopie).json', 'geraetewart-alt.json', 'Notiz.txt'];
+  await s.takt(new Date(2026, 11, 1, 0, 5));
+  for (const n of fremd) dateien.set(M + n, 'x');
+  dateien.set(`${M}geraetewart-2026-12-01-0005 1.json`, 'x').set(`${M}geraetewart-2026-12-01-0005-protokoll 1.jsonl`, 'x');
+  const monate = () => [...new Set(monatlich().filter(n => !fremd.includes(n)).map(n => n.slice(12, 19)))];
+  for (let m = 0; m < 11; m++) await s.takt(new Date(2027, m, 1, 0, 5));
+  assert.equal(monate().length, 12);
+  assert.equal(monate()[0], '2026-12', 'zwölf, noch ist nichts zu alt');
+
+  loeschStatus = 423;
+  await s.takt(new Date(2027, 11, 1, 0, 5));
+  assert.equal(monate().length, 13);
+  assert.deepEqual([(await s.status()).zusatzFehler, (await s.status()).monat!.datei], [null, 'geraetewart-2027-12-01-0005.json'], 'nicht löschbar: Die neue gilt trotzdem');
+  loeschStatus = 204;
+  await s.takt(new Date(2028, 0, 1, 0, 5));
+  assert.deepEqual([monate().length, monate()[0], monate().at(-1)], [12, '2027-02', '2028-01'], 'holt auch das vom Vormonat nach');
+  assert.deepEqual(monatlich().filter(n => fremd.includes(n)).sort(), [...fremd].sort());
+  assert.equal(monatlich().length, 24 + fremd.length, 'jede mit Protokoll');
+  assert.equal(liegt().filter(n => n.startsWith('Nachweise/')).length, 14, 'Nachweise bleiben alle');
+
+  // Fünf Jahre aus: Die alten sind dann das Einzige, was es von früher gibt.
+  await s.takt(new Date(2033, 0, 1, 0, 5));
+  assert.deepEqual([monate().length, monate()[0]], [12, '2027-03']);
 });
 
 test('Ein anderer Ordner bekommt eine eigene Monatssicherung, eine vorhandene wird nie überschrieben', async () => {

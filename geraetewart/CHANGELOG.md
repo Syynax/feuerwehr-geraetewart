@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.20.0
+
+- **Monatssicherungen auf SharePoint**: Es bleiben jetzt die letzten zwölf. Ältere löscht das Add-on, sobald die neue vollständig
+  angekommen ist. Nachweise löscht es weiterhin nie.
+
 ## 1.19.0
 
 - **Einführung mit Beispiel**: Wer prüfen darf, sieht jetzt gleich am Anfang Schritt für Schritt eine ganze Prüfung an einem ausgedachten

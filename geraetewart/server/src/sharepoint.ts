@@ -17,8 +17,9 @@ import { loadJsonFile, saveJsonFile } from './utils/fileStore';
  * Dort liegen immer zwei Sicherungen: die aktuelle und die vom letzten Tag davor. Eine alte wird erst gelöscht, wenn die neue
  * vollständig angekommen ist – sie wird dafür zurückgelesen und verglichen. Zu jeder gehört das Protokoll als zweite Datei.
  *
- * Dazu kommen Ordner, in denen nie etwas gelöscht wird: `Monatssicherungen` mit der ersten Sicherung jedes Monats, falls ein Fehler
- * erst nach Tagen auffällt, `Nachweise` mit einem PDF je Monat und `Pruefsummen`. Dort steht
+ * In `Monatssicherungen` liegt die erste Sicherung jedes Monats, falls ein Fehler erst nach Tagen auffällt. Die letzten zwölf bleiben.
+ *
+ * Dazu kommen zwei Ordner, in denen nie etwas gelöscht wird: `Nachweise` mit einem PDF je Monat und `Pruefsummen`. Dort steht
  * täglich, wie weit das Protokoll war. Passt es später nicht mehr dazu, hat jemand das Protokoll ausgetauscht oder gekürzt.
  */
 
@@ -219,6 +220,28 @@ async function raeumeAuf(v: Verbindung, neu: string): Promise<string[]> {
 }
 
 const MONATE = ['Monatssicherungen'];
+/** So viele Monate bleiben. */
+const MONATE_BEHALTEN = 12;
+/** Auch umbenannt, weil es den Namen schon gab: „… 1.json“. */
+const MONATSSICHERUNG = /^geraetewart-(\d{4}-\d{2})-\d{2}-\d{4}(?: \d+)?(?:-protokoll(?: \d+)?\.jsonl|\.json)$/;
+
+/** Was in `Monatssicherungen` weg kann. Gezählt werden die Monate, die dort liegen: Nach einer langen Pause geht so nichts auf einmal verloren. */
+export function alteMonate(namen: string[]): string[] {
+  const mit = namen.flatMap(name => { const monat = MONATSSICHERUNG.exec(name)?.[1]; return monat ? [{ name, monat }] : []; });
+  const bestand = [...new Set(mit.filter(x => x.name.endsWith('.json')).map(x => x.monat))].sort();
+  const ab = bestand.at(-MONATE_BEHALTEN);
+  return bestand.length > MONATE_BEHALTEN ? mit.filter(x => x.monat < ab!).map(x => x.name) : [];
+}
+
+async function raeumeMonate(v: Verbindung, neu: string): Promise<void> {
+  const dateien = await v.liste(MONATE);
+  // Fehlt die neue in der Liste, stimmt etwas nicht. Dann lieber alles liegen lassen.
+  if (!dateien.some(d => d.name === neu)) throw new Error('Die neue Monatssicherung steht noch nicht in der Liste.');
+  const weg = alteMonate(dateien.map(d => d.name));
+  for (const d of dateien.filter(x => weg.includes(x.name))) await v.loesche(d.id);
+  if (weg.length > 0) console.log(`SharePoint: ${weg.length} alte Dateien in Monatssicherungen gelöscht`);
+}
+
 const NACHWEISE = ['Nachweise'];
 const SUMMEN = ['Pruefsummen'];
 const SUMMEN_KOPF = '# Zeit (UTC), Nummer und SHA-256-Prüfsumme des letzten Protokolleintrags. Bitte nicht ändern.\n';
@@ -361,6 +384,8 @@ export function erzeugeSharepoint({ angaben, statusDatei, lade: ladeDaten, melde
         const { name, link } = abgelegt.at(-1)!;
         await halte({ monat: { zeit: jetzt.toISOString(), datei: name, link } });
         console.log(`Monatssicherung nach SharePoint hochgeladen: ${name}`);
+        // Klappt es nicht, ist es im nächsten Monat wieder dran.
+        await raeumeMonate(v, name).catch(err => console.warn('SharePoint: Alte Monatssicherungen nicht gelöscht:', err instanceof Error ? err.message : err));
       }
       if (nr > 0) {
         const datei = `${heute(jetzt).slice(0, 7)}.txt`;

@@ -415,7 +415,7 @@ export interface SharepointStatus {
   aufraeumen: string | null;
   /** Letzter Fehlschlag; null, sobald es wieder geklappt hat. */
   fehler: { zeit: string; text: string } | null;
-  /** Letzte Monatssicherung. Sie bleibt dort. */
+  /** Letzte Monatssicherung. Zwölf bleiben dort. */
   monat: { zeit: string; datei: string; link: string } | null;
   /** Letzter Monatsnachweis. */
   nachweis: { zeit: string; datei: string; link: string } | null;
