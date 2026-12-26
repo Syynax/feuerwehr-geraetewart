@@ -27,7 +27,8 @@ export function AbstandWahl({ wert, setze, vorgabe }: { wert: Abstand; setze: (n
 
 // --- Prüfplan eines Artikels -------------------------------------------
 
-interface Frist extends Abstand { zuletzt: string; termin: string }
+/** `entfaellt`: nur bei Prüfungen der Kategorie, eigene verschwinden ganz. */
+interface Frist extends Abstand { zuletzt: string; termin: string; entfaellt?: boolean }
 interface Eigene extends Frist { schluessel: number; id: number | null; name: string; checkliste: string; grundlage: string }
 /** `werte`: Prüfungen der Kategorie, nach deren ID. */
 export interface Pruefplan { werte: Record<number, Frist>; eigene: Eigene[] }
@@ -41,6 +42,7 @@ export function planVon(a?: ArtikelAnsicht): Pruefplan {
     ...abstandAus(monate), zuletzt: a.startPruefungen[id] ?? '',
     // Ein von Hand gesetzter Termin, nach dem schon geprüft wurde, ist erledigt.
     termin: a.faelligkeiten.find(f => f.pruefartId === id)?.vonHand ? a.fristen[id]?.termin?.am ?? '' : '',
+    entfaellt: a.fristen[id]?.entfaellt,
   });
   return {
     werte: Object.fromEntries([...new Set([...Object.keys(a.startPruefungen), ...Object.keys(a.fristen)])].map(id => [id, frist(Number(id), a.fristen[id]?.intervallMonate ?? null)])),
@@ -51,7 +53,7 @@ export function planVon(a?: ArtikelAnsicht): Pruefplan {
 export function planDaten(plan: Pruefplan, kategorie: Kategorie) {
   const frist = (f: Frist) => ({ intervallMonate: zuZahl(f.monate), zuletzt: f.zuletzt || null, termin: f.termin || null });
   return [
-    ...kategorie.pruefarten.map(p => ({ id: p.id, ...frist(plan.werte[p.id] ?? LEER) })),
+    ...kategorie.pruefarten.map(p => ({ id: p.id, ...frist(plan.werte[p.id] ?? LEER), entfaellt: plan.werte[p.id]?.entfaellt ?? false })),
     ...plan.eigene.map(p => ({ id: p.id, name: p.name, checkliste: p.checkliste.split('\n'), grundlage: p.grundlage, ...frist(p) })),
   ];
 }
@@ -85,7 +87,13 @@ export function PruefplanFelder({ plan, setze, kategorie, artikel }: {
     {kategorie.pruefarten.map(p => (
       <div key={p.id} className="kasten">
         <strong>{p.name}</strong>
-        <div className="felder">{felder(plan.werte[p.id] ?? LEER, neu => setzeWert(p.id, neu), p.id, p.intervallMonate)}</div>
+        {plan.werte[p.id]?.entfaellt ? <>
+          <p className="blass">Entfällt bei diesem Gerät.</p>
+          <Knopf icon="arrow-rotate-left" art="flach" onClick={() => setzeWert(p.id, { entfaellt: false })}>Wieder aufnehmen</Knopf>
+        </> : <>
+          <div className="felder">{felder(plan.werte[p.id] ?? LEER, neu => setzeWert(p.id, neu), p.id, p.intervallMonate)}</div>
+          <Knopf icon="trash" art="flach" onClick={() => setzeWert(p.id, { entfaellt: true })}>Prüfung entfernen</Knopf>
+        </>}
       </div>
     ))}
     {plan.eigene.map(p => (

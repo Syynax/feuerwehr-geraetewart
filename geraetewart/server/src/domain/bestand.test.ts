@@ -512,6 +512,29 @@ test('Fristen je Gerät: eigener Abstand, eigener Termin, zusätzliche Prüfunge
   assert.throws(() => aendere([{ id: fest.id, zuletzt: plusTage(heute(), 1) }]), /Zukunft/);
 });
 
+test('Prüfung der Kategorie bei einem Gerät entfernen und wieder aufnehmen', () => {
+  const { d, k, art, a, pruefe } = mitGeraet();
+  const zweites = b.legeArtikelAn(d, { kategorieId: k.id, bezeichnung: 'Anderes' }, 'T');
+  pruefe(true, plusTage(heute(), -5));
+  pruefe(false);
+  d.maengel.forEach(m => b.behebeMangel(d, m.id, {}, 'T'));
+  assert.equal(a.status, 'defekt', 'wartet auf die Nachprüfung');
+  const plan = (entfaellt?: boolean) => ({ pruefplan: [{ id: art.id, intervallMonate: 6, zuletzt: a.startPruefungen[art.id], termin: null, ...(entfaellt !== undefined && { entfaellt }) }] });
+  b.aendereFristen(d, a.id, plan(true), 'T');
+  const fristen = () => artikelAnsichten(d, heute()).map(x => x.faelligkeiten.map(f => [f.name, f.intervallMonate]));
+  assert.deepEqual(fristen(), [[], [[art.name, 12]]], 'nur bei diesem Gerät');
+  assert.deepEqual([a.status, zweites.status, d.pruefungen.length], ['einsatzbereit', 'einsatzbereit', 2]);
+  assert.match(d.verlauf.at(-1)!.text, /entfernt/);
+  assert.throws(() => pruefe(true), /Prüfart/);
+  assert.deepEqual(b.pruefeDaten(JSON.parse(JSON.stringify(d))), d);
+
+  // Die Kategorie bleibt unverändert, und ohne die Angabe (Seite von vor dem Update) kommt die Prüfung zurück.
+  assert.equal(k.pruefarten.length, 1);
+  b.aendereFristen(d, a.id, plan(), 'T');
+  assert.deepEqual(fristen()[0], [[art.name, 6]]);
+  assert.equal('entfaellt' in a.fristen[art.id], false);
+});
+
 test('Serie mit zusätzlicher Prüfung: jedes Stück bekommt seine eigene', () => {
   const d = leererBestand();
   const neu = b.legeSerieAn(d, { kategorieId: kat(d, 'Sonstiges').id, praefix: 'S', anzahl: 3, pruefplan: [{ id: null, name: 'Sicht', intervallMonate: 12 }] }, 'T');

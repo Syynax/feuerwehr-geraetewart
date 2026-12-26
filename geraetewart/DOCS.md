@@ -34,7 +34,9 @@ harmlose Korrektur aus wie eine Fälschung.
 Die Fristen hängen an der Kategorie (**Einstellungen**) und gelten für alle Artikel darin. Eine Änderung wirkt sofort.
 
 Weicht ein einzelnes Gerät ab, in dessen Akte auf **Fristen bearbeiten** tippen. Dort gehen Abstand, letzte Prüfung und nächster
-Termin, und mit **Prüfung hinzufügen** weitere Prüfungen nur für dieses Gerät. Ein von Hand gesetzter Termin gilt bis zur nächsten
+Termin, und mit **Prüfung hinzufügen** weitere Prüfungen nur für dieses Gerät. **Prüfung entfernen** nimmt eine
+nur bei diesem Gerät heraus, sie lässt sich dort auch wieder aufnehmen. Was schon eingetragen ist, bleibt im Prüfbuch. Soll sie bei allen
+entfallen, entfernt man sie unter **Einstellungen** in der Kategorie. Ein von Hand gesetzter Termin gilt bis zur nächsten
 bestandenen Prüfung. Ändern darf das, wer auch das Gerät ändern darf; es steht im Verlauf.
 
 > Die mitgelieferten Fristen und Checklisten sind **Vorschläge**. Maßgeblich sind der aktuelle DGUV Grundsatz 305-002,

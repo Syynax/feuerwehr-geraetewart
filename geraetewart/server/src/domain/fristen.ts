@@ -50,9 +50,12 @@ export function dringlichkeit(faelligAm: string | null, stichtag: string): Dring
   return faelligAm <= plusTage(stichtag, VORLAUF_TAGE) ? 'bald' : 'ok';
 }
 
-/** Was bei diesem Artikel zu prüfen ist: die Prüfungen der Kategorie mit seinen Abständen, dann seine eigenen. */
+/** Was bei diesem Artikel zu prüfen ist: die Prüfungen der Kategorie mit seinen Abständen und ohne die, die bei ihm entfallen, dann seine eigenen. */
 export function pruefartenVon(a: Pick<Artikel, 'eigenePruefarten' | 'fristen'>, kategorie: Kategorie): Pruefart[] {
-  return [...kategorie.pruefarten.map(p => ({ ...p, intervallMonate: a.fristen[p.id]?.intervallMonate ?? p.intervallMonate })), ...a.eigenePruefarten];
+  return [
+    ...kategorie.pruefarten.filter(p => !a.fristen[p.id]?.entfaellt).map(p => ({ ...p, intervallMonate: a.fristen[p.id]?.intervallMonate ?? p.intervallMonate })),
+    ...a.eigenePruefarten,
+  ];
 }
 
 /** Ohne Prüfdruck ist eine bestandene Druckprüfung nicht nachvollziehbar. */

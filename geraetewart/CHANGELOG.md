@@ -1,5 +1,11 @@
 # Änderungen
 
+## 1.23.0
+
+- **Prüfung bei einem Gerät entfernen**: Unter „Fristen bearbeiten“ und beim Anlegen oder Bearbeiten hat jetzt jede Prüfung den Knopf
+  „Prüfung entfernen“, auch die aus der Kategorie, etwa nach einem Import. Es gilt nur für dieses Gerät und lässt sich dort wieder
+  aufnehmen. Schon eingetragene Prüfungen bleiben im Prüfbuch.
+
 ## 1.22.0
 
 - **Importierte Prüfungen löschen**: Administratoren löschen sie einzeln in der Akte (Papierkorb) oder mehrere auf einmal unter

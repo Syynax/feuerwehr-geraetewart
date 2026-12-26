@@ -30,7 +30,7 @@ export const NAMEN: Record<string, string> = {
   angelegtVon: 'Konto', dienste: 'Geräte', gruppenIds: 'Gruppen', dienst: 'Gerät', weitereDienste: 'Weitere Geräte', aktiv: 'Eingeschaltet', wochentage: 'Wochentage',
   uhrzeit: 'Uhrzeit', themen: 'Themen', vorlaufTage: 'Vorlauf in Tagen', mangelSofort: 'Mängel sofort', uploadFehler: 'Fehler beim Hochladen',
   fuer: 'Gilt für', stufen: 'Rechte', admin: 'Administrator', rollenIds: 'Rollen', ohneRolle: 'Ohne eigene Rolle gilt',
-  an: 'An', seit: 'Seit', rueckgabeBis: 'Rückgabe bis', intervallMonate: 'Abstand in Monaten', punkt: 'Punkt', ok: 'In Ordnung', menge: 'Menge', grund: 'Grund', zeit: 'Zeit', text: 'Text',
+  an: 'An', seit: 'Seit', rueckgabeBis: 'Rückgabe bis', entfaellt: 'Entfällt', intervallMonate: 'Abstand in Monaten', punkt: 'Punkt', ok: 'In Ordnung', menge: 'Menge', grund: 'Grund', zeit: 'Zeit', text: 'Text',
   prueferKonto: 'Konto des Prüfers', prueferFirma: 'Firma des Prüfers', grundlage: 'Prüfgrundlage', eingetragenAm: 'Eingetragen am', eingetragenVon: 'Eingetragen von', nachtragGrund: 'Nachgetragen, weil',
   storniert: 'Storniert', fassungen: 'Frühere Fassungen', bildSummen: 'Prüfsummen der Bilder', ausgeblendet: 'Ausgeblendete Bilder', behobenEingetragenVon: 'Behebung eingetragen von', am: 'Am', konto: 'Konto', bild: 'Bild', entfernt: 'Entfernt', alt: 'Davor',
   befaehigung: 'Befähigung am Prüftag', bestaetigt: 'Vom Prüfer bestätigt', berichte: 'Prüfberichte', datei: 'Datei', summe: 'Prüfsumme',

@@ -83,6 +83,8 @@ export interface Artikel {
 }
 
 export interface Fristabweichung {
+  /** Diese Prüfung der Kategorie gibt es bei diesem Artikel nicht. */
+  entfaellt?: true;
   /** null = wie in der Kategorie. */
   intervallMonate: number | null;
   /** Von Hand gesetzter Termin. Er gilt bis zur nächsten bestandenen Prüfung, also solange `letzte` noch die letzte ist. */

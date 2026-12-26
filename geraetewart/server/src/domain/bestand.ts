@@ -150,7 +150,9 @@ function liesPruefplan(d: Daten, eingabe: unknown, kategorie: Kategorie, bisher:
     const intervallMonate = vorgabe ? oderNull(p.intervallMonate, x => ganzzahl(x, 'Prüfabstand (Monate)', 0, 240)) : null;
     const am = oderNull(p.termin, x => datum(x, `${art.name}: nächster Termin`));
     const termin = am === null ? null : { am, letzte: letztePruefung({ id: bisher?.id ?? 0, startPruefungen: plan.startPruefungen }, art.id, d.pruefungen) };
-    if (intervallMonate !== null || termin) plan.fristen[art.id] = { intervallMonate, termin };
+    // Der Rest bleibt daneben stehen, dann stimmt alles wieder, wenn die Prüfung zurückkommt.
+    const entfaellt = vorgabe !== undefined && janein(p.entfaellt ?? false, 'Prüfung entfällt');
+    if (intervallMonate !== null || termin || entfaellt) plan.fristen[art.id] = { intervallMonate, termin, ...(entfaellt && { entfaellt }) };
   }
   if (plan.eigenePruefarten.length > 20) throw new Eingabefehler('Höchstens 20 zusätzliche Prüfungen je Artikel.');
   return plan;
@@ -1013,6 +1015,7 @@ export function pruefeDaten(eingabe: unknown): Daten {
           const t = objekt(x, 'Termin');
           return { am: datum(t.am, `${nummer}: nächster Termin`), letzte: oderNull(t.letzte, y => datum(y, `${nummer}: letzte Prüfung`)) };
         }),
+        ...(f.entfaellt === true && { entfaellt: true as const }),
       };
     }
     return {

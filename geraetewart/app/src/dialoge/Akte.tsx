@@ -42,6 +42,7 @@ export function Akte({ artikelId }: { artikelId: number }) {
   const maengel = stand.maengel.filter(m => m.artikelId === a.id && !m.behobenAm);
   const aktiv = a.status !== 'ausgemustert';
   const darfFristen = aktiv && darf.fristen(a);
+  const entfallen = kategorie.pruefarten.filter(p => a.fristen[p.id]?.entfaellt).map(p => p.name);
   const rueckgabeVorbei = a.ausgabe?.rueckgabeBis && a.ausgabe.rueckgabeBis < stand.heute;
 
   const angaben: [string, string | null][] = [
@@ -118,6 +119,7 @@ export function Akte({ artikelId }: { artikelId: number }) {
           ))}
           {a.ausmustern && <li><strong>Ausmustern</strong><Frist {...a.ausmustern} /></li>}
         </ul>
+        {aktiv && entfallen.length > 0 && <p className="blass">Entfällt bei diesem Gerät: {entfallen.join(', ')}</p>}
 
         {pruefungen.length > 0 && <h3>Prüfungen</h3>}
         <ul className="liste">
