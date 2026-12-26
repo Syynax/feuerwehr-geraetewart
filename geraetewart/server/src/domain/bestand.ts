@@ -10,7 +10,7 @@ import { benachrichtigungFelder, gruppeFelder } from './benachrichtigung';
 import { IMPORTIERT, NACHTRAG_TAGE, artikelName, brauchtDruck, dienstStatus, durchgefallenAm, heute, importierte, istNachtrag, letztePruefung, pruefartenVon } from './fristen';
 import { AUFBEWAHRUNG, aufbewahrungFelder } from './aufbewahrung';
 import { befaehigungenVon, standAm, wartetAuf } from './befaehigung';
-import { BERICHTE_JE_PRUEFUNG, BILDER_JE_MANGEL, BILD_ID } from './bildregeln';
+import { BERICHTE_JE_PRUEFUNG, BILDER_JE_EINTRAG, BILD_ID } from './bildregeln';
 import { barcodesVon, mitPraefix, naechsteNummer } from './nummern';
 import { pruefeRechte } from './rollen';
 
@@ -606,26 +606,33 @@ export function bestaetige(d: Daten, eingabe: unknown, wer: string, konto = ''):
   }
 }
 
-export type NeuerBericht = Pick<Pruefbericht, 'datei' | 'art' | 'name' | 'summe'>;
+export type NeuerBericht = Pick<Pruefbericht, 'datei' | 'art' | 'foto' | 'name' | 'summe'>;
 const abgelegt = (b: NeuerBericht, von: Konto): Pruefbericht => ({ ...b, am: jetzt(), von, entfernt: null });
 
 export function haengeBerichteAn(d: Daten, pruefungId: number, berichte: NeuerBericht[], wer: string, konto = ''): void {
   const p = nichtStorniert(finde(d.pruefungen, pruefungId, 'Diese Prüfung'));
   if (berichte.length === 0) throw new Eingabefehler('Es ist keine Datei ausgewählt.');
-  if (p.berichte.length + berichte.length > BERICHTE_JE_PRUEFUNG) throw new Eingabefehler(`Höchstens ${BERICHTE_JE_PRUEFUNG} Prüfberichte je Prüfung.`, 409);
+  // Endgültig Entfernte zählen nicht mit, sonst ließe sich nichts ersetzen.
+  const da = [...p.berichte.filter(b => !b.entfernt), ...berichte];
+  if (da.filter(b => !b.foto).length > BERICHTE_JE_PRUEFUNG) throw new Eingabefehler(`Höchstens ${BERICHTE_JE_PRUEFUNG} Prüfberichte je Prüfung.`, 409);
+  if (da.filter(b => b.foto).length > BILDER_JE_EINTRAG) throw new Eingabefehler(`Höchstens ${BILDER_JE_EINTRAG} Bilder je Prüfung.`, 409);
   p.berichte.push(...berichte.map(b => abgelegt(b, { konto, name: wer })));
-  protokolliere(d, p.artikelId, wer, `Prüfbericht angehängt, ${p.pruefart} vom ${tagDe(p.datum)}: ${berichte.map(b => b.name).join(', ')}`);
+  const namen = berichte.filter(b => !b.foto).map(b => b.name);
+  const fotos = berichte.length - namen.length;
+  if (namen.length > 0) protokolliere(d, p.artikelId, wer, `Prüfbericht angehängt, ${p.pruefart} vom ${tagDe(p.datum)}: ${namen.join(', ')}`);
+  if (fotos > 0) protokolliere(d, p.artikelId, wer, `${bilderText(fotos)} angehängt, ${p.pruefart} vom ${tagDe(p.datum)}`);
 }
 
 /** Falsche Datei. Der Vermerk mit der Prüfsumme bleibt an jeder Prüfung, die Datei löscht der Aufrufer. */
 export function entferneBericht(d: Daten, datei: string, eingabe: unknown, wer: string, konto = ''): void {
   const betroffen = d.pruefungen.filter(p => p.berichte.some(b => b.datei === datei && !b.entfernt));
-  if (betroffen.length === 0) throw new Eingabefehler('Diesen Prüfbericht gibt es nicht (mehr).', 404);
+  if (betroffen.length === 0) throw new Eingabefehler('Diese Datei gibt es nicht (mehr).', 404);
   ohneSperre(d, ...betroffen.map(p => p.artikelId));
   const grund = pflichtgrund(objekt(eingabe));
   for (const p of betroffen) {
+    const was = p.berichte.find(b => b.datei === datei)!.foto ? 'Bild' : 'Prüfbericht';
     p.berichte = p.berichte.map(b => (b.datei === datei ? { ...b, entfernt: { am: jetzt(), von: { konto, name: wer }, grund } } : b));
-    protokolliere(d, p.artikelId, wer, `Prüfbericht entfernt, ${p.pruefart} vom ${tagDe(p.datum)}: ${grund}`);
+    protokolliere(d, p.artikelId, wer, `${was} entfernt, ${p.pruefart} vom ${tagDe(p.datum)}: ${grund}`);
   }
 }
 
@@ -709,7 +716,7 @@ export function haengeBilderAn(d: Daten, mangelId: number, bildSummen: NeueBilde
   const bilder = Object.keys(bildSummen);
   const m = finde(d.maengel, mangelId, 'Diesen Mangel');
   if (bilder.length === 0) throw new Eingabefehler('Es ist kein Bild ausgewählt.');
-  if (m.bilder.length + bilder.length > BILDER_JE_MANGEL) throw new Eingabefehler(`Höchstens ${BILDER_JE_MANGEL} Bilder je Mangel.`, 409);
+  if (m.bilder.length + bilder.length > BILDER_JE_EINTRAG) throw new Eingabefehler(`Höchstens ${BILDER_JE_EINTRAG} Bilder je Mangel.`, 409);
   m.bilder.push(...bilder);
   Object.assign(m.bildSummen, bildSummen);
   protokolliere(d, m.artikelId, wer, `${bilderText(bilder.length)} zum Mangel: ${m.beschreibung}`);
@@ -1090,7 +1097,7 @@ export function pruefeDaten(eingabe: unknown): Daten {
         const [datei, summe] = [text(b.datei, 'Prüfbericht'), text(b.summe, 'Prüfsumme')];
         if (!BILD_ID.test(datei) || !/^[0-9a-f]{64}$/.test(summe)) throw new Eingabefehler('Ein Prüfbericht ist falsch eingetragen.');
         return {
-          datei, summe, art: auswahl(b.art, 'Prüfbericht', ['pdf', 'jpg'] as const), name: text(b.name, 'Prüfbericht'), am: zeitstempel(b.am), von: konto(b.von),
+          datei, summe, art: auswahl(b.art, 'Prüfbericht', ['pdf', 'jpg'] as const), ...(b.foto === true && { foto: true as const }), name: text(b.name, 'Prüfbericht'), am: zeitstempel(b.am), von: konto(b.von),
           entfernt: oderNull(b.entfernt, y => { const e = objekt(y, 'Prüfbericht'); return { am: zeitstempel(e.am), von: konto(e.von), grund: text(e.grund, 'Grund', { max: 500 }) }; }),
         };
       }),

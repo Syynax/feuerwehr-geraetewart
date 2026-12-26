@@ -33,7 +33,7 @@ export const NAMEN: Record<string, string> = {
   an: 'An', seit: 'Seit', rueckgabeBis: 'Rückgabe bis', entfaellt: 'Entfällt', intervallMonate: 'Abstand in Monaten', punkt: 'Punkt', ok: 'In Ordnung', menge: 'Menge', grund: 'Grund', zeit: 'Zeit', text: 'Text',
   prueferKonto: 'Konto des Prüfers', prueferFirma: 'Firma des Prüfers', grundlage: 'Prüfgrundlage', eingetragenAm: 'Eingetragen am', eingetragenVon: 'Eingetragen von', nachtragGrund: 'Nachgetragen, weil',
   storniert: 'Storniert', fassungen: 'Frühere Fassungen', bildSummen: 'Prüfsummen der Bilder', ausgeblendet: 'Ausgeblendete Bilder', behobenEingetragenVon: 'Behebung eingetragen von', am: 'Am', konto: 'Konto', bild: 'Bild', entfernt: 'Entfernt', alt: 'Davor',
-  befaehigung: 'Befähigung am Prüftag', bestaetigt: 'Vom Prüfer bestätigt', berichte: 'Prüfberichte', datei: 'Datei', summe: 'Prüfsumme',
+  befaehigung: 'Befähigung am Prüftag', bestaetigt: 'Vom Prüfer bestätigt', berichte: 'Prüfberichte und Bilder', foto: 'Bild', datei: 'Datei', summe: 'Prüfsumme',
   qualifikation: 'Qualifikation', beauftragtVon: 'Beauftragt durch', urkunde: 'Urkunde liegt vor',
   sperre: 'Nach Unfall gesperrt', nachweiseJahre: 'Jahre für Nachweise', ausgabenJahre: 'Jahre für Ausgaben', sonstigesJahre: 'Jahre für das Übrige',
   nummernZeigen: 'Nummern anzeigen', ausgabeZeigen: 'Ausgeben anzeigen',

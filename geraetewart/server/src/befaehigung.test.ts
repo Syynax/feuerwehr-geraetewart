@@ -160,6 +160,35 @@ test('Prüfberichte: einmal gespeichert, an allen Prüfungen, als PDF oder Foto'
   assert.ok(daten().pruefungen.filter(x => x.berichte.some(b => b.datei === pdf.datei)).every(x => x.berichte[0].entfernt!.grund === 'falsche Datei' && x.berichte[0].summe === pdf.summe));
 });
 
+test('Bilder an jeder Prüfung: getrennt vom Prüfbericht der Firma', async () => {
+  const { berichtFehlt } = await import('./domain/befaehigung');
+  const { pruefeDaten } = await import('./domain/bestand');
+  const vorher = platte().length;
+  const eigene = await trageEin('Chefin', { pruefer: 'Chefin', bilder: [JPEG, JPEG] });
+  assert.deepEqual(eigene.berichte.map(b => [b.art, b.foto, b.name]), [['jpg', true, 'Bild'], ['jpg', true, 'Bild']]);
+  const bild = eigene.berichte[0].datei;
+  assert.equal((await hole('Chefin', 'GET', `/berichte/${bild}`)).headers.get('content-type'), 'image/jpeg');
+
+  // Ein Foto vom Gerät ersetzt den Bericht der Firma nicht.
+  const firma = await trageEin('Chefin', { pruefer: 'Herr Extern', prueferFirma: 'Prüf GmbH', bilder: [JPEG] });
+  assert.equal(berichtFehlt(firma), true);
+  await gut('Chefin', 'POST', `/pruefungen/${firma.id}/berichte`, { berichte: [{ name: 'B.pdf', inhalt: PDF('z') }] });
+  assert.equal(berichtFehlt(daten().pruefungen.find(p => p.id === firma.id)!), false);
+
+  const pfad = `/pruefungen/${eigene.id}/bilder`;
+  await gut('Chefin', 'POST', pfad, { bilder: [JPEG, JPEG, JPEG] });
+  assert.equal((await ruf('Chefin', 'POST', pfad, { bilder: [JPEG] })).status, 409, 'höchstens fünf');
+  await gut('Chefin', 'POST', `/berichte/${bild}/entfernen`, { grund: 'Person zu sehen' });
+  assert.ok(!platte().includes(`${bild}.jpg`));
+  await gut('Chefin', 'POST', pfad, { bilder: [JPEG] });
+  assert.match(daten().verlauf.at(-2)!.text, /^Bild entfernt, .*Person zu sehen/);
+  assert.equal((await ruf('Chefin', 'POST', pfad, { bilder: [PDF()] })).status, 400, 'nur Bilder');
+  assert.equal((await ruf('Chefin', 'POST', pfad, { bilder: [] })).status, 400);
+  assert.equal((await ruf('Chefin', 'POST', pfad, { bilder: Array(6).fill(JPEG) })).status, 400);
+  assert.equal(platte().length, vorher + 7, 'Abgelehntes bleibt nicht liegen');
+  assert.deepEqual(pruefeDaten(JSON.parse(JSON.stringify(daten()))).pruefungen.at(-1)!.berichte, daten().pruefungen.at(-1)!.berichte);
+});
+
 test('Nachweis nennt Befähigung, Bestätigung und Prüfbericht', async () => {
   const { stelleZusammen } = await import('./domain/nachweis');
   const { zeichneNachweis } = await import('./nachweisPdf');

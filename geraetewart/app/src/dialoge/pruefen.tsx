@@ -173,6 +173,7 @@ export function PruefFormular({ artikel, auftraege, fertig, beispiel }: {
   const { felder, angaben } = usePruefAngaben(artikel, undefined, beispiel);
   const [druck, setDruck] = useState('');
   const [bemerkung, setBemerkung] = useState('');
+  const [bilder, setBilder] = useState<string[]>([]);
 
   const aktive = arten.filter(p => gewaehlt.has(p.schluessel));
   const punkte = aktive.flatMap(p => haken[p.schluessel]);
@@ -188,7 +189,7 @@ export function PruefFormular({ artikel, auftraege, fertig, beispiel }: {
     await sende('POST', '/pruefungen', {
       auftraege: aktive.flatMap(p => p.auftraege),
       checklisten: Object.fromEntries(aktive.flatMap(p => p.auftraege.map(x => [x.pruefartId, haken[p.schluessel]]))),
-      ...angaben, bemerkung, druck: zuZahl(druck), bestanden: bestanden === 'ja',
+      ...angaben, bilder, bemerkung, druck: zuZahl(druck), bestanden: bestanden === 'ja',
     }, bestanden === 'ja' ? 'Prüfung eingetragen' : 'Eingetragen – Mangel angelegt');
     fertig?.();
   };
@@ -232,6 +233,7 @@ export function PruefFormular({ artikel, auftraege, fertig, beispiel }: {
         {felder}
         {aktive.some(mitDruck) && <Feld label="Prüfdruck (bar)" inputMode="decimal" required={druckNoetig} wert={druck} setze={setDruck} />}
         <Textfeld label="Bemerkung" wert={bemerkung} setze={setBemerkung} maxLength={2000} />
+        <BildWahl bilder={bilder} setze={setBilder} hilfe={artikel.length > 1 ? 'Hängen danach bei allen Geräten dieser Prüfung.' : undefined} />
       </div>
     </Formular>
   );

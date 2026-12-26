@@ -58,6 +58,9 @@ bestandenen Prüfung. Ändern darf das, wer auch das Gerät ändern darf; es ste
   Löschen lässt sich eine hier eingetragene Prüfung nicht.
 - An einen **Mangel** passen bis zu fünf Bilder: beim Melden **Foto aufnehmen** oder **Bild auswählen**, später über die Akte
   oder unter „Mängel“. Sie werden vor dem Hochladen verkleinert, der Aufnahmeort fällt dabei weg.
+- An eine **Prüfung** passen ebenfalls bis zu fünf Bilder: beim Prüfen oder später in der Akte mit **Bild anhängen**. Werden mehrere
+  Geräte zusammen geprüft, hängen sie an allen. Ist die Prüfung nicht bestanden, zeigt auch der Mangel daraus die Bilder. Endgültig
+  entfernen kann sie nur ein Administrator, der Vermerk bleibt. Im Nachweis steht, dass es ein Bild gibt, samt Prüfsumme.
 - Der Abstand reicht von vierteljährlich bis alle 10 Jahre, andere Werte gehen über „anderer Abstand“.
 - „Ohne feste Frist“ erzeugt keinen Termin.
 - Mit einem **Höchstalter** erscheint die Ausmusterung zum Ende des entsprechenden Jahres als Termin.
@@ -377,7 +380,7 @@ Die App darf diese Dateien ändern, sie braucht das Schreibrecht. Stärker wird 
 Microsoft Purview einrichtet.
 
 Zurück geht es mit Herunterladen aus SharePoint und **Sicherung einspielen**. Bilder von Mängeln liegen dort im Unterordner
-`Bilder`, Prüfberichte in `Pruefberichte`, jede Datei wird nur einmal hochgeladen. Beim Einspielen die Sicherungsdatei und diese Dateien
+`Bilder`, Prüfberichte und Bilder von Prüfungen in `Pruefberichte`, jede Datei wird nur einmal hochgeladen. Beim Einspielen die Sicherungsdatei und diese Dateien
 zusammen auswählen. Wer eine davon im Add-on endgültig entfernt, muss sie auch in SharePoint selbst löschen.
 
 Klappt es mehrmals nicht, kommt tagsüber eine Nachricht: an alle, bei denen das unter **Benachrichtigungen** angekreuzt ist,

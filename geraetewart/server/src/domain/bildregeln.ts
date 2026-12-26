@@ -1,7 +1,8 @@
-/** Regeln für Bilder an Mängeln und für Prüfberichte. Auch die Oberfläche benutzt das hier. */
+/** Regeln für Bilder an Mängeln und Prüfungen und für Prüfberichte. Auch die Oberfläche benutzt das hier. */
 
 export const BILD_ID = /^[0-9a-f]{32}$/;
-export const BILDER_JE_MANGEL = 5;
+/** Je Mangel und je Prüfung. */
+export const BILDER_JE_EINTRAG = 5;
 /** Zusammen je Vorgang. Mehr lässt Home Assistant in einer Anfrage nicht sicher durch. */
 export const BERICHTE_BYTES = 10 * 1024 * 1024;
 export const BERICHTE_JE_PRUEFUNG = 5;

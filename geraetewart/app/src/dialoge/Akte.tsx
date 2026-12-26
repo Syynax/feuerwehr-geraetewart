@@ -3,7 +3,7 @@ import { ruf } from '../api';
 import { berichtFehlt, unbestaetigt } from '../../../server/src/domain/befaehigung';
 import { angabeAusFalscher } from '../../../server/src/domain/fristen';
 import { barcodesVon } from '../../../server/src/domain/nummern';
-import { BerichtNachreichen, Berichte, BilderDialog, MangelBilder } from '../bilder';
+import { BerichtNachreichen, Berichte, BilderDialog, MangelBilder, PruefungBilder } from '../bilder';
 import { abstandText, artikelName, datumDe, findeCode, ort, zahlDe, zeitDe } from '../hilfen';
 import { useHandscanner } from '../handscanner';
 import { useApp } from '../kontext';
@@ -135,6 +135,7 @@ export function Akte({ artikelId }: { artikelId: number }) {
                 {p.bestaetigt && <small>Vom Prüfer bestätigt {zeitDe(p.bestaetigt.am)}</small>}
                 {unbestaetigt(p) && <small>Vom Prüfer noch nicht bestätigt</small>}
                 {berichtFehlt(p) && <small className="warnung">Prüfbericht der Firma fehlt</small>}
+                <PruefungBilder pruefung={p} artikel={a} />
                 <Berichte pruefung={p} />
                 {!p.storniert && p.prueferFirma && darf('pruefungen', 3, a) && <Knopf icon="paperclip" art="flach" onClick={() => oeffne(<BerichtNachreichen pruefung={p} />)}>Prüfbericht anhängen</Knopf>}
                 <Fassungen fassungen={p.fassungen} />

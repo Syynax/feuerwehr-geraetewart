@@ -93,7 +93,8 @@ test('Jeder Endpunkt, der etwas ändert, hinterlässt einen Eintrag mit Konto un
   const haken = { [geraet.pruefarten[0].id]: geraet.pruefarten[0].checkliste.map(() => true) };
   await tu('POST', '/pruefungen', {}, { datum: '2026-02-01', nachtragGrund: 'Papier', bestanden: true, pruefer: 'Kim', checklisten: haken, auftraege: [{ artikelId: id, pruefartId: geraet.pruefarten[0].id }] }, 'Prüfung');
   const p = daten().pruefungen.at(-1)!.id;
-  await tu('POST', '/pruefungen/:id/berichte', { id: p }, { berichte: [{ name: 'Bericht.pdf', inhalt: Buffer.from('%PDF-1.7 x').toString('base64') }] }, 'Prüfung', e => assert.ok(feld(e, 'Prüfung', 'Prüfberichte')));
+  await tu('POST', '/pruefungen/:id/berichte', { id: p }, { berichte: [{ name: 'Bericht.pdf', inhalt: Buffer.from('%PDF-1.7 x').toString('base64') }] }, 'Prüfung', e => assert.ok(feld(e, 'Prüfung', 'Prüfberichte und Bilder')));
+  await tu('POST', '/pruefungen/:id/bilder', { id: p }, { bilder: [Buffer.from([0xff, 0xd8, 0xff, 0xe0, 9]).toString('base64')] }, 'Prüfung', e => assert.match(e[0].aktion, /^Bild/));
   await tu('POST', '/berichte/:bild/entfernen', { bild: daten().pruefungen.at(-1)!.berichte[0].datei }, { grund: 'falsche Datei' }, 'Prüfung');
   assert.equal((await ruf('PUT', `/pruefungen/${p}`, { datum: '2026-02-01', pruefer: 'Anna', prueferKonto: 'login:anna', grund: 'Prüfer' }, 'Ben')).status, 200);
   await neue();

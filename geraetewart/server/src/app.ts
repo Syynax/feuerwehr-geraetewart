@@ -288,7 +288,7 @@ const pruefeKonto = asyncHandler(async (req, res, next) => {
 /** Die Dateien müssen auf der Platte liegen, bevor die Prüfung sie nennt. Klappt der Eintrag nicht, verschwinden sie wieder. */
 const mitBerichten = (was: string, regel: Regel, fn: (d: Daten, body: unknown, wer: string, id: number, berichte: bestand.NeuerBericht[], schluessel: string) => void) =>
   mitRecht(regel, async (req, res) => {
-    const berichte = await speichereBerichte(objekt(req.body).berichte);
+    const berichte = await speichereBerichte(objekt(req.body).berichte, objekt(req.body).bilder);
     try {
       await aendere(d => {
         const a = anfrage(d, req, res);
@@ -313,23 +313,24 @@ const eigenePruefungen: Regel = a => a.schluessel !== '' && idListe(objekt(a.bod
 });
 api.post('/pruefungen/bestaetigen', aktion('Prüfung bestätigt', eigenePruefungen, (d, b, w, _i, s) => bestand.bestaetige(d, b, w, s)));
 api.post('/pruefungen/:id/berichte', mitBerichten('Prüfbericht angehängt', abBei('pruefungen', 3, vonPruefung), (d, _b, w, i, berichte, s) => bestand.haengeBerichteAn(d, i, berichte, w, s)));
+api.post('/pruefungen/:id/bilder', mitBerichten('Bild an Prüfung angehängt', abBei('pruefungen', 3, vonPruefung), (d, _b, w, i, bilder, s) => bestand.haengeBerichteAn(d, i, bilder, w, s)));
 /** Es genügt, eine der Prüfungen zu sehen, an denen er hängt. */
 const siehtBericht: Regel = a => a.d.pruefungen.some(p => p.berichte.some(b => b.datei === a.bild && !b.entfernt) && abBei('pruefungen', 2, () => [p.artikelId])(a));
-const berichtArt = (d: Daten, datei: string) => d.pruefungen.flatMap(p => p.berichte).find(b => b.datei === datei)?.art;
+const berichtVon = (d: Daten, datei: string) => d.pruefungen.flatMap(p => p.berichte).find(b => b.datei === datei);
 api.get('/berichte/:bild', mitRecht(siehtBericht, async (req, res, d) => {
-  const art = berichtArt(d, req.params.bild);
+  const art = berichtVon(d, req.params.bild)?.art;
   const inhalt = art && await liesBild(req.params.bild, art);
-  if (!inhalt) throw new Eingabefehler('Die Datei zu diesem Prüfbericht ist nicht mehr vorhanden.', 404);
+  if (!inhalt) throw new Eingabefehler('Diese Datei ist nicht mehr vorhanden.', 404);
   res.setHeader('Cache-Control', 'private, max-age=3600');
   res.type(art).send(inhalt);
 }));
 api.post('/berichte/:bild/entfernen', mitRecht(nurAdmin, async (req, res, d) => {
-  const art = berichtArt(d, req.params.bild);
+  const alt = berichtVon(d, req.params.bild);
   await aendere(neu => {
     verlange(anfrage(neu, req, res), nurAdmin);
     bestand.entferneBericht(neu, req.params.bild, req.body, wer(res), schluessel(res));
-  }, { aktion: 'Prüfbericht entfernt', wer: urheber(res) });
-  await loescheBilder([req.params.bild], art);
+  }, { aktion: alt?.foto ? 'Bild von Prüfung entfernt' : 'Prüfbericht entfernt', wer: urheber(res) });
+  await loescheBilder([req.params.bild], alt?.art);
   res.json({ ok: true });
 }));
 /** Bilder müssen auf der Platte liegen, bevor der Mangel sie nennt. Klappt der nicht, verschwinden sie wieder. */

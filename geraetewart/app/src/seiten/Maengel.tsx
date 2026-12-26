@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BilderDialog } from '../bilder';
+import { BilderDialog, fotosZuMangel } from '../bilder';
 import { BehebenFormular, MangelAendern } from '../dialoge/pruefen';
 import { datumDe, ort } from '../hilfen';
 import { useApp } from '../kontext';
@@ -21,6 +21,7 @@ export function Maengel() {
         <section className="karte"><ul className="liste klickbar">
           {liste.map(m => {
             const a = artikel.get(m.artikelId)!;
+            const anzahl = m.bilder.length + fotosZuMangel(stand, m).length;
             return (
               <li key={m.id}>
                 <button type="button" onClick={() => oeffneAkte(a.id)}>
@@ -31,7 +32,7 @@ export function Maengel() {
                     {m.behobenAm && <small>Behoben {datumDe(m.behobenAm)} von {m.behobenVon}{m.massnahme && `: ${m.massnahme}`}</small>}
                   </div>
                 </button>
-                {m.bilder.length > 0 && <Knopf icon="image" aria-label={m.bilder.length === 1 ? 'Bild ansehen' : `${m.bilder.length} Bilder ansehen`} onClick={() => oeffne(<BilderDialog mangelId={m.id} />)}>{m.bilder.length}</Knopf>}
+                {anzahl > 0 && <Knopf icon="image" aria-label={anzahl === 1 ? 'Bild ansehen' : `${anzahl} Bilder ansehen`} onClick={() => oeffne(<BilderDialog mangelId={m.id} />)}>{anzahl}</Knopf>}
                 {darf('maengel', 3, a) && <Knopf icon="pen" art="flach" aria-label="Mangel berichtigen" onClick={() => oeffne(<MangelAendern mangel={m} />)} />}
                 {!m.behobenAm && darf('maengel', 3, a) && <Knopf icon="check" onClick={() => oeffne(<BehebenFormular mangel={m} artikel={a} />)}>Beheben</Knopf>}
               </li>

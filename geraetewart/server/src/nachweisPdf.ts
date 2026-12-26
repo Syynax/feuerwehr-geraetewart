@@ -178,7 +178,10 @@ export async function zeichneNachweis(n: Nachweis, nummer: string, pruefwert: st
         { t: x.eingetragenAm ? `Eingetragen ${zeitDe(x.eingetragenAm)} von ${x.eingetragenVon}` : 'Eingetragen: nicht gespeichert', farbe: GRAU },
         x.nachtragGrund !== '' && { t: `Nachgetragen: ${x.nachtragGrund}` },
         x.bestaetigtAm !== null && { t: `Vom Prüfer bestätigt ${zeitDe(x.bestaetigtAm)}`, farbe: GRAU }, x.bestaetigungFehlt && { t: 'Vom Prüfer noch nicht bestätigt' },
-        ...x.berichte.map(b => ({ t: b.entfernt === null ? `Prüfbericht: ${b.name}, Prüfsumme ${b.summe.slice(0, 16)}…` : `Prüfbericht ${b.name} entfernt, Grund: ${b.entfernt}` })),
+        ...x.berichte.map(b => {
+          const was = b.foto ? 'Bild zur Prüfung' : `Prüfbericht ${b.name}`;
+          return { t: b.entfernt === null ? `${was}, Prüfsumme ${b.summe.slice(0, 16)}…` : `${was} entfernt, Grund: ${b.entfernt}` };
+        }),
         x.berichtFehlt && { t: 'Prüfbericht der Firma fehlt', farbe: ROT },
         ...x.fassungen.map(f => ({ t: berichtigt(f) })),
       ];

@@ -119,10 +119,12 @@ export interface Befaehigung {
 /** Stand an der Prüfung, so wie er am Prüftag war. */
 export interface PruefungBefaehigung { art: 'gueltig' | 'ungueltig' | 'fehlt' | 'extern'; text: string }
 
-/** Prüfbericht als Datei. Dieselbe kann an vielen Prüfungen hängen. */
+/** Prüfbericht oder Bild als Datei. Dieselbe kann an vielen Prüfungen hängen. */
 export interface Pruefbericht {
   datei: string;
   art: 'pdf' | 'jpg';
+  /** Bild zur Prüfung, kein Prüfbericht einer Firma. */
+  foto?: true;
   name: string;
   summe: string;
   am: string;

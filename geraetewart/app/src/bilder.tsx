@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { BERICHTE_BYTES, BERICHTE_JE_PRUEFUNG, BILDER_JE_MANGEL, BILD_ID, alleBilder } from '../../server/src/domain/bildregeln';
+import { BERICHTE_BYTES, BERICHTE_JE_PRUEFUNG, BILDER_JE_EINTRAG, BILD_ID, alleBilder } from '../../server/src/domain/bildregeln';
 import { ladeBild, ladeDatei, ruf } from './api';
 import { useApp } from './kontext';
 import { Scanner } from './Scanner';
-import type { ArtikelAnsicht, Mangel, Pruefbericht, Pruefung } from './typen';
+import type { ArtikelAnsicht, Mangel, Pruefbericht, Pruefung, Stand } from './typen';
 import { datumDe, ladeHerunter, zeitDe } from './hilfen';
 import { Dialog, Feld, Formular, Icon, Knopf } from './ui';
 
@@ -110,7 +110,7 @@ function BildKnoepfe({ frei, nimm, pdf }: { frei: number; nimm: (dateien: NeueDa
         } else fertig.push({ name: name.replace(/\.[^.]+$/, '.jpg'), inhalt: await verkleinere(q) });
       }
       if (fertig.length > 0) await nimm(fertig);
-      if (quellen.length > frei) setFehler(`${pdf ? `Höchstens ${BERICHTE_JE_PRUEFUNG} Prüfberichte je Prüfung` : `Höchstens ${BILDER_JE_MANGEL} Bilder je Mangel`}, der Rest wurde weggelassen.`);
+      if (quellen.length > frei) setFehler(`${pdf ? `Höchstens ${BERICHTE_JE_PRUEFUNG} Prüfberichte je Prüfung` : `Höchstens ${BILDER_JE_EINTRAG} Bilder`}, der Rest wurde weggelassen.`);
     } catch (err) {
       setFehler(err instanceof Error ? err.message : String(err));
     } finally {
@@ -139,10 +139,10 @@ function BildKnoepfe({ frei, nimm, pdf }: { frei: number; nimm: (dateien: NeueDa
   </>;
 }
 
-/** Im Formular, bevor der Mangel gespeichert ist. */
-export function BildWahl({ bilder, setze }: { bilder: string[]; setze: (fn: (alt: string[]) => string[]) => void }) {
+/** Im Formular, bevor der Mangel oder die Prüfung gespeichert ist. */
+export function BildWahl({ bilder, setze, hilfe }: { bilder: string[]; setze: (fn: (alt: string[]) => string[]) => void; hilfe?: string }) {
   return (
-    <fieldset>
+    <fieldset className="ganz">
       <legend>Bilder</legend>
       {bilder.length > 0 && (
         <div className="bilder">
@@ -154,7 +154,8 @@ export function BildWahl({ bilder, setze }: { bilder: string[]; setze: (fn: (alt
           ))}
         </div>
       )}
-      <BildKnoepfe frei={BILDER_JE_MANGEL - bilder.length} nimm={neu => setze(alt => [...alt, ...neu.map(b => b.inhalt)].slice(0, BILDER_JE_MANGEL))} />
+      <BildKnoepfe frei={BILDER_JE_EINTRAG - bilder.length} nimm={neu => setze(alt => [...alt, ...neu.map(b => b.inhalt)].slice(0, BILDER_JE_EINTRAG))} />
+      {hilfe && <p className="blass">{hilfe}</p>}
     </fieldset>
   );
 }
@@ -195,14 +196,24 @@ function Bild({ id, alt, lade = ladeBild }: { id: string; alt: string; lade?: (i
   return <span className="ohne-bild">{url === null ? 'Bild fehlt' : <Icon name="image" />}</span>;
 }
 
+const ladeBericht = (id: string) => ladeDatei(`/berichte/${id}`);
+/** Bilder einer Prüfung, ohne Prüfberichte und endgültig Entfernte. */
+const fotosVon = (p?: Pruefung): Pruefbericht[] => (p?.berichte ?? []).filter(b => b.foto && !b.entfernt);
+/** Legt eine nicht bestandene Prüfung einen Mangel an, zeigen ihre Bilder, was kaputt ist. */
+export const fotosZuMangel = (stand: Stand, m: Mangel): Pruefbericht[] => (m.pruefungId === null ? [] : fotosVon(stand.pruefungen.find(p => p.id === m.pruefungId)));
+
 /** Kleine Vorschau, Antippen zeigt groß. */
 export function MangelBilder({ mangel }: { mangel: Mangel }) {
-  const { oeffne } = useApp();
-  if (mangel.bilder.length === 0) return null;
+  const { stand, oeffne } = useApp();
+  const fotos = fotosZuMangel(stand, mangel);
+  if (mangel.bilder.length + fotos.length === 0) return null;
   return (
     <div className="bilder">
       {mangel.bilder.map((b, i) => (
         <button key={b} type="button" aria-label={`Bild ${i + 1} groß ansehen`} onClick={() => oeffne(<BilderDialog mangelId={mangel.id} />)}><Bild id={b} alt="" /></button>
+      ))}
+      {fotos.map((b, i) => (
+        <button key={b.datei} type="button" aria-label={`Bild ${mangel.bilder.length + i + 1} groß ansehen`} onClick={() => oeffne(<BilderDialog mangelId={mangel.id} />)}><Bild id={b.datei} alt="" lade={ladeBericht} /></button>
       ))}
     </div>
   );
@@ -223,6 +234,12 @@ export function BilderDialog({ mangelId }: { mangelId: number }) {
             <Bild id={b} alt={`Bild ${i + 1} zum Mangel`} />
             {darf('maengel', 3, artikel) && <Knopf icon="eye-slash" art="flach" onClick={() => oeffne(<BildWeg id={b} was="ausblenden" />)}>Bild {i + 1} ausblenden</Knopf>}
             {stand.ich.admin && <Knopf icon="trash" art="flach" onClick={() => oeffne(<BildWeg id={b} was="entfernen" />)}>Endgültig entfernen</Knopf>}
+          </figure>
+        ))}
+        {fotosZuMangel(stand, mangel).map(b => (
+          <figure key={b.datei} className="grossbild">
+            <Bild id={b.datei} alt="Bild von der Prüfung" lade={ladeBericht} />
+            <p className="blass">Von der Prüfung</p>
           </figure>
         ))}
         {mangel.ausgeblendet.length > 0 && (
@@ -259,18 +276,62 @@ function BildWeg({ id, was }: { id: string; was: 'ausblenden' | 'entfernen' }) {
 export function BilderDazu({ mangel, artikel }: { mangel: Mangel; artikel: ArtikelAnsicht }) {
   const { darf, sende } = useApp();
   if (mangel.behobenAm || !darf('maengel', 2, artikel)) return null;
-  return <BildKnoepfe frei={BILDER_JE_MANGEL - mangel.bilder.length}
+  return <BildKnoepfe frei={BILDER_JE_EINTRAG - mangel.bilder.length}
     nimm={bilder => sende('POST', `/maengel/${mangel.id}/bilder`, { bilder: bilder.map(b => b.inhalt) }, bilder.length === 1 ? 'Bild hinzugefügt' : `${bilder.length} Bilder hinzugefügt`)} />;
+}
+
+// --- Bilder an Prüfungen -----------------------------------------------
+
+const DARF_FOTO = 3;
+
+/** Vorschau in der Akte. Ohne Bilder nur der Knopf zum Anhängen. */
+export function PruefungBilder({ pruefung: p, artikel }: { pruefung: Pruefung; artikel: ArtikelAnsicht }) {
+  const { darf, oeffne } = useApp();
+  const fotos = fotosVon(p);
+  const zeige = () => oeffne(<PruefungBilderDialog pruefungId={p.id} />);
+  return <>
+    {fotos.length > 0 && (
+      <div className="bilder">{fotos.map((b, i) => (
+        <button key={b.datei} type="button" aria-label={`Bild ${i + 1} groß ansehen`} onClick={zeige}><Bild id={b.datei} alt="" lade={ladeBericht} /></button>
+      ))}</div>
+    )}
+    {fotos.length === 0 && !p.storniert && darf('pruefungen', DARF_FOTO, artikel) && <Knopf icon="camera" art="flach" onClick={zeige}>Bild anhängen</Knopf>}
+  </>;
+}
+
+/** Alle Bilder einer Prüfung in groß, dazu weitere anhängen. */
+function PruefungBilderDialog({ pruefungId }: { pruefungId: number }) {
+  const { stand, darf, oeffne, sende } = useApp();
+  const p = stand.pruefungen.find(x => x.id === pruefungId);
+  const artikel = p && stand.artikel.find(a => a.id === p.artikelId);
+  if (!p || !artikel) return <Dialog titel="Bilder"><div className="inhalt">Diese Prüfung gibt es nicht mehr.</div></Dialog>;
+  const fotos = fotosVon(p);
+  return (
+    <Dialog titel={artikel.bezeichnung} breit>
+      <div className="inhalt">
+        <p>{p.pruefart} vom {datumDe(p.datum)}</p>
+        {fotos.map((b, i) => (
+          <figure key={b.datei} className="grossbild">
+            <Bild id={b.datei} alt={`Bild ${i + 1} zur Prüfung`} lade={ladeBericht} />
+            <p className="blass">{zeitDe(b.am)}, {b.von.name}</p>
+            {stand.ich.admin && <Knopf icon="trash" art="flach" onClick={() => oeffne(<BerichtWeg bericht={b} />)}>Bild {i + 1} endgültig entfernen</Knopf>}
+          </figure>
+        ))}
+        {!p.storniert && darf('pruefungen', DARF_FOTO, artikel) && <BildKnoepfe frei={BILDER_JE_EINTRAG - fotos.length}
+          nimm={bilder => sende('POST', `/pruefungen/${p.id}/bilder`, { bilder: bilder.map(b => b.inhalt) }, bilder.length === 1 ? 'Bild angehängt' : `${bilder.length} Bilder angehängt`)} />}
+      </div>
+    </Dialog>
+  );
 }
 
 // --- Prüfberichte ------------------------------------------------------
 
-const ladeBericht = (id: string) => ladeDatei(`/berichte/${id}`);
-
 /** Prüfberichte einer Prüfung: ansehen und, wenn erlaubt, entfernen. */
 export function Berichte({ pruefung: p }: { pruefung: Pruefung }) {
   const { stand, oeffne, meldung } = useApp();
-  if (p.berichte.length === 0) return null;
+  // Bilder haben ihre eigene Vorschau, hier steht von ihnen nur, was entfernt wurde.
+  const liste = p.berichte.filter(b => !b.foto || b.entfernt);
+  if (liste.length === 0) return null;
   const zeige = async (b: Pruefbericht) => {
     if (b.art === 'jpg') return oeffne(<Dialog titel={b.name} breit><div className="inhalt"><figure className="grossbild"><Bild id={b.datei} alt={b.name} lade={ladeBericht} /></figure></div></Dialog>);
     try {
@@ -280,8 +341,8 @@ export function Berichte({ pruefung: p }: { pruefung: Pruefung }) {
     }
   };
   return (
-    <ul className="berichte">{p.berichte.map(b => (b.entfernt
-      ? <li key={b.datei}><small className="umbruch">Prüfbericht {b.name} entfernt {zeitDe(b.entfernt.am)} von {b.entfernt.von.name}, Grund: {b.entfernt.grund}</small></li>
+    <ul className="berichte">{liste.map(b => (b.entfernt
+      ? <li key={b.datei}><small className="umbruch">{b.foto ? 'Bild' : `Prüfbericht ${b.name}`} entfernt {zeitDe(b.entfernt.am)} von {b.entfernt.von.name}, Grund: {b.entfernt.grund}</small></li>
       : <li key={b.datei}>
         <Knopf icon={b.art === 'pdf' ? 'file-pdf' : 'image'} art="flach" onClick={() => void zeige(b)}><span className="umbruch">{b.name}</span></Knopf>
         {stand.ich.admin && <Knopf icon="trash" art="flach" aria-label={`${b.name} entfernen`} onClick={() => oeffne(<BerichtWeg bericht={b} />)} />}
@@ -295,8 +356,8 @@ function BerichtWeg({ bericht: b }: { bericht: Pruefbericht }) {
   const [grund, setGrund] = useState('');
   const anzahl = stand.pruefungen.filter(p => p.berichte.some(x => x.datei === b.datei)).length;
   return (
-    <Formular titel="Prüfbericht endgültig entfernen?" knopf="Entfernen" art="gefahr" absenden={() => sende('POST', `/berichte/${b.datei}/entfernen`, { grund }, 'Prüfbericht entfernt')}>
-      <p>{b.name}{anzahl > 1 && ` hängt an ${anzahl} Prüfungen und verschwindet bei allen`}. Nur nötig, wenn es die falsche Datei ist. Der Vermerk dazu bleibt. Eine Kopie in SharePoint musst du dort selbst löschen.</p>
+    <Formular titel={b.foto ? 'Bild endgültig entfernen?' : 'Prüfbericht endgültig entfernen?'} knopf="Entfernen" art="gefahr" absenden={() => sende('POST', `/berichte/${b.datei}/entfernen`, { grund }, b.foto ? 'Bild entfernt' : 'Prüfbericht entfernt')}>
+      <p>{b.foto ? 'Das Bild' : b.name}{anzahl > 1 ? ` hängt an ${anzahl} Prüfungen und verschwindet bei allen` : ' verschwindet bei dieser Prüfung'}. Nur nötig, wenn {b.foto ? 'es das falsche Bild ist oder nicht gespeichert sein darf, etwa weil eine Person darauf ist' : 'es die falsche Datei ist'}. Der Vermerk dazu bleibt. Eine Kopie in SharePoint musst du dort selbst löschen.</p>
       <Feld label="Grund" required autoFocus wert={grund} setze={setGrund} maxLength={500} />
     </Formular>
   );

@@ -2,14 +2,14 @@ import crypto from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
 import { DATA_FILE } from './config';
-import { BERICHTE_BYTES, BERICHTE_JE_PRUEFUNG, BILDER_JE_MANGEL, BILD_ID, alleDateien, type Ablage } from './domain/bildregeln';
+import { BERICHTE_BYTES, BERICHTE_JE_PRUEFUNG, BILDER_JE_EINTRAG, BILD_ID, alleDateien, type Ablage } from './domain/bildregeln';
 import type { NeuerBericht } from './domain/bestand';
 import { Eingabefehler, liste, objekt, text } from './domain/eingabe';
 import { lade } from './speicher';
 import { sicherungsOrdner } from './utils/sicherung';
 
 /**
- * Bilder an Mängeln und Prüfberichte liegen als einzelne Dateien neben dem Bestand, im Bestand steht nur ihre ID.
+ * Bilder und Prüfberichte liegen als einzelne Dateien neben dem Bestand, im Bestand steht nur ihre ID.
  * Bilder verkleinert der Browser vor dem Hochladen.
  */
 const ORDNER = path.join(path.dirname(DATA_FILE), 'bilder');
@@ -49,21 +49,24 @@ const pruefsumme = (inhalt: Buffer): string => crypto.createHash('sha256').updat
 /** Prüft alle, bevor das erste gespeichert wird. Liefert die neuen IDs mit der Prüfsumme der Datei. */
 export async function speichereBilder(roh: unknown): Promise<Record<string, string>> {
   const inhalte = liste(roh ?? [], 'Bilder');
-  if (inhalte.length > BILDER_JE_MANGEL) throw new Eingabefehler(`Höchstens ${BILDER_JE_MANGEL} Bilder je Mangel.`);
+  if (inhalte.length > BILDER_JE_EINTRAG) throw new Eingabefehler(`Höchstens ${BILDER_JE_EINTRAG} Bilder je Mangel.`);
   const neu = inhalte.map(w => ({ id: crypto.randomBytes(16).toString('hex'), inhalt: entschluessle(w, 'jpg') }));
   for (const b of neu) await schreibe(b.id, 'jpg', b.inhalt);
   return Object.fromEntries(neu.map(b => [b.id, pruefsumme(b.inhalt)]));
 }
 
-/** Ob PDF oder Foto, entscheidet der Inhalt, nicht der Name. */
-export async function speichereBerichte(roh: unknown): Promise<NeuerBericht[]> {
+/** Prüfberichte und Bilder einer Prüfung. Ob ein Bericht PDF oder Foto ist, entscheidet der Inhalt, nicht der Name. */
+export async function speichereBerichte(roh: unknown, bilder?: unknown): Promise<NeuerBericht[]> {
   const eintraege = liste(roh ?? [], 'Prüfberichte').map(w => objekt(w, 'Prüfbericht'));
   if (eintraege.length > BERICHTE_JE_PRUEFUNG) throw new Eingabefehler(`Höchstens ${BERICHTE_JE_PRUEFUNG} Prüfberichte je Prüfung.`);
-  const neu = eintraege.map(e => {
+  const fotos = liste(bilder ?? [], 'Bilder');
+  if (fotos.length > BILDER_JE_EINTRAG) throw new Eingabefehler(`Höchstens ${BILDER_JE_EINTRAG} Bilder je Prüfung.`);
+  const neu: (Omit<NeuerBericht, 'summe'> & { inhalt: Buffer })[] = eintraege.map(e => {
     const art: Art = typeof e.inhalt === 'string' && e.inhalt.startsWith('/9j/') ? 'jpg' : 'pdf';
     return { datei: crypto.randomBytes(16).toString('hex'), art, name: text(e.name, 'Dateiname', { max: 1000 }).slice(-120) || 'Prüfbericht', inhalt: entschluessle(e.inhalt, art) };
   });
-  if (neu.reduce((s, b) => s + b.inhalt.length, 0) > BERICHTE_BYTES) throw new Eingabefehler(`Die Prüfberichte sind zusammen größer als ${BERICHTE_BYTES / 1024 / 1024} MB.`, 413);
+  for (const f of fotos) neu.push({ datei: crypto.randomBytes(16).toString('hex'), art: 'jpg', foto: true, name: 'Bild', inhalt: entschluessle(f, 'jpg') });
+  if (neu.reduce((s, b) => s + b.inhalt.length, 0) > BERICHTE_BYTES) throw new Eingabefehler(`Die Dateien sind zusammen größer als ${BERICHTE_BYTES / 1024 / 1024} MB.`, 413);
   for (const b of neu) await schreibe(b.datei, b.art, b.inhalt);
   return neu.map(({ inhalt, ...b }) => ({ ...b, summe: pruefsumme(inhalt) }));
 }

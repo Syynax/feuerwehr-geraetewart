@@ -1,5 +1,12 @@
 # Änderungen
 
+## 1.24.0
+
+- **Bilder an Prüfungen**: Beim Prüfen lassen sich bis zu fünf Bilder aufnehmen oder auswählen, bei jeder Prüfung und nicht nur bei
+  Firmen. Sie stehen als Vorschau in der Akte und lassen sich dort mit „Bild anhängen“ nachreichen. Ist eine Prüfung nicht bestanden,
+  zeigt auch der Mangel daraus ihre Bilder.
+- Ein Bild ersetzt den Prüfbericht einer Firma nicht, der wird weiter getrennt angehängt.
+
 ## 1.23.0
 
 - **Prüfung bei einem Gerät entfernen**: Unter „Fristen bearbeiten“ und beim Anlegen oder Bearbeiten hat jetzt jede Prüfung den Knopf

@@ -27,4 +27,4 @@ export function standAm(von: Befaehigung[], k: Pick<Kategorie, 'id' | 'art'>, ta
 /** Offen ist die Bestätigung nur bei Prüfungen ab Version 1.16.0. Für Externe steht stattdessen der Prüfbericht. */
 export const unbestaetigt = (p: Pruefung): boolean => !p.storniert && !p.bestaetigt && p.befaehigung !== null && p.befaehigung.art !== 'extern';
 export const wartetAuf = (p: Pruefung, konto: string): boolean => konto !== '' && p.prueferKonto === konto && unbestaetigt(p);
-export const berichtFehlt = (p: Pruefung): boolean => !p.storniert && p.befaehigung?.art === 'extern' && p.berichte.every(b => b.entfernt);
+export const berichtFehlt = (p: Pruefung): boolean => !p.storniert && p.befaehigung?.art === 'extern' && p.berichte.every(b => b.entfernt || b.foto);

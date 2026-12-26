@@ -34,7 +34,7 @@ export interface NachweisArtikel {
   standort: string; status: string; fristen: NachweisFrist[];
   pruefungen: (Omit<Pruefung, 'artikelId' | 'pruefartId' | 'prueferKonto' | 'eingetragenVon' | 'storniert' | 'fassungen' | 'bestaetigt' | 'berichte'> & {
     eingetragenVon: string | null; storniert: { am: string; von: string; grund: string } | null; bestaetigtAm: string | null; bestaetigungFehlt: boolean;
-    berichte: { name: string; summe: string; entfernt: string | null }[]; berichtFehlt: boolean; fassungen: NachweisFassung[] })[];
+    berichte: { foto: boolean; name: string; summe: string; entfernt: string | null }[]; berichtFehlt: boolean; fassungen: NachweisFassung[] })[];
   maengel: (Pick<Mangel, 'id' | 'gemeldetAm' | 'gemeldetVon' | 'beschreibung' | 'behobenAm' | 'behobenVon' | 'massnahme' | 'eingetragenAm'> & {
     eingetragenVon: string | null; behobenEingetragenVon: string | null; bilder: number; fassungen: NachweisFassung[] })[];
 }
@@ -90,7 +90,7 @@ export function stelleZusammen(d: Daten, { umfang, von, bis }: Auftrag, mehr: Pi
         checkliste: p.checkliste, grundlage: p.grundlage, eingetragenAm: p.eingetragenAm, eingetragenVon: nameVon(p.eingetragenVon), nachtragGrund: p.nachtragGrund,
         storniert: p.storniert && { ...p.storniert, von: p.storniert.von.name }, fassungen: fassungen(p.fassungen),
         befaehigung: p.befaehigung, bestaetigtAm: p.bestaetigt?.am ?? null, bestaetigungFehlt: unbestaetigt(p), berichtFehlt: berichtFehlt(p),
-        berichte: p.berichte.map(b => ({ name: b.name, summe: b.summe, entfernt: b.entfernt?.grund ?? null })),
+        berichte: p.berichte.map(b => ({ foto: b.foto === true, name: b.name, summe: b.summe, entfernt: b.entfernt?.grund ?? null })),
       })),
       maengel: (maengel.get(a.id) ?? []).sort((x, y) => x.gemeldetAm.localeCompare(y.gemeldetAm) || x.id - y.id).map(m => ({
         id: m.id, gemeldetAm: m.gemeldetAm, gemeldetVon: m.gemeldetVon, beschreibung: m.beschreibung, behobenAm: m.behobenAm, behobenVon: m.behobenVon, massnahme: m.massnahme,
