@@ -106,8 +106,7 @@ export function Anlernen({ start }: { start?: string }) {
           <p><strong>Aufkleber „{offen}“ ist neu.</strong> Zu welchem Gerät gehört er? Unten antippen oder neu anlegen.</p>
           {offen.includes('ß') && <p className="hinweis gelb">Ein „ß“ im Barcode heißt meist, dass der Scanner auf eine amerikanische Tastatur eingestellt ist. Bitte zuerst unter „Einstellungen“ den Scanner testen.</p>}
           <div className="knoepfe">
-            {darf.irgendwo('bestand', 3, 'geraet') && <Knopf icon="plus" onClick={() => oeffne(<ArtikelFormular art="geraet" barcode={offen} />)}>Neues Gerät</Knopf>}
-            {darf.irgendwo('bestand', 3, 'schlauch') && <Knopf icon="plus" onClick={() => oeffne(<ArtikelFormular art="schlauch" barcode={offen} />)}>Neuer Schlauch</Knopf>}
+            {darf.irgendwo('bestand', 3) && <Knopf icon="plus" onClick={() => oeffne(<ArtikelFormular barcode={offen} />)}>Neues Gerät</Knopf>}
             <Knopf icon="xmark" art="flach" onClick={() => (start ? gehe('anlernen') : setCode(''))}>Verwerfen</Knopf>
           </div>
         </> : aktuell ? <>

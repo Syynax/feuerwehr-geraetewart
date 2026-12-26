@@ -28,7 +28,7 @@ export function NachweisFormular({ artikel }: { artikel?: ArtikelAnsicht }) {
         {!artikel && (
           <label className="feld"><span>Umfang</span>
             <select value={umfang} onChange={e => setUmfang(e.target.value)}>
-              {allesErlaubt && <option value="">Alle Schläuche und Geräte</option>}
+              {allesErlaubt && <option value="">Alle Geräte</option>}
               {kategorien.map(k => <option key={k.id} value={k.id}>{k.name}</option>)}
             </select>
           </label>

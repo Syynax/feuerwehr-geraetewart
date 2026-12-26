@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { plusMonate } from '../../../server/src/domain/fristen';
 import { ABSTAENDE, abstandText, datumDe, zuZahl } from '../hilfen';
 import { useApp } from '../kontext';
-import type { ArtikelAnsicht, ArtikelArt, Kategorie } from '../typen';
+import type { ArtikelAnsicht, Kategorie } from '../typen';
 import { Feld, Formular, Knopf, Textfeld, Wahl, Welches } from '../ui';
 
 // --- Abstand -----------------------------------------------------------
@@ -13,8 +13,8 @@ export const abstandAus = (monate: number | null): Abstand =>
   ({ monate: String(monate ?? ''), frei: monate !== null && monate !== 0 && !ABSTAENDE.includes(monate) });
 
 /** `vorgabe`: Abstand der Kategorie, dann ist „wie dort“ mit in der Auswahl. */
-export function AbstandWahl({ art, wert, setze, vorgabe }: { art: ArtikelArt; wert: Abstand; setze: (neu: Abstand) => void; vorgabe?: number }) {
-  const ohne = art === 'schlauch' ? 'bei jeder Wäsche' : 'ohne feste Frist';
+export function AbstandWahl({ wert, setze, vorgabe }: { wert: Abstand; setze: (neu: Abstand) => void; vorgabe?: number }) {
+  const ohne = 'ohne feste Frist';
   return <>
     <Wahl label="Abstand" wert={wert.frei ? 'eigen' : wert.monate} setze={w => setze(w === 'eigen' ? { ...wert, frei: true } : { monate: w, frei: false })}
       optionen={[
@@ -72,7 +72,7 @@ export function PruefplanFelder({ plan, setze, kategorie, artikel }: {
     const zaehlt = f.zuletzt > ausBuch ? f.zuletzt : ausBuch;
     const monate = zuZahl(f.monate) ?? vorgabe ?? 0;
     return <>
-      <AbstandWahl art={kategorie.art} wert={f} setze={setzeFrist} vorgabe={vorgabe} />
+      <AbstandWahl wert={f} setze={setzeFrist} vorgabe={vorgabe} />
       <Feld label="Zuletzt geprüft" type="date" max={stand.heute} wert={f.zuletzt} setze={zuletzt => setzeFrist({ zuletzt })}
         hilfe={ausBuch ? `Laut Prüfbuch ${datumDe(ausBuch)}, das spätere Datum zählt` : undefined} />
       <Feld label="Nächster Termin" type="date" wert={f.termin} setze={termin => setzeFrist({ termin })}
@@ -91,7 +91,7 @@ export function PruefplanFelder({ plan, setze, kategorie, artikel }: {
     {plan.eigene.map(p => (
       <div key={p.schluessel} className="kasten">
         <div className="felder">
-          <Feld label="Name der Prüfung" required wert={p.name} setze={name => setzeEigene(p.schluessel, { name })} maxLength={80} hilfe={`Nur bei ${kategorie.art === 'schlauch' ? 'diesem Schlauch' : 'diesem Gerät'}`} />
+          <Feld label="Name der Prüfung" required wert={p.name} setze={name => setzeEigene(p.schluessel, { name })} maxLength={80} hilfe="Nur bei diesem Gerät" />
           {felder(p, neu => setzeEigene(p.schluessel, neu), p.id)}
           <Feld label="Geprüft nach" wert={p.grundlage} setze={grundlage => setzeEigene(p.schluessel, { grundlage })} maxLength={120} hilfe="z. B. DGUV Grundsatz 305-002 oder Herstellerangabe" />
           <Textfeld label="Checkliste" wert={p.checkliste} setze={checkliste => setzeEigene(p.schluessel, { checkliste })} hilfe="Ein Punkt je Zeile. Leer lassen, wenn keine nötig ist." />
@@ -103,6 +103,11 @@ export function PruefplanFelder({ plan, setze, kategorie, artikel }: {
   </>;
 }
 
+/** Prüfplan wie bisher, nur ohne das Datum unter „Zuletzt geprüft“ bei dieser Prüfart. */
+export function planOhneZuletzt(a: ArtikelAnsicht, kategorie: Kategorie, pruefartId: number) {
+  return planDaten(planVon(a), kategorie).map(p => (p.id === pruefartId ? { ...p, zuletzt: null } : p));
+}
+
 /** Nur die Fristen, direkt aus der Akte. */
 export function FristenFormular({ artikel, kategorie }: { artikel: ArtikelAnsicht; kategorie: Kategorie }) {
   const { sende } = useApp();
@@ -111,7 +116,7 @@ export function FristenFormular({ artikel, kategorie }: { artikel: ArtikelAnsich
     <Formular titel={`Fristen: ${artikel.bezeichnung}`} knopf="Speichern" breit absenden={() =>
       sende('PUT', `/artikel/${artikel.id}/fristen`, { pruefplan: planDaten(plan, kategorie), vorher: artikel }, 'Fristen gespeichert')}>
       <Welches a={artikel} />
-      <p className="blass">Gilt nur für {kategorie.art === 'schlauch' ? 'diesen Schlauch' : 'dieses Gerät'}. Die Vorgabe für alle in „{kategorie.name}“ steht unter „Einstellungen“.</p>
+      <p className="blass">Gilt nur für dieses Gerät. Die Vorgabe für alle in „{kategorie.name}“ steht unter „Einstellungen“.</p>
       <PruefplanFelder plan={plan} setze={setPlan} kategorie={kategorie} artikel={artikel} />
     </Formular>
   );

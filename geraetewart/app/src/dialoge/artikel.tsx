@@ -1,10 +1,11 @@
 import { useState } from 'react';
+import { istSchlauch } from '../../../server/src/domain/fristen';
 import { barcodesVon, mitPraefix, naechsteNummer } from '../../../server/src/domain/nummern';
-import { artikelName, termine, ueberfaellig, zuZahl } from '../hilfen';
+import { STATUS_NAME, artikelName, nachName, ort, termine, ueberfaellig, zuZahl } from '../hilfen';
 import { useHandscanner } from '../handscanner';
 import { useApp } from '../kontext';
-import type { ArtikelArt, ArtikelAnsicht } from '../typen';
-import { Feld, Formular, Haken, Knopf, SuchWahl, Textfeld, Wahl, Welches } from '../ui';
+import type { ArtikelAnsicht, Stand } from '../typen';
+import { ArtikelName, Feld, Formular, Haken, Knopf, SuchWahl, Textfeld, Wahl, Welches, useAuswahl } from '../ui';
 import { PruefplanFelder, planDaten, planVon } from './pruefplan';
 
 const text = (n: number | null | undefined) => (n == null ? '' : String(n).replace('.', ','));
@@ -23,14 +24,13 @@ function FachWahl({ standortId, wert, setze }: { standortId: string; wert: strin
 }
 
 /** Anlegen (einzeln oder als Serie) und Bearbeiten. */
-export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; artikel?: ArtikelAnsicht; barcode?: string }) {
+export function ArtikelFormular({ artikel, barcode }: { artikel?: ArtikelAnsicht; barcode?: string }) {
   const { stand, darf, sende, meldung } = useApp();
-  const kategorien = stand.kategorien.filter(k => k.art === art && darf('bestand', 3, { kategorieId: k.id }));
+  const kategorien = stand.kategorien.filter(k => (k.art !== 'schlauch' || k.id === artikel?.kategorieId) && darf('bestand', 3, { kategorieId: k.id }));
   // Wer die Fristen nicht ändern darf, wechselt auch die Kategorie nicht: Damit gälten andere.
   const mitFristen = !artikel || darf.fristen(artikel);
   const waehlbar = kategorien.filter(k => !artikel || k.id === artikel.kategorieId || (mitFristen && darf.fristen({ kategorieId: k.id })));
   const standortOptionen = useStandortOptionen();
-  const name = art === 'schlauch' ? 'Schlauch' : 'Gerät';
   const nummern = stand.nummernZeigen;
 
   const ersteKategorie = kategorien[0];
@@ -42,7 +42,7 @@ export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; ar
     hersteller: artikel?.hersteller ?? '',
     seriennummer: artikel?.seriennummer ?? '',
     baujahr: text(artikel?.baujahr),
-    laenge: text(artikel?.laenge ?? (art === 'schlauch' ? 15 : null)),
+    laenge: text(artikel?.laenge),
     standortId: String(artikel?.standortId ?? ''),
     fach: artikel?.fach ?? '',
     ausmusternAm: artikel?.ausmusternAm ?? '',
@@ -67,7 +67,7 @@ export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; ar
 
   if (!kategorie) {
     return (
-      <Formular titel={`${name} anlegen`} knopf="Anlegen" gesperrt absenden={async () => {}}>
+      <Formular titel="Gerät anlegen" knopf="Anlegen" gesperrt absenden={async () => {}}>
         <p>Es gibt noch keine passende Kategorie. Bitte zuerst unter „Einstellungen“ anlegen.</p>
       </Formular>
     );
@@ -100,7 +100,7 @@ export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; ar
   };
 
   return (
-    <Formular titel={artikel ? `${artikel.bezeichnung} bearbeiten` : `${name} anlegen`} knopf={artikel ? 'Speichern' : 'Anlegen'} breit absenden={absenden}>
+    <Formular titel={artikel ? `${artikel.bezeichnung} bearbeiten` : 'Gerät anlegen'} knopf={artikel ? 'Speichern' : 'Anlegen'} breit absenden={absenden}>
       <div className="felder">
         <SuchWahl label="Kategorie" required wert={f.kategorieId} optionen={waehlbar.map(k => [k.id, k.name])} setze={w => {
           setze('kategorieId')(w);
@@ -111,7 +111,7 @@ export function ArtikelFormular({ art, artikel, barcode }: { art: ArtikelArt; ar
         }} />
         <Feld label="Name" wert={f.bezeichnung} setze={setze('bezeichnung')} placeholder={kategorie.name} maxLength={200} />
         {nummern && <Feld label={serie ? 'Erste Nummer' : 'Nummer'} required maxLength={40} wert={f.nummer} setze={setze('nummer')} />}
-        {art === 'schlauch' && <Feld label="Länge (m)" inputMode="decimal" wert={f.laenge} setze={setze('laenge')} />}
+        {(istSchlauch(kategorie) || artikel?.laenge) && <Feld label="Länge (m)" inputMode="decimal" wert={f.laenge} setze={setze('laenge')} />}
         <Wahl label="Standort" wert={f.standortId} setze={setze('standortId')} optionen={standortOptionen} />
         <FachWahl standortId={f.standortId} wert={f.fach} setze={setze('fach')} />
       </div>
@@ -207,6 +207,50 @@ export function AusmusternFormular({ artikel, fertig }: MitArtikeln) {
     }}>
       <p>Ausgemustertes verschwindet aus den Listen. Die Akte mit allen Prüfungen bleibt erhalten.</p>
       <Feld label="Grund" wert={grund} setze={setGrund} maxLength={500} />
+    </Formular>
+  );
+}
+
+/** Alles, was außer den Saugschläuchen noch da ist. Es läuft über ein anderes Programm. */
+export const alteSchlaeuche = (stand: Stand): ArtikelAnsicht[] => stand.artikel.filter(a => a.art === 'schlauch' && a.status !== 'ausgemustert');
+
+export function SchlaeucheEntfernen() {
+  const { stand, darf, sende } = useApp();
+  // Bleibt gleich, auch wenn inzwischen jemand etwas ändert: Entfernt wird genau, was hier steht.
+  const [liste] = useState(() => alteSchlaeuche(stand).filter(a => darf('bestand', 4, a)));
+  const kategorien = stand.kategorien.map(k => [k.name, liste.filter(a => a.kategorieId === k.id).length] as const).filter(([, n]) => n > 0);
+  return (
+    <Formular titel={liste.length === 1 ? 'Einen Schlauch entfernen?' : `${liste.length} Schläuche entfernen?`} knopf="Entfernen" art="gefahr"
+      absenden={() => sende('POST', '/schlaeuche/entfernen', { ids: liste.map(a => a.id) }, 'Schläuche entfernt')}>
+      <ul className="punkte">{kategorien.map(([name, n]) => <li key={name}>{n} × {name}</li>)}</ul>
+      <p><strong>Ohne Prüfung, Mangel oder Ausgabe</strong> wird ein Schlauch gelöscht. <strong>Alle anderen werden ausgemustert</strong>: Ihre Prüfungen bleiben als Nachweis, zu finden unter „Geräte“ mit dem Filter „Ausgemustert“.</p>
+      <p>Soll einer bleiben, etwa ein Saugschlauch? Dann brich hier ab und wähle in seiner Akte unter „Bearbeiten“ eine andere Kategorie.</p>
+      <p className="blass">Vorher legt das Programm eine Sicherung an.</p>
+    </Formular>
+  );
+}
+
+/** Saugschläuche, die beim Wegfall der Schlauchpflege noch darin steckten. */
+export const ausPflege = (stand: Stand): ArtikelAnsicht[] => stand.artikel.filter(a => a.art === 'geraet' && (a.status === 'schmutzig' || a.status === 'trocknet'));
+
+export function FreigebenFormular() {
+  const { stand, darf, sende } = useApp();
+  // Nichts ist vorgewählt: Ob ein Schlauch sauber und dicht ist, weiß das Programm nicht.
+  const liste = ausPflege(stand).filter(a => darf('bestand', 3, a)).sort(nachName);
+  const frei = liste.filter(a => a.statusNachMangel !== 'defekt');
+  const auswahl = useAuswahl(frei.map(a => a.id));
+  return (
+    <Formular titel="Welche sind wieder einsatzbereit?" knopf={`${auswahl.gewaehlt.length} einsatzbereit melden`} gesperrt={auswahl.gewaehlt.length === 0} breit
+      absenden={() => sende('POST', '/schlaeuche/freigeben', { ids: auswahl.gewaehlt }, 'Einsatzbereit gemeldet')}>
+      <p>Wähle nur Schläuche, die gewaschen, geprüft und trocken sind. Den Rest kannst du später melden.</p>
+      {frei.length > 1 && <Haken label={`Alle ${frei.length}`} wert={auswahl.alle} setze={auswahl.schalteAlle} />}
+      <ul className="liste">
+        {liste.map(a => (
+          <li key={a.id}>{frei.includes(a)
+            ? <Haken wert={auswahl.hat(a.id)} setze={() => auswahl.schalte(a.id)} label={<><ArtikelName a={a} /><small>{STATUS_NAME[a.status]} · {ort(stand, a)}</small></>} />
+            : <div><ArtikelName a={a} /><small>Letzte Prüfung nicht bestanden. Bitte erst in der Akte neu prüfen.</small></div>}</li>
+        ))}
+      </ul>
     </Formular>
   );
 }

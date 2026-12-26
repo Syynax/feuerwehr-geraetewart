@@ -11,7 +11,6 @@ const SENSOREN: [schluessel: keyof Kennzahlen, entity: string, name: string, ico
   ['ueberfaellig', 'sensor.geraetewart_pruefungen_ueberfaellig', 'Prüfungen überfällig', 'mdi:alert-circle'],
   ['bald', 'sensor.geraetewart_pruefungen_bald_faellig', 'Prüfungen bald fällig', 'mdi:calendar-clock'],
   ['maengel', 'sensor.geraetewart_offene_maengel', 'Offene Mängel', 'mdi:wrench-clock'],
-  ['schlaeucheInPflege', 'sensor.geraetewart_schlaeuche_in_pflege', 'Schläuche in Pflege', 'mdi:pipe'],
   ['material', 'sensor.geraetewart_material_nachbestellen', 'Material nachbestellen', 'mdi:package-variant'],
   ['rueckgabe', 'sensor.geraetewart_rueckgabe_ueberfaellig', 'Rückgabe überfällig', 'mdi:account-clock'],
 ];

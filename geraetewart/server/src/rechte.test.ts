@@ -12,7 +12,8 @@ import type { Daten, RechteAnsicht, Stand } from './typen';
 /** config liest die Umgebung beim Laden – sie muss vor dem Import stehen. */
 const ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'geraetewart-rechte-'));
 const datei = path.join(ordner, 'geraetewart.json');
-const NAMEN = ['Chefin', 'Kai', 'Schlauch', 'Fuehrung', 'Niemand', 'Geraet'];
+const NAMEN = ['Chefin', 'Kai', 'Atem', 'Fuehrung', 'Niemand', 'Geraet'];
+const ATEM = /atem|luftatmer/i;
 fs.writeFileSync(path.join(ordner, 'options.json'), JSON.stringify({
   anmeldung: 'nur_direktzugriff', benutzer: NAMEN.map(name => ({ name, passwort: 'geheim' })),
 }));
@@ -117,7 +118,7 @@ test('Ohne Rolle ist jeder Endpunkt zu', async () => {
     artikel: d.artikel[0].id, pruefungen: d.pruefungen[0].id, maengel: d.maengel[0].id, standorte: d.standorte[0].id, material: d.material[0].id,
     reservierungen: d.reservierungen[0].id, kategorien: d.kategorien[0].id, rechte: 1,
   };
-  const body = { ids: [d.artikel[0].id], artikelId: d.artikel[0].id, kategorieId: d.kategorien[0].id, auftraege: [{ artikelId: d.artikel[0].id }], schritt: 'schmutzig', dienste: ['x'] };
+  const body = { ids: [d.artikel[0].id], artikelId: d.artikel[0].id, kategorieId: d.kategorien[0].id, auftraege: [{ artikelId: d.artikel[0].id }], dienste: ['x'] };
   const vorher = fs.readFileSync(datei, 'utf-8');
   const wege = api.stack.filter((l: any) => l.route).flatMap((l: any) => Object.keys(l.route.methods).map(m => [m.toUpperCase(), l.route.path]));
   assert.ok(wege.length > 40, `nur ${wege.length} Endpunkte gefunden`);
@@ -152,26 +153,26 @@ test('Kamerad sieht den Bestand, aber keine Namen, und darf nur melden', async (
   assert.deepEqual(buchung, { status: 200, daten: { id: d.material[0].id } });
 });
 
-test('Schlauchwart sieht und ändert nur Schläuche', async () => {
-  await teileZu('Schlauch', 'Schlauchwart');
-  const s = await stand('Schlauch');
+test('Atemschutzgerätewart sieht und ändert nur Atemschutz', async () => {
+  await teileZu('Atem', 'Atemschutzgerätewart');
+  const s = await stand('Atem');
   const d = daten();
-  const schlauchKat = new Set(d.kategorien.filter(k => k.art === 'schlauch').map(k => k.id));
-  const schlaeuche = d.artikel.filter(a => schlauchKat.has(a.kategorieId));
-  const geraet = d.artikel.find(a => !schlauchKat.has(a.kategorieId))!;
-  assert.deepEqual(s.artikel.map(a => a.id), schlaeuche.map(a => a.id));
-  assert.ok(s.kategorien.every(k => k.art === 'schlauch'));
-  assert.ok([...s.pruefungen, ...s.maengel].every(x => schlaeuche.some(a => a.id === x.artikelId)));
+  const atemKat = new Set(d.kategorien.filter(k => ATEM.test(k.name)).map(k => k.id));
+  const atemschutz = d.artikel.filter(a => atemKat.has(a.kategorieId));
+  const geraet = d.artikel.find(a => !atemKat.has(a.kategorieId))!;
+  assert.deepEqual(s.artikel.map(a => a.id), atemschutz.map(a => a.id));
+  assert.ok(s.kategorien.every(k => ATEM.test(k.name)));
+  assert.ok([...s.pruefungen, ...s.maengel].every(x => atemschutz.some(a => a.id === x.artikelId)));
   assert.deepEqual([s.material, s.reservierungen, s.gruppen, s.benachrichtigungen], [[], [], [], []]);
 
-  const { id, ...felder } = schlaeuche[0];
-  assert.equal((await ruf('Schlauch', 'PUT', `/artikel/${id}`, { ...felder, fach: 'R1' })).status, 200);
-  assert.equal((await ruf('Schlauch', 'PUT', `/artikel/${id}`, { ...felder, kategorieId: geraet.kategorieId })).status, 403);
-  assert.equal((await ruf('Schlauch', 'PUT', `/artikel/${geraet.id}`, { ...felder, nummer: 'Z-1' })).status, 403);
-  assert.equal((await ruf('Schlauch', 'POST', '/umlagern', { ids: [id, geraet.id], standortId: d.standorte[0].id })).status, 403);
-  assert.equal((await ruf('Schlauch', 'DELETE', `/artikel/${id}`)).status, 403);
+  const { id, ...felder } = atemschutz[0];
+  assert.equal((await ruf('Atem', 'PUT', `/artikel/${id}`, { ...felder, fach: 'R1' })).status, 200);
+  assert.equal((await ruf('Atem', 'PUT', `/artikel/${id}`, { ...felder, kategorieId: geraet.kategorieId })).status, 403);
+  assert.equal((await ruf('Atem', 'PUT', `/artikel/${geraet.id}`, { ...felder, nummer: 'Z-1' })).status, 403);
+  assert.equal((await ruf('Atem', 'POST', '/umlagern', { ids: [id, geraet.id], standortId: d.standorte[0].id })).status, 403);
+  assert.equal((await ruf('Atem', 'DELETE', `/artikel/${id}`)).status, 403);
   // Unbekanntes und Verborgenes sind nicht zu unterscheiden.
-  assert.deepEqual(await ruf('Schlauch', 'POST', '/umlagern', { ids: [999999] }), await ruf('Schlauch', 'POST', '/umlagern', { ids: [geraet.id] }));
+  assert.deepEqual(await ruf('Atem', 'POST', '/umlagern', { ids: [999999] }), await ruf('Atem', 'POST', '/umlagern', { ids: [geraet.id] }));
 });
 
 test('Prüfer zum Konto: Liste nur für Prüfende, den Namen setzt der Server', async () => {
@@ -180,7 +181,7 @@ test('Prüfer zum Konto: Liste nur für Prüfende, den Namen setzt der Server', 
   const { daten: liste } = await ruf('Niemand', 'GET', '/pruefer');
   assert.ok(liste.some((p: any) => p.schluessel === 'login:kai' && Object.keys(p).join() === 'schluessel,name,ich,befaehigungen'));
   const d = daten();
-  const k = d.kategorien.find(x => x.name === 'C-Druckschlauch')!;
+  const k = d.kategorien.find(x => x.name === 'A-Saugschlauch')!;
   const a = d.artikel.find(x => x.kategorieId === k.id && x.status === 'einsatzbereit')!;
   const trageEin = (wer: string, prueferKonto: string) => ruf(wer, 'POST', '/pruefungen', { auftraege: [{ artikelId: a.id, pruefartId: k.pruefarten[0].id }], datum: heute(), druck: 12, bestanden: true, pruefer: 'Jemand anders', prueferKonto });
   assert.equal((await trageEin('Kai', 'login:gibtsnicht')).status, 403, 'verrät nicht, welche Konten es gibt');
@@ -192,59 +193,13 @@ test('Prüfer zum Konto: Liste nur für Prüfende, den Namen setzt der Server', 
   await teileZu('Niemand');
 });
 
-test('A-Saugschläuche prüft der Gerätewart, nicht der Schlauchwart', async () => {
-  await teileZu('Schlauch', 'Schlauchwart');
-  await teileZu('Geraet', 'Gerätewart');
-  const d = daten();
-  const kat = (name: string) => d.kategorien.find(k => k.name === name)!;
-  const [saug, druck] = ['A-Saugschlauch', 'C-Druckschlauch'].map(kat);
-  assert.deepEqual([saug.pruefungGeraetewart, druck.pruefungGeraetewart, kat('Haltegurt').pruefungGeraetewart], [true, false, false]);
-  const a = d.artikel.find(x => x.kategorieId === saug.id && x.status === 'einsatzbereit')!;
-  const c = d.artikel.find(x => x.kategorieId === druck.id && x.status === 'einsatzbereit')!;
-  const prüfe = (wer: string, x: typeof a, k: typeof saug) => ruf(wer, 'POST', '/pruefungen', { auftraege: [{ artikelId: x.id, pruefartId: k.pruefarten[0].id }], datum: '2026-06-01', nachtragGrund: 'Papier', druck: 10, bestanden: true, pruefer: 'P' });
-  assert.equal((await prüfe('Schlauch', c, druck)).status, 200);
-  assert.equal((await prüfe('Schlauch', a, saug)).status, 403);
-
-  // Kein Umweg über „Zuletzt geprüft“ oder eine andere Kategorie; alles Übrige geht.
-  const plan = [{ id: saug.pruefarten[0].id, zuletzt: '2026-06-01' }];
-  const aendere = (mehr: object) => ruf('Schlauch', 'PUT', `/artikel/${a.id}`, { ...a, startPruefungen: undefined, ...mehr });
-  assert.equal((await ruf('Schlauch', 'PUT', `/artikel/${a.id}/fristen`, { pruefplan: plan })).status, 403);
-  assert.equal((await aendere({ pruefplan: plan })).status, 403);
-  assert.equal((await aendere({ startPruefungen: { [saug.pruefarten[0].id]: '2026-06-01' } })).status, 403);
-  assert.equal((await aendere({ kategorieId: druck.id })).status, 403);
-  assert.equal((await aendere({ startPruefungen: a.startPruefungen, fach: 'Dach 2' })).status, 200);
-  assert.equal((await ruf('Schlauch', 'POST', '/umlagern', { ids: [a.id], standortId: a.standortId, fach: 'Dach' })).status, 200);
-  for (const schritt of ['schmutzig', 'gewaschen', 'einlagern']) assert.equal((await ruf('Schlauch', 'POST', '/schlauchpflege', { schritt, ids: [a.id], datum: '2026-06-01', nachtragGrund: 'Papier', druck: 10, pruefer: 'P' })).status, 200, schritt);
-  assert.equal(daten().pruefungen.filter(p => p.artikelId === a.id).length, d.pruefungen.filter(p => p.artikelId === a.id).length);
-  assert.ok((await stand('Schlauch')).artikel.find(x => x.id === a.id)!.faelligkeiten.length > 0, 'die Frist sieht er');
-
-  assert.equal((await prüfe('Geraet', a, saug)).status, 200);
-  assert.equal((await ruf('Geraet', 'PUT', `/artikel/${a.id}/fristen`, { pruefplan: plan })).status, 200);
-
-  // Gehört die Prüfung zu jeder Wäsche, trägt auch das Waschen sie ein.
-  const jeWaesche = { ...saug, pruefarten: [{ ...saug.pruefarten[0], intervallMonate: 0 }] };
-  assert.equal((await ruf('Geraet', 'PUT', `/kategorien/${saug.id}`, jeWaesche)).status, 200);
-  const wasche = (wer: string) => ruf(wer, 'POST', '/schlauchpflege', { schritt: 'gewaschen', ids: [a.id], datum: '2026-06-01', nachtragGrund: 'Papier', druck: 10, pruefer: 'P' });
-  assert.equal((await ruf('Schlauch', 'POST', '/schlauchpflege', { schritt: 'schmutzig', ids: [a.id] })).status, 200);
-  assert.equal((await wasche('Schlauch')).status, 403);
-  assert.equal((await wasche('Geraet')).status, 200);
-
-  // Umstellbar; eine Seite von vor dem Update ändert daran nichts.
-  const { pruefungGeraetewart: _, ...alteSeite } = saug;
-  assert.equal((await ruf('Geraet', 'PUT', `/kategorien/${saug.id}`, alteSeite)).status, 200);
-  assert.equal((await prüfe('Schlauch', a, saug)).status, 403);
-  assert.equal((await ruf('Geraet', 'PUT', `/kategorien/${saug.id}`, { ...saug, pruefungGeraetewart: false })).status, 200);
-  assert.equal((await prüfe('Schlauch', a, saug)).status, 200);
-  assert.equal((await ruf('Geraet', 'PUT', `/kategorien/${saug.id}`, saug)).status, 200);
-});
-
 test('Barcodes anlernen: nur beim eigenen Bereich, nie doppelt, nie ersetzt', async () => {
   const d = daten();
-  const schlauchKat = new Set(d.kategorien.filter(k => k.art === 'schlauch').map(k => k.id));
-  const [a, b] = d.artikel.filter(x => schlauchKat.has(x.kategorieId) && !x.barcode);
-  const geraet = d.artikel.find(x => !schlauchKat.has(x.kategorieId) && !x.barcode)!;
-  const lerne = (id: number, barcode: string) => ruf('Schlauch', 'POST', `/artikel/${id}/barcodes`, { barcode });
-  const entferne = (id: number, barcode: string) => ruf('Schlauch', 'POST', `/artikel/${id}/barcodes/entfernen`, { barcode });
+  const atemKat = new Set(d.kategorien.filter(k => ATEM.test(k.name)).map(k => k.id));
+  const [a, b] = d.artikel.filter(x => atemKat.has(x.kategorieId) && !x.barcode);
+  const geraet = d.artikel.find(x => !atemKat.has(x.kategorieId) && !x.barcode)!;
+  const lerne = (id: number, barcode: string) => ruf('Atem', 'POST', `/artikel/${id}/barcodes`, { barcode });
+  const entferne = (id: number, barcode: string) => ruf('Atem', 'POST', `/artikel/${id}/barcodes/entfernen`, { barcode });
   const jetzt = () => { const x = daten().artikel.find(y => y.id === a.id)!; return [x.barcode, ...x.weitereBarcodes]; };
   assert.equal((await lerne(a.id, '4711')).status, 200);
   assert.equal(daten().artikel.find(x => x.id === a.id)!.barcode, '4711');
@@ -271,24 +226,25 @@ test('Barcodes anlernen: nur beim eigenen Bereich, nie doppelt, nie ersetzt', as
 
 test('Fristen je Gerät ändert nur, wer das Gerät ändern darf', async () => {
   const d = daten();
-  const schlauchKat = new Set(d.kategorien.filter(k => k.art === 'schlauch').map(k => k.id));
-  const [schlauch, geraet] = [true, false].map(x => d.artikel.find(a => schlauchKat.has(a.kategorieId) === x && a.status !== 'ausgemustert')!);
+  const atemKat = new Set(d.kategorien.filter(k => ATEM.test(k.name)).map(k => k.id));
+  const [maske, geraet] = [true, false].map(x => d.artikel.find(a => atemKat.has(a.kategorieId) === x && a.status !== 'ausgemustert')!);
   const plan = { pruefplan: [{ id: null, name: 'Geheimprüfung', intervallMonate: 12 }] };
-  assert.equal((await ruf('Kai', 'PUT', `/artikel/${schlauch.id}/fristen`, plan)).status, 403);
-  assert.equal((await ruf('Schlauch', 'PUT', `/artikel/${geraet.id}/fristen`, plan)).status, 403);
-  assert.equal((await ruf('Schlauch', 'PUT', `/artikel/${schlauch.id}/fristen`, plan)).status, 200);
-  assert.ok(JSON.stringify(await stand('Schlauch')).includes('Geheimprüfung'));
-  assert.equal((await ruf('Schlauch', 'PUT', `/artikel/${schlauch.id}/fristen`, { pruefplan: [] })).status, 200);
+  assert.equal((await ruf('Kai', 'PUT', `/artikel/${maske.id}/fristen`, plan)).status, 403);
+  assert.equal((await ruf('Atem', 'PUT', `/artikel/${geraet.id}/fristen`, plan)).status, 403);
+  assert.equal((await ruf('Atem', 'PUT', `/artikel/${maske.id}/fristen`, plan)).status, 200);
+  assert.ok(JSON.stringify(await stand('Atem')).includes('Geheimprüfung'));
+  assert.equal((await ruf('Atem', 'PUT', `/artikel/${maske.id}/fristen`, { pruefplan: [] })).status, 200);
 });
 
 test('Mehrere Rollen ergänzen sich, vermischen sich aber nicht', async () => {
-  await teileZu('Schlauch', 'Schlauchwart', 'Kamerad');
+  await teileZu('Atem', 'Atemschutzgerätewart', 'Kamerad');
   const d = daten();
-  const s = await stand('Schlauch');
+  const s = await stand('Atem');
   assert.equal(s.artikel.length, d.artikel.length);
-  const geraet = s.artikel.find(a => a.art === 'geraet')!;
-  assert.equal((await ruf('Schlauch', 'POST', '/umlagern', { ids: [geraet.id] })).status, 403);
-  assert.ok(s.artikel.filter(a => a.art === 'geraet').every(a => !a.ausgabe?.an));
+  const atemKat = new Set(d.kategorien.filter(k => ATEM.test(k.name)).map(k => k.id));
+  const geraet = s.artikel.find(a => !atemKat.has(a.kategorieId))!;
+  assert.equal((await ruf('Atem', 'POST', '/umlagern', { ids: [geraet.id] })).status, 403);
+  assert.ok(s.artikel.filter(a => !atemKat.has(a.kategorieId)).every(a => !a.ausgabe?.an));
 });
 
 test('Eigene Reservierungen darf man löschen, fremde nur mit Recht', async () => {
@@ -316,13 +272,13 @@ test('Gerätewart richtet ein, kommt aber nicht an Sicherung und Rechte', async 
   assert.equal((await ruf('Geraet', 'GET', `/artikel/${d.artikel[0].id}/verlauf`)).status, 200);
   assert.equal((await ruf('Geraet', 'POST', '/kategorien', { name: 'Neu', art: 'geraet', praefix: 'N', pruefarten: [] })).status, 200);
   assert.equal((await stand('Geraet')).nummernZeigen, false);
-  assert.equal((await ruf('Schlauch', 'PUT', '/nummern', { zeigen: true })).status, 403);
+  assert.equal((await ruf('Atem', 'PUT', '/nummern', { zeigen: true })).status, 403);
   assert.equal((await ruf('Geraet', 'PUT', '/nummern', { zeigen: 'ja' })).status, 400);
   assert.equal((await ruf('Geraet', 'PUT', '/nummern', { zeigen: true })).status, 200);
-  assert.equal((await stand('Schlauch')).nummernZeigen, true);
-  assert.equal((await ruf('Schlauch', 'PUT', '/ausgabe', { zeigen: false })).status, 403);
+  assert.equal((await stand('Atem')).nummernZeigen, true);
+  assert.equal((await ruf('Atem', 'PUT', '/ausgabe', { zeigen: false })).status, 403);
   assert.equal((await ruf('Geraet', 'PUT', '/ausgabe', { zeigen: false })).status, 200);
-  assert.equal((await stand('Schlauch')).ausgabeZeigen, false);
+  assert.equal((await stand('Atem')).ausgabeZeigen, false);
   assert.equal((await ruf('Geraet', 'PUT', '/ausgabe', { zeigen: true })).status, 200);
   for (const [m, p] of [['GET', '/sicherung'], ['POST', '/sicherung'], ['POST', '/import'], ['GET', '/rechte'], ['PUT', '/rechte'], ['PUT', '/rechte/personen'], ['GET', '/sharepoint'], ['GET', '/protokoll'], ['GET', '/protokoll/pruefen'], ['GET', '/protokoll/datei'], ['GET', '/anmeldungen'], ['POST', '/sicherung/vorschau']]) {
     assert.equal((await ruf('Geraet', m, p, m === 'GET' ? undefined : {})).status, 403, `${m} ${p}`);
@@ -352,7 +308,7 @@ test('Eigene Rolle nur für eine Kategorie; prüfen heißt auch ansehen', async 
   const neu = await ruf('Chefin', 'POST', '/rechte/rollen', { name: 'Leiterprüfer', beschreibung: '', fuer: [kat], stufen: { ...stufen, pruefungen: 3 } });
   assert.equal(neu.status, 200);
   assert.equal((await ruf('Chefin', 'POST', '/rechte/rollen', { name: 'leer', beschreibung: '', fuer: [], stufen })).status, 400);
-  assert.equal((await ruf('Chefin', 'POST', '/rechte/rollen', { name: 'zu viel', beschreibung: '', fuer: 'alle', stufen: { ...stufen, pflege: 9 } })).status, 400);
+  assert.equal((await ruf('Chefin', 'POST', '/rechte/rollen', { name: 'zu viel', beschreibung: '', fuer: 'alle', stufen: { ...stufen, maengel: 9 } })).status, 400);
   await teileZu('Niemand', 'Leiterprüfer');
   const s = await stand('Niemand');
   assert.ok(s.artikel.length > 0 && s.artikel.every(a => a.kategorieId === kat));
@@ -424,10 +380,10 @@ test('Anmelden mit Home Assistant: dieselbe Person mit denselben Rechten wie üb
   token.HaKamerad = gut.daten.token;
   assert.equal((await ruf('HaKamerad', 'GET', '/sitzung')).daten.benutzer, 'Kamerad');
   assert.equal((await ruf('Chefin', 'PUT', '/rechte', { aktiv: true, ohneRolle: null })).status, 200);
-  const rolle = (await rechte()).rollen.find(r => r.name === 'Schlauchwart')!;
+  const rolle = (await rechte()).rollen.find(r => r.name === 'Atemschutzgerätewart')!;
   assert.equal((await ruf('Chefin', 'PUT', '/rechte/personen', { schluessel: 'ha:b1', name: 'Kamerad', admin: false, rollenIds: [rolle.id] })).status, 200);
   const st = await stand('HaKamerad');
-  assert.deepEqual([st.ich.admin, st.ich.rollen.map(r => r.name)], [false, ['Schlauchwart']]);
+  assert.deepEqual([st.ich.admin, st.ich.rollen.map(r => r.name)], [false, ['Atemschutzgerätewart']]);
   token.HaChef = (await melde('besitzer', 'ha-chef')).daten.token;
   assert.equal((await stand('HaChef')).ich.admin, true);
   assert.ok(!JSON.stringify(daten()).includes('ha-geheim'));

@@ -43,49 +43,43 @@ interface Schritt {
   ziel: string[];
   /** Das Gezeigte antippen führt weiter. */
   tippen?: boolean;
-  /** Bereich, der dabei offen ist; leer ist die Übersicht. */
-  seite?: string;
   dialoge?: ReactNode[];
-  /** Das Ziel steht im Menü. Fehlt die Leiste unten, wird es dafür aufgeklappt. */
-  imMenue?: boolean;
 }
 
 /** Eine ganze Prüfung an einem ausgedachten Gerät, für alle, die prüfen dürfen. */
 function pruefBeispiel({ darf }: AppKontext): Schritt[] {
-  const art = darf.irgendwo('pruefungen', 3, 'geraet') ? 'geraet' : 'schlauch';
-  const dieses = art === 'geraet' ? 'das Gerät' : 'der Schlauch';
   const berichtigen = darf.irgendwo('pruefungen', 4);
   return [
     {
-      titel: 'Beispiel: So prüfst du', dialoge: [<PruefBeispiel key="leer" art={art} />], ziel: ['.inhalt > p'],
-      text: `Das siehst du, wenn du in der Akte auf „Prüfen“ tippst. ${art === 'geraet' ? 'Das Strahlrohr' : 'Der Schlauch'} hier ist ausgedacht, gespeichert wird nichts. Vergleiche immer zuerst: Hast du wirklich ${art === 'geraet' ? 'dieses Gerät' : 'diesen Schlauch'} in der Hand?`,
+      titel: 'Beispiel: So prüfst du', dialoge: [<PruefBeispiel key="leer" />], ziel: ['.inhalt > p'],
+      text: 'Das siehst du, wenn du in der Akte auf „Prüfen“ tippst. Das Strahlrohr hier ist ausgedacht, gespeichert wird nichts. Vergleiche immer zuerst: Hast du wirklich dieses Gerät in der Hand?',
     },
     {
-      titel: '1. Erst ansehen, dann antippen', dialoge: [<PruefBeispiel key="leer" art={art} />], ziel: ['.checkliste'], tippen: true,
+      titel: '1. Erst ansehen, dann antippen', dialoge: [<PruefBeispiel key="leer" />], ziel: ['.checkliste'], tippen: true,
       text: 'Sieh dir jeden Punkt wirklich an und tippe dann „OK“ oder „Mangel“. „Alles OK“ nur, wenn du alles geprüft hast. Was genau dazugehört, steht in der Anleitung des Herstellers.',
     },
     {
-      titel: '2. Das Ergebnis', dialoge: [<PruefBeispiel key="punkte" art={art} bis="punkte" />], ziel: ['.ergebnis'], tippen: true,
-      text: `Alles in Ordnung? Dann „Bestanden“. Im Zweifel „Nicht bestanden“: Dann gilt ${dieses} als defekt, bis alles repariert und neu geprüft ist.`,
+      titel: '2. Das Ergebnis', dialoge: [<PruefBeispiel key="punkte" bis="punkte" />], ziel: ['.ergebnis'], tippen: true,
+      text: 'Alles in Ordnung? Dann „Bestanden“. Im Zweifel „Nicht bestanden“: Dann gilt das Gerät als defekt, bis alles repariert und neu geprüft ist.',
     },
     {
-      titel: '3. Wer hat geprüft, und wann?', dialoge: [<PruefBeispiel key="ergebnis" art={art} bis="ergebnis" />], ziel: ['.feld:has(input[type=date])'],
+      titel: '3. Wer hat geprüft, und wann?', dialoge: [<PruefBeispiel key="ergebnis" bis="ergebnis" />], ziel: ['.feld:has(input[type=date])'],
       text: 'Trag den Tag ein, an dem wirklich geprüft wurde, und bei „Geprüft von“ die Person, die es gemacht hat. Auch wenn du es nur für jemanden einträgst.',
     },
     {
-      titel: 'Zu spät eingetragen?', dialoge: [<PruefBeispiel key="spaet" art={art} bis="ergebnis" spaet />], ziel: ['.feld:has(input[placeholder*="Papier"])'],
+      titel: 'Zu spät eingetragen?', dialoge: [<PruefBeispiel key="spaet" bis="ergebnis" spaet />], ziel: ['.feld:has(input[placeholder*="Papier"])'],
       text: 'Das geht. Nach mehr als 14 Tagen fragt das Programm aber nach dem Grund. Sonst könnte es später aussehen, als wäre die Prüfung erfunden.',
     },
     {
-      titel: '4. Speichern', dialoge: [<PruefBeispiel key="ergebnis" art={art} bis="ergebnis" />], ziel: ['footer .knopf[type=submit]'], tippen: true,
+      titel: '4. Speichern', dialoge: [<PruefBeispiel key="ergebnis" bis="ergebnis" />], ziel: ['footer .knopf[type=submit]'], tippen: true,
       text: 'Erst jetzt zählt die Prüfung. Das Programm rechnet den nächsten Termin aus und merkt sich, wer wann gespeichert hat.',
     },
     {
-      titel: 'Vertippt?', dialoge: [<StornoBeispiel art={art} />], ziel: ['.inhalt > p'],
+      titel: 'Vertippt?', dialoge: [<StornoBeispiel />], ziel: ['.inhalt > p'],
       text: `Kein Problem. ${berichtigen ? 'In der Akte kannst du eine Prüfung berichtigen oder stornieren.' : 'Sag jemandem Bescheid, der Prüfungen berichtigen und stornieren darf.'} Gelöscht wird sie nie, das Alte bleibt lesbar.`,
     },
     {
-      titel: 'Warum ein Grund?', dialoge: [<StornoBeispiel art={art} />], ziel: ['.feld:has(input)'],
+      titel: 'Warum ein Grund?', dialoge: [<StornoBeispiel />], ziel: ['.feld:has(input)'],
       text: 'Nach einem Unfall muss die Feuerwehr zeigen, was geprüft und warum etwas geändert wurde. Ein kurzer Satz reicht, zum Beispiel „falsches Gerät gewählt“.',
     },
   ];
@@ -95,12 +89,9 @@ function schritteFuer(app: AppKontext): Schritt[] {
   const { stand, darf } = app;
   const pruefen = darf.irgendwo('pruefungen', 3);
   const leer = stand.artikel.length === 0;
-  const aktiv = stand.artikel.filter(a => a.status !== 'ausgemustert');
+  const aktiv = stand.artikel.filter(a => a.status !== 'ausgemustert' && a.art !== 'schlauch');
   const beispiel = aktiv.find(a => darf('maengel', 2, a)) ?? aktiv[0];
   const melden = beispiel && darf('maengel', 2, beispiel);
-  const geraete = darf.irgendwo('bestand', 1, 'geraet');
-  const schlauch = beispiel?.art === 'schlauch';
-  const gebraucht = darf.irgendwo('pflege', 2, 'schlauch');
 
   const alle: (Schritt | false)[] = [
     ...(pruefen ? pruefBeispiel(app) : []),
@@ -112,24 +103,15 @@ function schritteFuer(app: AppKontext): Schritt[] {
     },
     darf.irgendwo('bestand', 1) && {
       titel: 'Schnell finden', ziel: ['.schnellsuche'], tippen: Boolean(beispiel),
-      text: `So findest du ${geraete ? 'jedes Gerät' : 'jeden Schlauch'}: Namen eintippen oder den Aufkleber scannen, auch mit der Kamera.${beispiel ? ' Tippe auf das Feld, dann siehst du ein Beispiel.' : ''}`,
+      text: `So findest du jedes Gerät: Namen eintippen oder den Aufkleber scannen, auch mit der Kamera.${beispiel ? ' Tippe auf das Feld, dann siehst du ein Beispiel.' : ''}`,
     },
     beispiel && {
       titel: 'Die Akte', dialoge: [<Akte artikelId={beispiel.id} />], tippen: melden, ziel: melden ? ['.akte .knopf:has(.fa-triangle-exclamation)'] : ['.akte dl'],
-      text: `Hier steht alles zu ${schlauch ? 'einem Schlauch' : 'einem Gerät'}.${darf('pruefungen', 3, beispiel) ? ' Mit „Prüfen“ beginnt, was du eben gesehen hast.' : ''}${melden ? ' Ist etwas kaputt? Dann tippe auf „Mangel melden“.' : ''}`,
+      text: `Hier steht alles zu einem Gerät.${darf('pruefungen', 3, beispiel) ? ' Mit „Prüfen“ beginnt, was du eben gesehen hast.' : ''}${melden ? ' Ist etwas kaputt? Dann tippe auf „Mangel melden“.' : ''}`,
     },
     beispiel && melden && {
       titel: 'Mangel melden', dialoge: [<Akte artikelId={beispiel.id} />, <MangelFormular artikel={beispiel} />], ziel: ['.feld:has(textarea)'],
       text: 'Hier schreibst du kurz auf, was kaputt ist. Ein Foto geht auch. Jetzt beim Üben wird nichts gemeldet.',
-    },
-    darf.irgendwo('pflege', 1, 'schlauch') && {
-      titel: 'Schlauchpflege', tippen: true, imMenue: true, ziel: ['.fussleiste a[href="#/pflege"]', '#hauptmenue a[href="#/pflege"]'],
-      text: `${gebraucht ? 'Hier meldest du gebrauchte Schläuche.' : 'Hier siehst du, wo gebrauchte Schläuche gerade sind.'} Tippe darauf.`,
-    },
-    darf.irgendwo('pflege', 1, 'schlauch') && {
-      titel: gebraucht ? 'Schlauch gebraucht?' : 'Der Weg eines Schlauchs', seite: 'pflege', ziel: ['.schritte .karte'],
-      text: gebraucht ? 'Nach Einsatz oder Übung wählst du ihn hier aus. Danach wird er gewaschen, geprüft und getrocknet.'
-        : 'Erst waschen und prüfen, dann trocknen. Danach ist er wieder einsatzbereit.',
     },
     {
       titel: 'Das Menü', ziel: ['.menueknopf'], tippen: true,
@@ -145,11 +127,11 @@ const RAND = 12;
 const LUFT = 5;
 
 /**
- * Zeigt Schritt für Schritt auf die echten Bedienelemente. Seite, Menü und Dialoge stellt sie selbst ein; ein Tippen auf
+ * Zeigt Schritt für Schritt auf die echten Bedienelemente. Seite und Dialoge stellt sie selbst ein; ein Tippen auf
  * das Gezeigte führt nur zum nächsten Schritt. Alles andere ist so lange gesperrt, deshalb kann nichts gespeichert werden.
  */
-export function Einfuehrung({ setzeDialoge, setzeMenue, beenden }: {
-  setzeDialoge: (d: { id: number; inhalt: ReactNode }[]) => void; setzeMenue: (offen: boolean) => void; beenden: () => void;
+export function Einfuehrung({ setzeDialoge, beenden }: {
+  setzeDialoge: (d: { id: number; inhalt: ReactNode }[]) => void; beenden: () => void;
 }) {
   const app = useApp();
   // Bleibt gleich, auch wenn inzwischen jemand anderes etwas ändert.
@@ -170,11 +152,10 @@ export function Einfuehrung({ setzeDialoge, setzeMenue, beenden }: {
     return () => {
       frei();
       setzeDialoge([]);
-      setzeMenue(false);
       // Erst wenn die Dialoge zu sind, vorher lässt sich nichts daneben ansprechen.
       setTimeout(() => document.querySelector<HTMLElement>('.menueknopf')?.focus(), 50);
     };
-  }, [setzeDialoge, setzeMenue]);
+  }, [setzeDialoge]);
 
   useEffect(() => { setzeDialoge((s.dialoge ?? []).map((inhalt, i) => ({ id: i + 1, inhalt }))); }, [s, setzeDialoge]);
 
@@ -189,8 +170,8 @@ export function Einfuehrung({ setzeDialoge, setzeMenue, beenden }: {
 
     // In jedem Bild neu, dann stimmt es auch nach Drehen, Rollen, Aufklappen und Nachladen.
     const lege = () => {
-      if (location.hash.replace(/^#\/?/, '') !== (s.seite ?? '')) location.replace(`#/${s.seite ?? ''}`);
-      setzeMenue(Boolean(s.imMenue) && ![...document.querySelectorAll('.fussleiste')].some(sichtbar));
+      // Alles beginnt auf der Übersicht, die Dialoge liegen darüber.
+      if (location.hash.replace(/^#\/?/, '') !== '') location.replace('#/');
       const dialog = [...document.querySelectorAll('dialog[open]')].at(-1);
       setBehaelter(dialog ?? document.body);
       const ring = ebene.current?.querySelector<HTMLElement>('.ring');
@@ -274,7 +255,7 @@ export function Einfuehrung({ setzeDialoge, setzeMenue, beenden }: {
       abbruch.forEach(t => document.removeEventListener(t, beiAbbruch, true));
       document.removeEventListener('keydown', beiTaste, true);
     };
-  }, [s, setzeMenue]);
+  }, [s]);
 
   return createPortal(
     <div key={nr} ref={ebene} popover="manual" className="einfuehrung">

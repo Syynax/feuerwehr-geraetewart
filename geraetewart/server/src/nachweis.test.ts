@@ -129,10 +129,10 @@ test('Nur wer Prüfbuch und Mängel darin sehen darf, bekommt einen Nachweis', a
   const { kategorien } = (await ruf('Anna', 'GET', '/stand')).daten;
   const kat = (name: string) => ({ umfang: { art: 'kategorie', id: kategorien.find((k: any) => k.name === name).id } });
   const gib = (rolle: string) => ruf('Anna', 'PUT', '/rechte/personen', { schluessel: 'login:ben', name: 'Ben', admin: false, rollenIds: [rollen.find((r: any) => r.name === rolle).id] });
-  await gib('Schlauchwart');
+  await gib('Atemschutzgerätewart');
   assert.equal((await ruf('Ben', 'POST', '/nachweis', { umfang: { art: 'alles' } })).status, 403);
   assert.equal((await ruf('Ben', 'POST', '/nachweis', kat('Motorsäge'))).status, 403);
-  assert.equal((await ruf('Ben', 'POST', '/nachweis', kat('C-Druckschlauch'))).status, 200);
+  assert.equal((await ruf('Ben', 'POST', '/nachweis', kat('Pressluftatmer'))).status, 200);
   assert.equal((await ruf('Ben', 'POST', '/nachweis', { umfang: { art: 'artikel', id: 99999 } })).status, 403);
   assert.equal((await ruf('Ben', 'POST', '/sharepoint/abweichung', { grund: 'x' })).status, 403);
   await gib('Kamerad');

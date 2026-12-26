@@ -27,7 +27,7 @@ export async function baueNachweis(d: Daten, auftrag: Auftrag, erstelltVon: stri
   const pdf = await zeichneNachweis(inhalt, nummer, pruefwert, json);
   const { zahlen: z } = inhalt;
   const felder: [string, string | number][] = [
-    [NUMMER, nummer], ['Umfang', inhalt.umfang], ['Zeitraum', `${auftrag.von ? tagDe(auftrag.von) : 'Von Beginn an'} bis ${tagDe(auftrag.bis)}`], ['Schläuche und Geräte', z.artikel], ['Prüfungen', z.pruefungen],
+    [NUMMER, nummer], ['Umfang', inhalt.umfang], ['Zeitraum', `${auftrag.von ? tagDe(auftrag.von) : 'Von Beginn an'} bis ${tagDe(auftrag.bis)}`], ['Geräte', z.artikel], ['Prüfungen', z.pruefungen],
     ['Storniert', z.storniert], ['Mängel', z.maengel], ['Prüfwert', pruefwert], [DATEI, crypto.createHash('sha256').update(pdf).digest('hex')],
   ];
   return { nummer, pruefwert, pdf, vermerk: vermerk(AKTION, felder.map(([feld, neu]) => ({ feld, alt: null, neu }))) };

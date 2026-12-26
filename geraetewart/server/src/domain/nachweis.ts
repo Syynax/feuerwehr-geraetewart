@@ -28,7 +28,7 @@ export function artikelIm(d: Daten, u: Umfang): Artikel[] {
   return liste;
 }
 
-export interface NachweisFrist { name: string; letzte: string | null; ohneBericht: boolean; naechste: string | null; ueberfaellig: boolean; jeWaesche: boolean }
+export interface NachweisFrist { name: string; letzte: string | null; ohneBericht: boolean; naechste: string | null; ueberfaellig: boolean; ohneFrist: boolean }
 export interface NachweisArtikel {
   name: string; nummer: string; kategorie: string; barcodes: string[]; seriennummer: string; hersteller: string; baujahr: number | null;
   standort: string; status: string; fristen: NachweisFrist[];
@@ -83,7 +83,7 @@ export function stelleZusammen(d: Daten, { umfang, von, bis }: Auftrag, mehr: Pi
       hersteller: a.hersteller, baujahr: a.baujahr, standort: [a.standortId === null ? '' : standorte.get(a.standortId) ?? '', a.fach].filter(Boolean).join(' · '), status: STATUS_TEXT[a.status],
       fristen: a.status === 'ausgemustert' ? [] : a.faelligkeiten.map(f => ({
         name: f.name, letzte: f.letzte, ohneBericht: f.letzte !== null && !mitBericht.has(`${a.id}|${f.pruefartId}|${f.letzte}`),
-        naechste: f.naechste, ueberfaellig: f.dringlichkeit === 'ueberfaellig', jeWaesche: f.intervallMonate === 0 && f.naechste === null,
+        naechste: f.naechste, ueberfaellig: f.dringlichkeit === 'ueberfaellig', ohneFrist: f.intervallMonate === 0 && f.naechste === null,
       })),
       pruefungen: (pruefungen.get(a.id) ?? []).sort((x, y) => x.datum.localeCompare(y.datum) || x.id - y.id).map(p => ({
         id: p.id, datum: p.datum, pruefart: p.pruefart, bestanden: p.bestanden, pruefer: p.pruefer, prueferFirma: p.prueferFirma, druck: p.druck, bemerkung: p.bemerkung,
@@ -104,7 +104,7 @@ export function stelleZusammen(d: Daten, { umfang, von, bis }: Auftrag, mehr: Pi
   const alleM = artikel.flatMap(a => a.maengel);
   return {
     ...mehr, von, bis, rechtesystem: d.rechte.aktiv, befaehigungen: d.rechte.befaehigungen.length > 0, artikel,
-    umfang: umfang.art === 'alles' ? 'Alle Schläuche und Geräte' : umfang.art === 'kategorie' ? `Kategorie ${kategorien.get(umfang.id)!.name}` : `${artikel[0].name} (Nr. ${artikel[0].nummer})`,
+    umfang: umfang.art === 'alles' ? 'Alle Geräte' : umfang.art === 'kategorie' ? `Kategorie ${kategorien.get(umfang.id)!.name}` : `${artikel[0].name} (Nr. ${artikel[0].nummer})`,
     zahlen: {
       artikel: artikel.length, pruefungen: alleP.length, bestanden: gueltig.filter(p => p.bestanden).length, nichtBestanden: gueltig.filter(p => !p.bestanden).length,
       storniert: alleP.length - gueltig.length, berichtigt: alleP.filter(p => p.fassungen.length > 0).length, nachgetragen: alleP.filter(p => p.nachtragGrund).length,

@@ -6,8 +6,8 @@ import { BEREICHE, BEREICH_NAMEN, type Geltung, type Ich, type Rolle, type Stufe
 
 export const OHNE_RECHTE = (): Rechte => ({ aktiv: false, rollen: [], personen: [], ohneRolle: null, befaehigungen: [] });
 
-const st = (bestand: number, ausgabe: number, pruefungen: number, maengel: number, pflege: number, standorte: number, material: number, kalender: number, einstellungen: number): Stufen =>
-  ({ bestand, ausgabe, pruefungen, maengel, pflege, standorte, material, kalender, einstellungen, protokoll: 0 });
+const st = (bestand: number, ausgabe: number, pruefungen: number, maengel: number, standorte: number, material: number, kalender: number, einstellungen: number): Stufen =>
+  ({ bestand, ausgabe, pruefungen, maengel, standorte, material, kalender, einstellungen, protokoll: 0 });
 
 /**
  * Wer in einer Feuerwehr warum an das Programm muss. Endgültig löschen kann nur der Administrator:
@@ -16,16 +16,19 @@ const st = (bestand: number, ausgabe: number, pruefungen: number, maengel: numbe
 export function standardRollen(kategorien: Kategorie[]): Rolle[] {
   const atemschutz = kategorien.filter(k => /atem|luftatmer/i.test(k.name)).map(k => k.id);
   const vorlagen: Omit<Rolle, 'id'>[] = [
-    { name: 'Kamerad', beschreibung: 'Sieht, was wo liegt und ob es einsatzbereit ist, meldet Mängel und gebrauchte Schläuche, bucht Material. Keine Namen aus Ausgabe und Prüfbuch.', fuer: 'alle', stufen: st(1, 0, 1, 2, 2, 1, 2, 1, 0) },
-    { name: 'Gruppenführer', beschreibung: 'Wie Kamerad, sieht außerdem, wer etwas ausgeliehen hat, und reserviert Fahrzeuge.', fuer: 'alle', stufen: st(1, 1, 1, 2, 2, 1, 2, 2, 0) },
-    { name: 'Wehrführung', beschreibung: 'Trägt die Verantwortung: sieht alles samt Prüfbuch und verwaltet den Fahrzeugkalender, ändert aber nichts am Bestand.', fuer: 'alle', stufen: st(1, 1, 2, 2, 1, 1, 1, 3, 0) },
-    { name: 'Prüfer', beschreibung: 'Befähigte Person: trägt Prüfungen ein und behebt Mängel, ändert sonst nichts am Bestand.', fuer: 'alle', stufen: st(1, 0, 3, 3, 1, 1, 0, 0, 0) },
-    { name: 'Schlauchwart', beschreibung: 'Betreut alle Schläuche vom Waschen bis zum Einlagern, sonst nichts. Saugschläuche prüft der Gerätewart.', fuer: 'schlauch', stufen: st(3, 2, 3, 3, 3, 1, 0, 0, 0) },
-    ...(atemschutz.length > 0 ? [{ name: 'Atemschutzgerätewart', beschreibung: 'Betreut nur die Kategorien des Atemschutzes.', fuer: atemschutz, stufen: st(3, 2, 3, 3, 0, 1, 0, 0, 0) }] : []),
-    { name: 'Gerätewart', beschreibung: 'Betreut den ganzen Bestand samt Material, Prüffristen und Benachrichtigungen.', fuer: 'alle', stufen: st(3, 2, 4, 3, 3, 2, 3, 2, 1) },
+    { name: 'Kamerad', beschreibung: 'Sieht, was wo liegt und ob es einsatzbereit ist, meldet Mängel und bucht Material. Keine Namen aus Ausgabe und Prüfbuch.', fuer: 'alle', stufen: st(1, 0, 1, 2, 1, 2, 1, 0) },
+    { name: 'Gruppenführer', beschreibung: 'Wie Kamerad, sieht außerdem, wer etwas ausgeliehen hat, und reserviert Fahrzeuge.', fuer: 'alle', stufen: st(1, 1, 1, 2, 1, 2, 2, 0) },
+    { name: 'Wehrführung', beschreibung: 'Trägt die Verantwortung: sieht alles samt Prüfbuch und verwaltet den Fahrzeugkalender, ändert aber nichts am Bestand.', fuer: 'alle', stufen: st(1, 1, 2, 2, 1, 1, 3, 0) },
+    { name: 'Prüfer', beschreibung: 'Befähigte Person: trägt Prüfungen ein und behebt Mängel, ändert sonst nichts am Bestand.', fuer: 'alle', stufen: st(1, 0, 3, 3, 1, 0, 0, 0) },
+    ...(atemschutz.length > 0 ? [{ name: 'Atemschutzgerätewart', beschreibung: 'Betreut nur die Kategorien des Atemschutzes.', fuer: atemschutz, stufen: st(3, 2, 3, 3, 1, 0, 0, 0) }] : []),
+    { name: 'Gerätewart', beschreibung: 'Betreut den ganzen Bestand samt Material, Prüffristen und Benachrichtigungen.', fuer: 'alle', stufen: st(3, 2, 4, 3, 2, 3, 2, 1) },
   ];
   return vorlagen.map((v, i) => ({ id: i + 1, ...v }));
 }
+
+/** Mitgelieferte Beschreibung bis Version 1.20.0, die noch von der Schlauchpflege spricht. */
+const ohnePflege = (beschreibung: string): string =>
+  beschreibung.replace('meldet Mängel und gebrauchte Schläuche, bucht Material.', 'meldet Mängel und bucht Material.');
 
 function rolleFelder(eingabe: unknown, kategorien: Kategorie[]): Omit<Rolle, 'id'> {
   const roh = objekt(eingabe, 'Rolle');
@@ -36,7 +39,7 @@ function rolleFelder(eingabe: unknown, kategorien: Kategorie[]): Omit<Rolle, 'id
   // Prüfen oder Melden geht nicht, ohne den Artikel zu sehen.
   if (BEREICH_NAMEN.some(b => BEREICHE[b].jeArtikel && stufen[b] > 0)) stufen.bestand = Math.max(1, stufen.bestand);
   return {
-    name: text(roh.name, 'Name', { pflicht: true, max: 60 }), beschreibung: text(roh.beschreibung, 'Beschreibung', { max: 300 }),
+    name: text(roh.name, 'Name', { pflicht: true, max: 60 }), beschreibung: ohnePflege(text(roh.beschreibung, 'Beschreibung', { max: 300 })),
     fuer: geltung(roh.fuer, kategorien, 'die Rolle'), stufen,
   };
 }

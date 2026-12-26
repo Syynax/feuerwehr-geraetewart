@@ -1,7 +1,7 @@
-import type { ArtikelArt, Daten } from './typen';
+import type { Daten } from './typen';
 import {
-  behebeMangel, bucheMaterial, gebeAus, legeArtikelAn, legeSerieAn, meldeMangel, pruefe, reserviere, schlauchpflege,
-  prueftGeraetewart, speichereMaterial, speichereStandort, uebernimmGrundlage,
+  behebeMangel, bucheMaterial, gebeAus, legeArtikelAn, meldeMangel, pruefe, reserviere,
+  speichereMaterial, speichereStandort, uebernimmGrundlage,
 } from './domain/bestand';
 import { heute, plusTage } from './domain/fristen';
 import { AUFBEWAHRUNG } from './domain/aufbewahrung';
@@ -13,36 +13,32 @@ import { OHNE_RECHTE } from './domain/rollen';
  * aktuelle Fassung, die Herstellerangaben und die Regeln des Landes. Jede Wehr
  * kann sie unter "Einstellungen" anpassen.
  *
- * Abstand 0 heisst "ohne feste Frist" – bei Druckschläuchen gehört die Prüfung
- * zu jeder Wäsche.
+ * Schläuche fehlen, die laufen über ein anderes Programm. Nur Saugschläuche prüft der Gerätewart.
  */
 type Pruefvorlage = [name: string, monate: number, checkliste?: string[]];
-const VORLAGEN: [name: string, art: ArtikelArt, praefix: string, maxAlter: number | null, pruefungen: Pruefvorlage[]][] = [
-  ['B-Druckschlauch', 'schlauch', 'B', null, [['Druckprüfung', 0]]],
-  ['C-Druckschlauch', 'schlauch', 'C', null, [['Druckprüfung', 0]]],
-  ['D-Druckschlauch', 'schlauch', 'D', null, [['Druckprüfung', 0]]],
-  ['A-Saugschlauch', 'schlauch', 'A', null, [['Sicht-, Druck- und Saugprüfung', 12]]],
-  ['Strahlrohr / Armatur', 'geraet', 'ARM', null, [['Sicht- und Funktionsprüfung', 12]]],
-  ['Tragbare Leiter', 'geraet', 'LEI', null, [['Sicht-, Funktions- und Belastungsprüfung', 12, [
+const VORLAGEN: [name: string, praefix: string, maxAlter: number | null, pruefungen: Pruefvorlage[]][] = [
+  ['A-Saugschlauch', 'A', null, [['Sicht-, Druck- und Saugprüfung', 12]]],
+  ['Strahlrohr / Armatur', 'ARM', null, [['Sicht- und Funktionsprüfung', 12]]],
+  ['Tragbare Leiter', 'LEI', null, [['Sicht-, Funktions- und Belastungsprüfung', 12, [
     'Holme und Sprossen ohne Risse, Verformung oder Splitter', 'Beschläge, Bolzen und Verriegelungen fest und gängig',
     'Seile und Rollen in Ordnung', 'Belastungsprobe ohne bleibende Verformung', 'Kennzeichnung lesbar',
   ]]]],
-  ['Feuerwehrleine', 'geraet', 'FL', 20, [['Sicht- und Belastungsprüfung', 12]]],
-  ['Haltegurt', 'geraet', 'HG', null, [['Sichtprüfung', 12]]],
-  ['Pressluftatmer', 'geraet', 'PA', null, [['Sicht-, Dicht- und Funktionsprüfung', 6]]],
-  ['Atemschutzmaske', 'geraet', 'MA', null, [['Sicht-, Dicht- und Funktionsprüfung', 6]]],
-  ['Hydraulisches Rettungsgerät', 'geraet', 'HYD', null, [['Sicht- und Funktionsprüfung', 12], ['Funktions- und Belastungsprüfung', 36]]],
-  ['Hebekissen', 'geraet', 'HK', null, [['Sicht- und Funktionsprüfung', 12], ['Prüfung alle 5 Jahre', 60]]],
-  ['Motorsäge', 'geraet', 'MS', null, [['Sicht- und Funktionsprüfung', 12, [
+  ['Feuerwehrleine', 'FL', 20, [['Sicht- und Belastungsprüfung', 12]]],
+  ['Haltegurt', 'HG', null, [['Sichtprüfung', 12]]],
+  ['Pressluftatmer', 'PA', null, [['Sicht-, Dicht- und Funktionsprüfung', 6]]],
+  ['Atemschutzmaske', 'MA', null, [['Sicht-, Dicht- und Funktionsprüfung', 6]]],
+  ['Hydraulisches Rettungsgerät', 'HYD', null, [['Sicht- und Funktionsprüfung', 12], ['Funktions- und Belastungsprüfung', 36]]],
+  ['Hebekissen', 'HK', null, [['Sicht- und Funktionsprüfung', 12], ['Prüfung alle 5 Jahre', 60]]],
+  ['Motorsäge', 'MS', null, [['Sicht- und Funktionsprüfung', 12, [
     'Kettenbremse löst aus und lässt sich lösen', 'Kette scharf, richtig gespannt, Kettenfang vorhanden',
     'Gehäuse, Griffe und Dämpfer unbeschädigt', 'Gashebelsperre und Stopp-Schalter funktionieren', 'Probelauf in Ordnung',
   ]]]],
-  ['Tragkraftspritze / Pumpe', 'geraet', 'TS', null, [['Sicht- und Funktionsprüfung', 12]]],
-  ['Stromerzeuger / Elektrogerät', 'geraet', 'EL', null, [['Elektrische Prüfung', 12]]],
-  ['Feuerlöscher', 'geraet', 'FLO', null, [['Wartung', 24]]],
-  ['Funkgerät', 'geraet', 'FUG', null, []],
-  ['Fahrzeug', 'geraet', 'FZ', null, [['Hauptuntersuchung', 12], ['UVV-Prüfung', 12]]],
-  ['Sonstiges', 'geraet', 'G', null, []],
+  ['Tragkraftspritze / Pumpe', 'TS', null, [['Sicht- und Funktionsprüfung', 12]]],
+  ['Stromerzeuger / Elektrogerät', 'EL', null, [['Elektrische Prüfung', 12]]],
+  ['Feuerlöscher', 'FLO', null, [['Wartung', 24]]],
+  ['Funkgerät', 'FUG', null, []],
+  ['Fahrzeug', 'FZ', null, [['Hauptuntersuchung', 12], ['UVV-Prüfung', 12]]],
+  ['Sonstiges', 'G', null, []],
 ];
 
 export function leererBestand(): Daten {
@@ -50,13 +46,13 @@ export function leererBestand(): Daten {
     version: 1, naechsteId: 1, kategorien: [], standorte: [], artikel: [], pruefungen: [], maengel: [],
     material: [], reservierungen: [], verlauf: [], gruppen: [], benachrichtigungen: [], nummernZeigen: false, ausgabeZeigen: true, rechte: OHNE_RECHTE(), aufbewahrung: AUFBEWAHRUNG(),
   };
-  for (const [name, art, praefix, maxAlterJahre, pruefungen] of VORLAGEN) {
+  for (const [name, praefix, maxAlterJahre, pruefungen] of VORLAGEN) {
     d.kategorien.push({
-      id: d.naechsteId++, name, art, praefix, maxAlterJahre, pruefungGeraetewart: prueftGeraetewart(name, art),
+      id: d.naechsteId++, name, art: 'geraet', praefix, maxAlterJahre, pruefungGeraetewart: false,
       pruefarten: pruefungen.map(([n, intervallMonate, checkliste = []]) => ({ id: d.naechsteId++, name: n, intervallMonate, checkliste, grundlage: uebernimmGrundlage(n) })),
     });
   }
-  d.standorte.push({ id: d.naechsteId++, name: 'Schlauchlager', art: 'lager', info: '', kennzeichen: '' });
+  d.standorte.push({ id: d.naechsteId++, name: 'Gerätelager', art: 'lager', info: '', kennzeichen: '' });
   return d;
 }
 
@@ -75,24 +71,13 @@ export function beispielBestand(): Daten {
   const mtw = speichereStandort(d, null, { name: 'MTW', art: 'fahrzeug', info: 'Florian Musterdorf 14/1', kennzeichen: 'MU-FW 141' }).id;
   const werkstatt = speichereStandort(d, null, { name: 'Gerätewerkstatt', art: 'lager' }).id;
 
-  const serie = (name: string, von: number, anzahl: number, laenge: number, standortId: number, fach: string, baujahr: number) =>
-    legeSerieAn(d, {
-      kategorieId: kat(name).id, praefix: kat(name).praefix, von, anzahl, laenge, standortId, fach, baujahr, hersteller: 'Muster Schlauch',
-    }, wer).map(a => a.id);
-  serie('B-Druckschlauch', 1, 8, 20, hlf, 'G4', 2019);
-  serie('B-Druckschlauch', 9, 6, 20, lf, 'G4', 2016);
-  const c1 = serie('C-Druckschlauch', 1, 12, 15, hlf, 'G2', 2021);
-  const c2 = serie('C-Druckschlauch', 13, 8, 15, lf, 'G2', 2018);
-  serie('C-Druckschlauch', 21, 6, 15, lager, 'Regal 1', 2023);
-  serie('D-Druckschlauch', 1, 4, 5, lf, 'G2', 2020);
-
-  schlauchpflege(d, { schritt: 'schmutzig', ids: [...c1.slice(0, 5), ...c2.slice(0, 4)] }, wer);
-  schlauchpflege(d, { schritt: 'gewaschen', ids: c2.slice(0, 4), durchgefallen: [c2[3]], datum: vor(1), druck: 12, pruefer: 'M. Muster' }, wer);
-
   const geraet = (name: string, nummer: string, bezeichnung: string, standortId: number, fach: string, tage: number[], mehr = {}) =>
     legeArtikelAn(d, { kategorieId: kat(name).id, nummer, bezeichnung, standortId, fach, startPruefungen: start(name, ...tage), ...mehr }, wer).id;
   geraet('A-Saugschlauch', 'A-001', 'A-Saugschlauch', lf, 'Dach', [200], { laenge: 1.6 });
   geraet('A-Saugschlauch', 'A-002', 'A-Saugschlauch', lf, 'Dach', [390], { laenge: 1.6 });
+  for (let i = 1; i <= 6; i++) geraet('Strahlrohr / Armatur', `ARM-00${i}`, 'Hohlstrahlrohr C', i <= 4 ? hlf : lf, 'G2', [i === 6 ? 380 : 150]);
+  geraet('Strahlrohr / Armatur', 'ARM-007', 'Verteiler B-CBC', hlf, 'G4', [150]);
+  geraet('Strahlrohr / Armatur', 'ARM-008', 'Verteiler B-CBC', lf, 'G4', [150]);
   geraet('Tragbare Leiter', 'LEI-001', 'Steckleiter 4-teilig', hlf, 'Dach', [352]);
   geraet('Tragbare Leiter', 'LEI-002', 'Schiebleiter 3-teilig', hlf, 'Dach', [120]);
   geraet('Hydraulisches Rettungsgerät', 'HYD-001', 'Hydraulikaggregat', hlf, 'G1', [100, 800]);
@@ -102,12 +87,12 @@ export function beispielBestand(): Daten {
   const saege = geraet('Motorsäge', 'MS-001', 'Motorsäge 50 cm', lf, 'G5', [60]);
   geraet('Stromerzeuger / Elektrogerät', 'EL-001', 'Stromerzeuger 13 kVA', hlf, 'G3', [340]);
   geraet('Stromerzeuger / Elektrogerät', 'EL-002', 'Tauchpumpe TP 4/1', lf, 'G5', [30]);
-  for (let i = 1; i <= 4; i++) geraet('Pressluftatmer', `PA-00${i}`, 'Pressluftatmer', hlf, 'Mannschaftsraum', [i === 4 ? 190 : 90]);
+  const geraete = [1, 2, 3, 4].map(i => geraet('Pressluftatmer', `PA-00${i}`, 'Pressluftatmer', hlf, 'Mannschaftsraum', [i === 4 ? 190 : 90]));
   geraet('Feuerwehrleine', 'FL-001', 'Feuerwehrleine 30 m', hlf, 'Mannschaftsraum', [160], { baujahr: new Date().getFullYear() - 8 });
   geraet('Feuerwehrleine', 'FL-002', 'Feuerwehrleine 30 m', lf, 'Mannschaftsraum', [160], { baujahr: new Date().getFullYear() - 21 });
   geraet('Feuerlöscher', 'FLO-001', 'Pulverlöscher 6 kg', mtw, '', [400]);
   geraet('Fahrzeug', 'FZ-001', 'HLF 20', hlf, '', [345, 200]);
-  geraet('Sonstiges', 'G-001', 'Schlauchwaschanlage', werkstatt, '', []);
+  geraet('Sonstiges', 'G-001', 'Werkbank', werkstatt, '', []);
 
   meldeMangel(d, { artikelId: spreizer, beschreibung: 'Spitze links verbogen, Ersatzteil bestellt', gemeldetVon: 'A. Beispiel' }, wer);
   const m = meldeMangel(d, { artikelId: saege, beschreibung: 'Kette stumpf', gemeldetVon: 'A. Beispiel' }, wer);
@@ -116,6 +101,9 @@ export function beispielBestand(): Daten {
     auftraege: kat('Motorsäge').pruefarten.map(p => ({ artikelId: saege, pruefartId: p.id })), datum: vor(2), bestanden: true, pruefer: 'M. Muster',
     checklisten: Object.fromEntries(kat('Motorsäge').pruefarten.map(p => [p.id, p.checkliste.map(() => true)])),
   }, wer);
+
+  const atemschutz = kat('Pressluftatmer').pruefarten[0].id;
+  pruefe(d, { auftraege: geraete.slice(0, 3).map(artikelId => ({ artikelId, pruefartId: atemschutz })), datum: vor(5), bestanden: true, pruefer: 'M. Muster' }, wer);
 
   const funk = geraet('Funkgerät', 'FUG-001', 'Handfunkgerät HRT', mtw, '', []);
   geraet('Funkgerät', 'FUG-002', 'Handfunkgerät HRT', mtw, '', []);

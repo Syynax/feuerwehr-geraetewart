@@ -5,9 +5,8 @@
 1. Add-on starten und **In Seitenleiste anzeigen** einschalten.
 2. Unter **Fahrzeuge & Lager** die Fahrzeuge und Lagerräume anlegen.
 3. Unter **Einstellungen** die Prüffristen durchsehen (siehe unten).
-4. **Schläuche anlegen** – mit „Gleich mehrere“ entstehen z. B. C-001 bis C-040 auf einmal.
-5. **Geräte anlegen** und das Datum der letzten Prüfung von der Prüfkarte übernehmen.
-6. In den Listen auswählen, **Etiketten** drucken und aufkleben.
+4. **Geräte anlegen** und das Datum der letzten Prüfung von der Prüfkarte übernehmen. Mit „Gleich mehrere“ geht das auf einmal.
+5. In den Listen auswählen, **Etiketten** drucken und aufkleben.
 
 Zum Ausprobieren gibt es auf der leeren Startseite **Beispieldaten laden**.
 
@@ -47,23 +46,24 @@ bestandenen Prüfung. Ändern darf das, wer auch das Gerät ändern darf; es ste
 - **Geprüft von** ist, wer geprüft hat: eine Person aus der Liste oder ein getippter Name. Für Externe „Externe Firma hat geprüft“
   ankreuzen. Wer es eingetragen hat und wann, setzt das Programm selbst.
 - **Nachgetragen**: Liegt das Prüfdatum mehr als 14 Tage zurück, ist ein Grund nötig, zum Beispiel „von Papier übertragen“.
-- **Prüfdruck**: Heißt eine Prüfung bei Schläuchen etwas mit „Druck“, ist er bei bestandener Prüfung Pflicht.
+- **Prüfdruck**: Heißt eine Prüfung bei Saugschläuchen etwas mit „Druck“, ist er bei bestandener Prüfung Pflicht.
 - **Geprüft nach**: Steht je Prüfung unter **Einstellungen → Kategorien** und kommt in jeden neuen Eintrag. Bei den mitgelieferten
   Prüfungen, die sich daran orientieren, ist „DGUV Grundsatz 305-002“ vorbelegt. Bitte abgleichen.
 - **Vertippt?** Datum, Prüfer, Druck und Bemerkung lassen sich in der Akte berichtigen, mit Grund. Die alte Fassung bleibt lesbar.
   Stimmt das Ergebnis oder das Gerät nicht, die Prüfung **stornieren**: Sie bleibt durchgestrichen stehen, zählt aber nicht mehr, und
-  der Mangel daraus schließt sich mit. Gelöscht wird eine Prüfung nie. Beides darf, wer das Recht „berichtigen und stornieren“ hat.
+  der Mangel daraus schließt sich mit. Steht derselbe Tag auch unter „Zuletzt geprüft“, bietet das Programm an, ihn dort mit zu
+  entfernen. Sonst gilt das Gerät weiter als geprüft. Gelöscht wird eine Prüfung nie. Beides darf, wer das Recht „berichtigen und stornieren“ hat.
 - An einen **Mangel** passen bis zu fünf Bilder: beim Melden **Foto aufnehmen** oder **Bild auswählen**, später über die Akte
   oder unter „Mängel“. Sie werden vor dem Hochladen verkleinert, der Aufnahmeort fällt dabei weg.
 - Der Abstand reicht von vierteljährlich bis alle 10 Jahre, andere Werte gehen über „anderer Abstand“.
-- „Ohne feste Frist“ erzeugt keinen Termin. Bei Druckschläuchen gehört die Prüfung so zu jeder Wäsche.
+- „Ohne feste Frist“ erzeugt keinen Termin.
 - Mit einem **Höchstalter** erscheint die Ausmusterung zum Ende des entsprechenden Jahres als Termin.
   Ein eigenes Datum beim Gerät („Auszumustern am“) geht vor.
 - Haupt- und UVV-Untersuchung: das Fahrzeug zusätzlich als Gerät der Kategorie „Fahrzeug“ anlegen.
 
 ## Ausgeben
 
-**Ausgeben** hält fest, wer ein Gerät oder einen Schlauch gerade hat, auf Wunsch mit Rückgabedatum. Der Platz bleibt eingetragen,
+**Ausgeben** hält fest, wer ein Gerät gerade hat, auf Wunsch mit Rückgabedatum. Der Platz bleibt eingetragen,
 dorthin kommt es mit **Zurücknehmen** wieder. Wechselt etwas seinen festen Platz, ist **Umlagern** richtig.
 
 Wer nichts verleiht, blendet die Funktion unter **Einstellungen → Ausgeben an Personen** aus. Was dann noch ausgegeben ist, bleibt
@@ -81,16 +81,19 @@ Die Datei hat dasselbe Format wie eine Sicherung. Vor dem Übernehmen zeigt eine
 
 **Sicherung einspielen** ersetzt dagegen den ganzen Bestand.
 
-## Schlauchpflege
+## Schläuche
 
-| Schritt | Was passiert |
-| --- | --- |
-| 1 Gebraucht | Schläuche auswählen oder scannen → „Schmutzig“ |
-| 2 Waschen & prüfen | Druckprüfung wird eingetragen → „Trocknet“, undichte → „Defekt“ |
-| 3 Trocknen | Einlagern am alten oder neuen Platz → „Einsatzbereit“ |
+Schläuche verwaltet dieses Programm **nicht**, dafür ist ein anderes gedacht. Auch deren Druckprüfungen müssen dort nachweisbar sein.
+Nur **A-Saugschläuche** bleiben hier, als Gerät mit eigener Kategorie, weil sie der Gerätewart prüft.
 
-Bekommt ein Schlauch unterwegs einen Mangel, geht es nach dem Beheben dort weiter, wo er war. Nach einer nicht bestandenen
-Druckprüfung kommt er immer zurück zu Schritt 2.
+Beim Umstieg auf 1.21.0:
+
+- Saugschläuche werden von selbst zu Geräten. Prüfungen, Fristen und Länge bleiben. Erkannt werden sie am Namen der Kategorie oder an
+  „Prüft der Gerätewart“.
+- Die Rolle Schlauchwart entfällt, ebenso eigene Rollen, die nur für Schläuche galten. Wer keine andere hat, gilt danach als „ohne Rolle“.
+- Alle übrigen Schläuche bleiben erst einmal stehen. Ein Administrator sieht auf der Übersicht einen Hinweis und kann sie dort auf einmal
+  **entfernen**: Ohne Prüfung, Mangel oder Ausgabe werden sie gelöscht, alle anderen ausgemustert. Deren Nachweise bleiben.
+- War ein Saugschlauch gerade „Schmutzig“ oder „Trocknet“, steht auch das auf der Übersicht. Dort meldet man ihn einmal einsatzbereit.
 
 ## Scannen
 
@@ -103,23 +106,23 @@ Druckprüfung kommt er immer zurück zu Schritt 2.
   und Schärfe, Licht und eine andere Kamera. Hilft das nicht: **Foto machen** nimmt die Kamera-App des Handys.
   Browser geben das Live-Bild nur über **https** frei; über `http://homeassistant.local:8123` geht nur „Foto machen“.
   Die Home-Assistant-App muss die Kameraberechtigung haben.
-- Mit dem Code vom Aufkleber findet man das Gerät danach überall: in der Suche, bei der Schlauchpflege, mit Scanner und Kamera.
+- Mit dem Code vom Aufkleber findet man das Gerät danach überall: in der Suche, mit Scanner und Kamera.
 
 ### Nummern ein- und ausblenden
 
-Die Nummern der Geräte und Schläuche (z. B. C-001) sind ausgeblendet. Unter **Einstellungen → Nummern der Geräte und Schläuche**
+Die Nummern der Geräte (z. B. PA-001) sind ausgeblendet. Unter **Einstellungen → Nummern der Geräte**
 lassen sie sich für alle einblenden. Gespeichert bleiben sie immer, neue vergibt das Programm selbst, und alte Etiketten
 mit Nummer lassen sich weiter scannen.
 
-Heißen mehrere gleich, etwa alle C-Schläuche, steht bei ausgeblendeten Nummern der Barcode hinter dem Namen. **Ohne Barcode sind
+Heißen mehrere gleich, etwa alle Pressluftatmer, steht bei ausgeblendeten Nummern der Barcode hinter dem Namen. **Ohne Barcode sind
 sie in Listen nicht zu unterscheiden** – dann zuerst anlernen oder die Nummern einblenden.
 
 ### Eigene Barcode-Aufkleber anlernen
 
-Unter **Barcodes anlernen** bekommen Geräte und Schläuche ihre vorhandenen Aufkleber zugeordnet. Zwei Wege:
+Unter **Barcodes anlernen** bekommen Geräte ihre vorhandenen Aufkleber zugeordnet. Zwei Wege:
 
 - **Aufkleber zuerst:** Aufkleber scannen, dann das Gerät in der Liste antippen. Gibt es das Gerät noch nicht, mit
-  **Neues Gerät** oder **Neuer Schlauch** gleich anlegen.
+  **Neues Gerät** gleich anlegen.
 - **Der Reihe nach:** Standort wählen, erstes Gerät antippen, Aufkleber scannen. Danach ist sofort das nächste Gerät der Liste
   dran. **Vor jedem Scan prüfen, welches Gerät angezeigt wird.** Fehlt eines, auf **Überspringen** tippen.
 
@@ -176,11 +179,10 @@ Nach dem Update ist das Rechtesystem **aus**, es ändert sich also zunächst nic
 
 | Rolle | Wofür |
 | --- | --- |
-| Kamerad | Sieht, was wo liegt und ob es einsatzbereit ist. Meldet Mängel und gebrauchte Schläuche, bucht Material. Keine Namen aus Ausgabe und Prüfbuch |
+| Kamerad | Sieht, was wo liegt und ob es einsatzbereit ist. Meldet Mängel und bucht Material. Keine Namen aus Ausgabe und Prüfbuch |
 | Gruppenführer | Wie Kamerad, sieht außerdem, wer etwas ausgeliehen hat, und reserviert Fahrzeuge |
 | Wehrführung | Sieht alles samt Prüfbuch, meldet Mängel und verwaltet den Fahrzeugkalender. Ändert nichts am Bestand |
 | Prüfer | Trägt Prüfungen ein und behebt Mängel |
-| Schlauchwart | Alles rund um Schläuche, sieht keine Geräte. A-Saugschläuche prüft der Gerätewart |
 | Atemschutzgerätewart | Nur die Kategorien des Atemschutzes |
 | Gerätewart | Ganzer Bestand, Material, Prüffristen und Benachrichtigungen |
 | Administrator | Darf alles. Nur er kann falsch Angelegtes löschen, Bilder endgültig entfernen, importieren, Sicherungen einspielen und Rechte vergeben |
@@ -188,9 +190,6 @@ Nach dem Update ist das Rechtesystem **aus**, es ändert sich also zunächst nic
 Rollen lassen sich ändern, löschen und selbst anlegen, auch nur für bestimmte Kategorien. Bei mehreren Rollen gilt alles, was
 eine davon erlaubt.
 
-- **Prüft der Gerätewart, nicht der Schlauchwart** steht bei jeder Schlauchkategorie unter „Kategorien und Prüffristen“ und ist für
-  Saugschläuche eingeschaltet. Rollen, die nur für Schläuche gelten, sehen dann die Fristen, dürfen aber weder prüfen noch die
-  Fristen ändern. Rollen für „Alle Schläuche und Geräte“ oder für genau diese Kategorie prüfen wie bisher.
 - Was jemand nicht sehen darf, schickt das Programm **gar nicht erst an den Browser**. Jede Änderung wird zusätzlich geprüft.
 - Der **Verlauf** in der Akte nennt alles im Klartext. Ihn sieht nur, wer auch Ausgabe, Prüfbuch und Mängel sehen darf.
 - **Ausgesperrt?** Administratoren von Home Assistant dürfen immer alles, wenn sie das Programm über die Seitenleiste öffnen.
@@ -219,7 +218,6 @@ neues Handy, Home Assistant einmal neu starten. Der Name der Person erscheint, w
 - `sensor.geraetewart_pruefungen_ueberfaellig`
 - `sensor.geraetewart_pruefungen_bald_faellig`
 - `sensor.geraetewart_offene_maengel`
-- `sensor.geraetewart_schlaeuche_in_pflege`
 - `sensor.geraetewart_material_nachbestellen`
 - `sensor.geraetewart_rueckgabe_ueberfaellig`
 
@@ -258,7 +256,7 @@ Es liegt unter `/data/protokoll`, eine Datei je Jahr. Nach einer Neuinstallation
 
 ## Wer hat geprüft?
 
-- **Befähigung**: Unter **Personen & Rechte** trägt ein Administrator ein, wer welche Schläuche und Geräte prüfen darf: Qualifikation,
+- **Befähigung**: Unter **Personen & Rechte** trägt ein Administrator ein, wer welche Geräte prüfen darf: Qualifikation,
   gültig ab und bis, beauftragt durch. Die Urkunde bleibt in der Personalakte, das Programm merkt sich nur, dass sie vorliegt. Fehlt eine
   gültige Befähigung, warnt es beim Prüfen und vermerkt das. Speichern geht trotzdem. An jeder Prüfung bleibt der Stand vom Prüftag.
   Solange für niemanden etwas eingetragen ist, warnt es nicht.

@@ -92,7 +92,7 @@ export function Rechte() {
 }
 
 function geltungText(fuer: Geltung, kategorien: { id: number; name: string }[]): string {
-  if (!Array.isArray(fuer)) return { alle: 'alle Schläuche und Geräte', schlauch: 'nur Schläuche', geraet: 'nur Geräte' }[fuer];
+  if (!Array.isArray(fuer)) return { alle: 'alle Geräte', schlauch: 'nichts mehr (Schläuche)', geraet: 'alle Geräte' }[fuer];
   return kategorien.filter(k => fuer.includes(k.id)).map(k => k.name).join(', ') || 'nichts (Kategorie gelöscht)';
 }
 
@@ -139,7 +139,7 @@ function GeltungWahl({ fuer, setze }: { fuer: Geltung; setze: (f: Geltung) => vo
   const { stand } = useApp();
   return <>
     <Wahl label="Gilt für" wert={Array.isArray(fuer) ? 'auswahl' : fuer} setze={w => setze(w === 'auswahl' ? [] : w as Geltung)}
-      optionen={[['alle', 'Alle Schläuche und Geräte'], ['schlauch', 'Nur Schläuche'], ['geraet', 'Nur Geräte'], ['auswahl', 'Nur bestimmte Kategorien …']]} />
+      optionen={[[fuer === 'geraet' ? 'geraet' : 'alle', 'Alle Geräte'], ['auswahl', 'Nur bestimmte Kategorien …']]} />
     {Array.isArray(fuer) && <div className="kasten ganz">{stand.kategorien.map(k => <Haken key={k.id} label={k.name} wert={fuer.includes(k.id)}
       setze={an => setze(an ? [...fuer, k.id] : fuer.filter(i => i !== k.id))} />)}</div>}
   </>;
@@ -209,7 +209,7 @@ function RolleFormular({ alt, speichere }: { alt?: Rolle; speichere: Speichern }
     }}>
       <Feld label="Name" required autoFocus={!alt} maxLength={60} wert={name} setze={setName} placeholder="z. B. Jugendwart" />
       <Textfeld label="Wozu?" rows={3} maxLength={300} wert={beschreibung} setze={setBeschreibung} />
-      <h3>Bei Schläuchen und Geräten</h3>
+      <h3>Bei Geräten</h3>
       <GeltungWahl fuer={fuer} setze={setFuer} />
       <div className="felder weit">{BEREICH_NAMEN.filter(b => BEREICHE[b].jeArtikel).map(wahl)}</div>
       <h3>Alles andere</h3>

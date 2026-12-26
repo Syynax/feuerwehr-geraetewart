@@ -8,7 +8,7 @@ import { Druck } from '../druck';
 import { artikelName, datumDe, ladeCsv, nachDringlichkeit, ort, passt, termine, zahlDe, zeitDe, type Termin } from '../hilfen';
 import { useApp } from '../kontext';
 import type { Pruefung } from '../typen';
-import { Frist, Knopf, Leer, Schalter, Seite, TabellenKennung, WahlFeld, nummerKlasse, useAuswahl } from '../ui';
+import { Frist, Knopf, Leer, Schalter, Seite, TabellenKennung, WahlFeld, useAuswahl } from '../ui';
 
 type Ansicht = 'ueberfaellig' | 'bald' | 'alle' | 'buch';
 
@@ -72,7 +72,7 @@ function Fristen({ ansicht }: { ansicht: 'ueberfaellig' | 'bald' | 'alle' }) {
                   <button type="button" className="textknopf">{t.artikel.bezeichnung}</button> <TabellenKennung a={t.artikel} />
                   <small className="nur-schmal">{t.name} · {ort(stand, t.artikel)}</small>
                 </td>
-                {stand.nummernZeigen && <td className={`nur-breit ${nummerKlasse(t.artikel)}`}>{t.artikel.nummer}</td>}
+                {stand.nummernZeigen && <td className="nur-breit nr">{t.artikel.nummer}</td>}
                 <td className="nur-breit">{t.name}</td>
                 <td className="nur-breit">{ort(stand, t.artikel)}</td>
                 <td className="aktion rechts" onClick={e => e.stopPropagation()}>
@@ -122,7 +122,7 @@ function Pruefbuch() {
                 <strong>{a.bezeichnung}</strong> <TabellenKennung a={a} />
                 <small className="nur-schmal">{[datumDe(p.datum), p.pruefart, prueferText(p), p.druck !== null && `${zahlDe(p.druck)} bar`, bemerkung(p)].filter(Boolean).join(' · ')}</small>
               </td>
-              {stand.nummernZeigen && <td className={`nur-breit ${nummerKlasse(a)}`}>{a.nummer}</td>}<td className="nur-breit">{p.pruefart}</td>
+              {stand.nummernZeigen && <td className="nur-breit nr">{a.nummer}</td>}<td className="nur-breit">{p.pruefart}</td>
               <td className="aktion">{p.storniert ? <span className="marke grau">Storniert</span> : <span className={`marke ${p.bestanden ? 'gruen' : 'rot'}`}>{p.bestanden ? 'Bestanden' : 'Durchgefallen'}</span>}</td>
               <td className="nur-breit">{prueferText(p)}</td><td className="nur-breit">{p.druck === null ? '' : `${zahlDe(p.druck)} bar`}</td><td className="nur-breit">{bemerkung(p)}</td>
             </tr>

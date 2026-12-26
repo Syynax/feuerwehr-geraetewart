@@ -102,8 +102,16 @@ test('Jeder Endpunkt, der etwas ändert, hinterlässt einen Eintrag mit Konto un
   await neue();
   await tu('PUT', '/pruefungen/:id', { id: p }, { datum: '2026-02-02', pruefer: 'Kim', grund: 'Datum' }, 'Prüfung', e => assert.deepEqual(feld(e, 'Prüfung', 'Datum'), { feld: 'Datum', alt: '2026-02-01', neu: '2026-02-02' }));
   await tu('POST', '/pruefungen/:id/stornieren', { id: p }, { grund: 'Falsches Gerät' }, 'Prüfung', e => assert.equal(e[0].inhalt!.grund, 'Falsches Gerät'));
-  const schlauch = s.artikel.find(a => a.art === 'schlauch' && a.status === 'einsatzbereit' && !a.ausgabe)!.id;
-  await tu('POST', '/schlauchpflege', {}, { schritt: 'schmutzig', ids: [schlauch] }, 'Artikel');
+  const schlauch = s.artikel.find(a => a.bezeichnung === 'A-Saugschlauch' && a.status === 'einsatzbereit' && !a.ausgabe)!.id;
+  await sp.aendere(d => { d.artikel.find(a => a.id === schlauch)!.status = 'schmutzig'; }, { aktion: 'Stand vor 1.21.0', wer: { konto: '', name: 'Test', weg: 'Automatisch' } });
+  await tu('POST', '/schlaeuche/freigeben', {}, { ids: [schlauch] }, 'Artikel', e => assert.deepEqual(feld(e, 'Artikel', 'Status'), { feld: 'Status', alt: 'schmutzig', neu: 'einsatzbereit' }));
+  const altes = await sp.aendere(d => {
+    const k = d.naechsteId++;
+    d.kategorien.push({ id: k, name: 'C-Druckschlauch', art: 'schlauch', praefix: 'C', maxAlterJahre: null, pruefungGeraetewart: false, pruefarten: [] });
+    return [1, 2].map(() => { const x = d.naechsteId++; d.artikel.push({ ...structuredClone(d.artikel[0]), id: x, kategorieId: k, nummer: `C-${x}`, barcode: '', weitereBarcodes: [], startPruefungen: {}, eigenePruefarten: [], fristen: {} }); return x; });
+  }, { aktion: 'Stand vor 1.21.0', wer: { konto: '', name: 'Test', weg: 'Automatisch' } });
+  await gut('POST', '/maengel', { artikelId: altes[0], beschreibung: 'Loch' });
+  await tu('POST', '/schlaeuche/entfernen', {}, { ids: altes }, 'Artikel', e => assert.ok(altes.every(x => e.some(y => y.artikelId === x))));
   const bild = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]).toString('base64');
   const { id: m } = await tu('POST', '/maengel', {}, { artikelId: id, beschreibung: 'Riss' }, 'Mangel');
   await tu('POST', '/maengel/:id/bilder', { id: m }, { bilder: [bild] }, 'Mangel');

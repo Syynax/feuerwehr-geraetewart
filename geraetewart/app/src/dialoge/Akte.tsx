@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ruf } from '../api';
 import { berichtFehlt, unbestaetigt } from '../../../server/src/domain/befaehigung';
+import { angabeAusFalscher } from '../../../server/src/domain/fristen';
 import { barcodesVon } from '../../../server/src/domain/nummern';
 import { BerichtNachreichen, Berichte, BilderDialog, MangelBilder } from '../bilder';
 import { abstandText, artikelName, datumDe, findeCode, ort, zahlDe, zeitDe } from '../hilfen';
@@ -12,7 +13,7 @@ import { ArtikelFormular, AusgebenFormular, AusmusternFormular, SperreFormular, 
 import { Etiketten } from './Etiketten';
 import { NachweisFormular } from './nachweis';
 import { BehebenFormular, Fassungen, MangelAendern, MangelFormular, nochNoetig, PruefFormular, PruefungAendern, StornoFormular } from './pruefen';
-import { FristenFormular } from './pruefplan';
+import { FristenFormular, planOhneZuletzt } from './pruefplan';
 
 /** Geräteakte: alles zu einem Artikel an einer Stelle. */
 export function Akte({ artikelId }: { artikelId: number }) {
@@ -62,7 +63,7 @@ export function Akte({ artikelId }: { artikelId: number }) {
               ? <Knopf icon="arrow-rotate-left" onClick={() => void tue('POST', '/rueckgabe', { ids: [a.id] }, 'Zurückgenommen')}>Zurücknehmen</Knopf>
               : stand.ausgabeZeigen && a.status === 'einsatzbereit' && <Knopf icon="user" onClick={() => oeffne(<AusgebenFormular artikel={[a]} />)}>Ausgeben</Knopf>)}
           </>}
-          {darf('bestand', 3, a) && <><Knopf icon="pen" onClick={() => oeffne(<ArtikelFormular art={a.art} artikel={a} />)}>Bearbeiten</Knopf>
+          {darf('bestand', 3, a) && <><Knopf icon="pen" onClick={() => oeffne(<ArtikelFormular artikel={a} />)}>Bearbeiten</Knopf>
           {a.barcodeMoeglich && <Knopf icon="qrcode" onClick={() => oeffne(<Etiketten artikel={[a]} />)}>Etikett</Knopf>}</>}
         </div>
 
@@ -100,7 +101,14 @@ export function Akte({ artikelId }: { artikelId: number }) {
             {darfFristen && <Knopf icon="pen" onClick={() => oeffne(<FristenFormular artikel={a} kategorie={kategorie} />)}>Fristen bearbeiten</Knopf>}
           </div>
         )}
-        {kategorie.pruefungGeraetewart && <p className="blass">Prüfen ist hier Sache des Gerätewarts, nicht des Schlauchwarts.</p>}
+        {darfFristen && a.faelligkeiten.map(f => {
+          const tag = angabeAusFalscher(a, f.pruefartId, pruefungen);
+          return tag && (
+            <div key={f.pruefartId} className="hinweis gelb umbrechen">
+              <div><strong>{f.name}: Das Gerät gilt noch als geprüft</strong><br />Die Prüfung vom {datumDe(tag)} wurde storniert oder berichtigt. Das Datum steht aber auch unter „Zuletzt geprüft“ und zählt deshalb weiter.</div>
+              <Knopf onClick={() => tue('PUT', `/artikel/${a.id}/fristen`, { pruefplan: planOhneZuletzt(a, kategorie, f.pruefartId), vorher: a }, 'Datum entfernt, Frist neu berechnet')}>Datum entfernen</Knopf></div>
+          );
+        })}
         <ul className="liste">
           {a.faelligkeiten.map(f => (
             <li key={f.pruefartId}>

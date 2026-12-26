@@ -4,8 +4,8 @@ import { liesSicherung, schickeBilder, sicherungMitBildern } from '../bilder';
 import { AbstandWahl, abstandAus, type Abstand } from '../dialoge/pruefplan';
 import { abstandText, ladeHerunter, zeitDe, zuZahl } from '../hilfen';
 import { useApp } from '../kontext';
-import type { ArtikelArt, Einspielvorschau, Kategorie } from '../typen';
-import { Dialog, Feld, Formular, Haken, Knopf, Leer, Schalter, Seite, Textfeld } from '../ui';
+import type { Einspielvorschau, Kategorie } from '../typen';
+import { Dialog, Feld, Formular, Knopf, Leer, Schalter, Seite, Textfeld } from '../ui';
 import { Benachrichtigungen } from './Benachrichtigungen';
 import { Datenimport } from './Datenimport';
 import { ScannerTest } from './ScannerTest';
@@ -70,10 +70,8 @@ export function Einstellungen() {
             {stand.kategorien.map(k => (
               <li key={k.id}><button type="button" onClick={() => oeffne(<KategorieFormular kategorie={k} />)}>
                 <div><strong>{k.name}</strong><small>{[
-                  k.pruefungGeraetewart && 'Prüft der Gerätewart',
                   ...k.pruefarten.map(p => `${p.name} (${abstandText(p.intervallMonate)})`),
                   k.maxAlterJahre && `max. ${k.maxAlterJahre} Jahre`].filter(Boolean).join(' · ') || 'Keine Prüfung'}</small></div>
-                <span className="blass">{k.art === 'schlauch' ? 'Schlauch' : 'Gerät'}</span>
               </button></li>
             ))}
           </ul>
@@ -82,7 +80,7 @@ export function Einstellungen() {
       </section>
 
       <section className="karte">
-        <h2>Nummern der Geräte und Schläuche</h2>
+        <h2>Nummern der Geräte</h2>
         <Schalter label="Nummern" wert={stand.nummernZeigen ? 'an' : 'aus'} setze={w => void tue('PUT', '/nummern', { zeigen: w === 'an' }, w === 'an' ? 'Nummern werden angezeigt' : 'Nummern sind ausgeblendet')}
           optionen={[{ wert: 'aus', text: 'Ausgeblendet' }, { wert: 'an', text: 'Angezeigt' }]} />
         <p className="blass">Gilt für alle, auch in Listen, Ausdrucken und Benachrichtigungen. Ausgeblendete Nummern bleiben gespeichert. Heißen mehrere gleich, steht dann ihr Barcode dahinter.</p>
@@ -201,10 +199,8 @@ let zaehler = 0;
 function KategorieFormular({ kategorie }: { kategorie?: Kategorie }) {
   const { stand, sende, oeffne, schliesse } = useApp();
   const [name, setName] = useState(kategorie?.name ?? '');
-  const [art, setArt] = useState<ArtikelArt>(kategorie?.art ?? 'geraet');
   const [praefix, setPraefix] = useState(kategorie?.praefix ?? '');
   const [maxAlter, setMaxAlter] = useState(String(kategorie?.maxAlterJahre ?? ''));
-  const [geraetewart, setGeraetewart] = useState(kategorie?.pruefungGeraetewart ?? false);
   const [pruefarten, setPruefarten] = useState<PruefartEingabe[]>(() => (kategorie?.pruefarten ?? []).map(p => ({
     schluessel: zaehler++, id: p.id, name: p.name, ...abstandAus(p.intervallMonate), checkliste: p.checkliste.join('\n'), grundlage: p.grundlage,
   })));
@@ -214,24 +210,21 @@ function KategorieFormular({ kategorie }: { kategorie?: Kategorie }) {
   return (
     <Formular titel={kategorie ? kategorie.name : 'Kategorie anlegen'} knopf="Speichern" breit absenden={() => sende(
       kategorie ? 'PUT' : 'POST', kategorie ? `/kategorien/${kategorie.id}` : '/kategorien', {
-        name, art, praefix, maxAlterJahre: zuZahl(maxAlter), pruefungGeraetewart: art === 'schlauch' && geraetewart,
+        name, praefix, maxAlterJahre: zuZahl(maxAlter),
         pruefarten: pruefarten.map(p => ({ id: p.id, name: p.name, intervallMonate: zuZahl(p.monate), checkliste: p.checkliste.split('\n'), grundlage: p.grundlage })),
         vorher: kategorie,
       }, `${name} gespeichert`)}>
-      {!kategorie && <Schalter label="Art" wert={art} setze={setArt} optionen={[{ wert: 'geraet', text: 'Gerät' }, { wert: 'schlauch', text: 'Schlauch' }]} />}
       <div className="felder">
         <Feld label="Name" required wert={name} setze={setName} maxLength={60} />
         {stand.nummernZeigen && <Feld label="Nummernkürzel" wert={praefix} setze={setPraefix} hilfe={`Neue Nummern: ${praefix || '…'}-001`} maxLength={20} />}
         <Feld label="Höchstalter (Jahre)" inputMode="numeric" wert={maxAlter} setze={setMaxAlter} hilfe="Leer lassen, wenn es keines gibt" />
       </div>
       <h3>Prüfungen</h3>
-      {art === 'schlauch' && <Haken wert={geraetewart} setze={setGeraetewart} label={<><strong>Prüft der Gerätewart, nicht der Schlauchwart</strong>
-        <small>Rollen nur für Schläuche sehen die Fristen, dürfen hier aber nichts prüfen.</small></>} />}
       {pruefarten.map(p => (
         <div key={p.schluessel} className="kasten">
           <div className="felder">
             <Feld label="Name der Prüfung" required wert={p.name} setze={w => aendere(p.schluessel, { name: w })} maxLength={80} />
-            <AbstandWahl art={art} wert={p} setze={({ monate, frei }) => aendere(p.schluessel, { monate, frei })} />
+            <AbstandWahl wert={p} setze={({ monate, frei }) => aendere(p.schluessel, { monate, frei })} />
             <Feld label="Geprüft nach" wert={p.grundlage} setze={w => aendere(p.schluessel, { grundlage: w })} maxLength={120} hilfe="Steht danach in jeder Prüfung, z. B. DGUV Grundsatz 305-002" />
             <Textfeld label="Checkliste" wert={p.checkliste} setze={w => aendere(p.schluessel, { checkliste: w })} hilfe="Ein Punkt je Zeile. Leer lassen, wenn keine nötig ist." />
           </div>

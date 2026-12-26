@@ -12,8 +12,9 @@ import { gibAuskunft } from './domain/auskunft';
 import { alleDateien } from './domain/bildregeln';
 import { pruefeAuftrag, type Umfang } from './domain/nachweis';
 import { Eingabefehler, datum, id, idListe, janein, liste, objekt, text, type Roh } from './domain/eingabe';
-import { heute, plusTage, pruefungBeimWaschen } from './domain/fristen';
+import { heute, plusTage } from './domain/fristen';
 import { importiere } from './domain/importieren';
+import { entferneSchlaeuche, stelleUm } from './domain/schlaeuche';
 import { darfFristen, stufe, type Bereich, type Ich } from './domain/rechte';
 import * as rollen from './domain/rollen';
 import { sichtbarerStand, stufeBei } from './domain/sicht';
@@ -134,7 +135,7 @@ async function darfEinspielen(res: Response): Promise<Daten | null> {
 /** Zeigt, was erhalten bliebe, ohne etwas zu ändern. */
 api.post('/sicherung/vorschau', asyncHandler(async (req, res) => {
   const alt = await darfEinspielen(res);
-  const neu = bestand.pruefeDaten(objekt(req.body).daten);
+  const neu = stelleUm(bestand.pruefeDaten(objekt(req.body).daten));
   const leer: Einspielvorschau = { artikel: neu.artikel.length, fremd: false, pruefungen: 0, maengel: 0, geraete: [] };
   res.json(alt ? fuehreSicherungZusammen(alt, neu).vorschau : leer);
 }));
@@ -143,7 +144,7 @@ api.post('/sicherung', asyncHandler(async (req, res) => {
   const roh = objekt(req.body);
   if (roh.daten === undefined) throw new Eingabefehler('Bitte die Seite neu laden und noch einmal versuchen.', 409);
   const grund = text(roh.grund, 'Grund', { pflicht: true, max: 500 });
-  const sicherung = bestand.pruefeDaten(roh.daten);
+  const sicherung = stelleUm(bestand.pruefeDaten(roh.daten));
   const person = { schluessel: schluessel(res), name: wer(res) };
   const neu = await ersetze(alt => {
     // Alles noch einmal prüfen: Zusammengeführt muss es genauso in Ordnung sein.
@@ -262,6 +263,13 @@ api.post('/ausgeben', aktion('Ausgegeben', abBei('ausgabe', 2, ausListe), (d, b,
 api.post('/rueckgabe', aktion('Zurückgenommen', abBei('ausgabe', 2, ausListe), (d, b, w) => bestand.nimmZurueck(d, b, w)));
 api.post('/umlagern', aktion('Umgelagert', abBei('bestand', 2, ausListe), (d, b, w) => bestand.lagereUm(d, b, w)));
 api.post('/ausmustern', aktion('Ausgemustert', abBei('bestand', 3, ausListe), (d, b, w) => bestand.mustereAus(d, b, w)));
+api.post('/schlaeuche/freigeben', aktion('Schläuche einsatzbereit gemeldet', abBei('bestand', 3, ausListe), (d, b, w) => bestand.gebeSchlaeucheFrei(d, b, w)));
+/** Vorher liegt der ganze Bestand als Sicherung daneben. */
+const darfLoeschen = abBei('bestand', 4, ausListe);
+api.post('/schlaeuche/entfernen', mitRecht(darfLoeschen, async (req, res) => {
+  await aendere(d => { verlange(anfrage(d, req, res), darfLoeschen); entferneSchlaeuche(d, req.body, wer(res)); }, { aktion: 'Schläuche aus dem Programm genommen', wer: urheber(res) }, true);
+  res.json({ ok: true });
+}));
 /** Zur Auswahl beim Prüfen. Nur für alle, die selbst Prüfungen eintragen. */
 const darfPruefen: Regel = a => a.d.kategorien.some(k => stufe(a.ich, 'pruefungen', k) >= 3);
 api.get('/pruefer', mitRecht(darfPruefen, async (_req, res, d) => {
@@ -328,14 +336,6 @@ api.post('/berichte/:bild/entfernen', mitRecht(nurAdmin, async (req, res, d) => 
   await loescheBilder([req.params.bild], art);
   res.json({ ok: true });
 }));
-/** Trägt das Waschen eine Prüfung ein, die dem Gerätewart gehört, braucht es dafür dessen Recht. */
-const mitWaschpruefung = (a: Anfrage) => (objekt(a.body).schritt !== 'gewaschen' ? [] : ausListe(a).filter(aid => {
-  const x = a.d.artikel.find(y => y.id === aid);
-  const k = a.d.kategorien.find(y => y.id === x?.kategorieId);
-  return x && k?.pruefungGeraetewart && pruefungBeimWaschen(x, k);
-}));
-api.post('/schlauchpflege', pruefeKonto, mitBerichten('Schlauchpflege', a => abBei('pflege', objekt(a.body).schritt === 'schmutzig' ? 2 : 3, ausListe)(a) && abBei('pruefungen', 3, mitWaschpruefung)(a),
-  (d, b, w, _i, berichte, s) => bestand.schlauchpflege(d, b, w, s, berichte)));
 /** Bilder müssen auf der Platte liegen, bevor der Mangel sie nennt. Klappt der nicht, verschwinden sie wieder. */
 const mitBildern = (was: string, regel: Regel, fn: (d: Daten, body: unknown, wer: string, id: number, bilder: bestand.NeueBilder, schluessel: string) => { id: number } | void) =>
   mitRecht(regel, async (req, res) => {

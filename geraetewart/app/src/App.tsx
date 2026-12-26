@@ -16,7 +16,6 @@ import { Material } from './seiten/Material';
 import { Protokoll } from './seiten/Protokoll';
 import { Pruefungen } from './seiten/Pruefungen';
 import { Rechte } from './seiten/Rechte';
-import { Schlauchpflege } from './seiten/Schlauchpflege';
 import { Standorte } from './seiten/Standorte';
 import { Uebersicht } from './seiten/Uebersicht';
 import type { Sitzung, Stand } from './typen';
@@ -87,8 +86,6 @@ function Anmeldung({ sitzung, fertig }: { sitzung: Sitzung; fertig: () => void }
 
 const MENUE: [ziel: string, name: string, icon: string][] = [
   ['', 'Übersicht', 'gauge-high'],
-  ['schlaeuche', 'Schläuche', 'bullseye'],
-  ['pflege', 'Schlauchpflege', 'droplet'],
   ['geraete', 'Geräte', 'toolbox'],
   ['pruefungen', 'Prüfungen', 'clipboard-check'],
   ['maengel', 'Mängel', 'wrench'],
@@ -102,9 +99,7 @@ const MENUE: [ziel: string, name: string, icon: string][] = [
 ];
 /** Was hier fehlt, sieht jeder. Unter „Einstellungen“ bleibt dann nur die Darstellung. */
 const SICHTBAR: Record<string, (darf: Darf, admin: boolean) => boolean> = {
-  schlaeuche: darf => darf.irgendwo('bestand', 1, 'schlauch'),
-  pflege: darf => darf.irgendwo('pflege', 1, 'schlauch'),
-  geraete: darf => darf.irgendwo('bestand', 1, 'geraet'),
+  geraete: darf => darf.irgendwo('bestand', 1),
   pruefungen: darf => darf.irgendwo('pruefungen', 1),
   maengel: darf => darf.irgendwo('maengel', 1),
   standorte: darf => darf('standorte', 1),
@@ -116,14 +111,14 @@ const SICHTBAR: Record<string, (darf: Darf, admin: boolean) => boolean> = {
   aufbewahrung: (_darf, admin) => admin,
 };
 /** Auf dem Handy unten sichtbar, in dieser Reihenfolge; der Rest steht im Menü. */
-const UNTEN: Record<string, string> = { '': 'Übersicht', schlaeuche: 'Schläuche', pflege: 'Pflege', standorte: 'Fahrzeuge', pruefungen: 'Prüfungen' };
+const UNTEN: Record<string, string> = { '': 'Übersicht', geraete: 'Geräte', standorte: 'Fahrzeuge', pruefungen: 'Prüfungen' };
 
 const MENUE_ZU = 'geraetewart.menueZu';
 /** Handy und Tablet, auch quer: Das Menü liegt über dem Inhalt. Gleiche Grenze wie in index.css. */
 const SCHMAL = matchMedia('(max-width: 960px)');
 
-/** Am PC wird gemerkt, ob das Menü eingeklappt ist; auf dem Handy startet es immer zu. `auf`: gerade in jedem Fall offen. */
-function useMenue(auf: boolean) {
+/** Am PC wird gemerkt, ob das Menü eingeklappt ist; auf dem Handy startet es immer zu. */
+function useMenue() {
   const [schmal, setSchmal] = useState(SCHMAL.matches);
   const [zu, setZu] = useState(() => merker.lies(MENUE_ZU) !== null);
   const [ueber, setUeber] = useState(false);
@@ -138,8 +133,8 @@ function useMenue(auf: boolean) {
     };
   }, []);
   return {
-    offen: auf || (schmal ? ueber : !zu),
-    ueber: schmal && (auf || ueber),
+    offen: schmal ? ueber : !zu,
+    ueber: schmal && ueber,
     schalte: () => {
       if (schmal) return setUeber(!ueber);
       merker.setze(MENUE_ZU, zu ? null : '1');
@@ -156,9 +151,7 @@ const liesZiel = () => location.hash.replace(/^#\/?/, '').split('/');
 
 function seite([bereich, zusatz]: string[]): ReactNode {
   switch (bereich) {
-    case 'schlaeuche': return <Inventar key="s" art="schlauch" />;
-    case 'geraete': return <Inventar key="g" art="geraet" />;
-    case 'pflege': return <Schlauchpflege />;
+    case 'geraete': return <Inventar />;
     case 'pruefungen': return <Pruefungen start={zusatz} />;
     case 'maengel': return <Maengel />;
     case 'standorte': return <Standorte gewaehlt={zusatz} />;
@@ -179,8 +172,7 @@ function Verwaltung({ sitzung }: { sitzung: Sitzung }) {
   const [ziel, setZiel] = useState(liesZiel);
   const [dialoge, setDialoge] = useState<{ id: number; inhalt: ReactNode }[]>([]);
   const [einfuehrung, setEinfuehrung] = useState(false);
-  const [menueAuf, setMenueAuf] = useState(false);
-  const { offen, ueber, schalte, schliesse: menueZu } = useMenue(menueAuf);
+  const { offen, ueber, schalte, schliesse: menueZu } = useMenue();
   const [hinweis, setHinweis] = useState<{ text: string; fehler: boolean; nr: number } | null>(null);
   const naechste = useRef(0);
   const letzter = useRef('');
@@ -247,7 +239,7 @@ function Verwaltung({ sitzung }: { sitzung: Sitzung }) {
   const hatRolle = admin || rollen.length > 0;
   const starteEinfuehrung = () => { menueZu(); setEinfuehrung(true); };
   const z = kontext.stand.kennzahlen;
-  const zaehler: Record<string, number> = { pflege: z.schlaeucheInPflege, pruefungen: z.ueberfaellig, maengel: z.maengel, material: z.material };
+  const zaehler: Record<string, number> = { pruefungen: z.ueberfaellig, maengel: z.maengel, material: z.material };
   const eintrag = ([pfad, name, icon]: typeof MENUE[number]) => (
     <a key={pfad} href={`#/${pfad}`} aria-current={ziel[0] === pfad ? 'page' : undefined} onClick={menueZu}>
       <Icon name={icon} /><span>{name}</span>{zaehler[pfad] > 0 && <b>{zaehler[pfad]}</b>}
@@ -277,7 +269,7 @@ function Verwaltung({ sitzung }: { sitzung: Sitzung }) {
         {Object.entries(UNTEN).flatMap(([p, kurz]) => menue.filter(m => m[0] === p).map(([, , icon]) => eintrag([p, kurz, icon])))}
       </nav>
       {dialoge.map(d => <Fragment key={d.id}>{d.inhalt}</Fragment>)}
-      {einfuehrung && <Einfuehrung setzeDialoge={setDialoge} setzeMenue={setMenueAuf} beenden={() => setEinfuehrung(false)} />}
+      {einfuehrung && <Einfuehrung setzeDialoge={setDialoge} beenden={() => setEinfuehrung(false)} />}
       {hinweis && <Hinweis key={hinweis.nr} {...hinweis} weg={() => setHinweis(null)} />}
     </Kontext.Provider>
   );

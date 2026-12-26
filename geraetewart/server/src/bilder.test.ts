@@ -10,7 +10,7 @@ import type { Daten } from './typen';
 /** config liest die Umgebung beim Laden – sie muss vor dem Import stehen. */
 const ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'geraetewart-bilder-'));
 const datei = path.join(ordner, 'geraetewart.json');
-fs.writeFileSync(path.join(ordner, 'options.json'), JSON.stringify({ benutzer: ['Chefin', 'Kai', 'Schlauch', 'Niemand'].map(name => ({ name, passwort: 'geheim' })) }));
+fs.writeFileSync(path.join(ordner, 'options.json'), JSON.stringify({ benutzer: ['Chefin', 'Kai', 'Atem', 'Niemand'].map(name => ({ name, passwort: 'geheim' })) }));
 process.env.OPTIONS_FILE = path.join(ordner, 'options.json');
 process.env.DATA_FILE = datei;
 
@@ -36,7 +36,7 @@ before(async () => {
   const { app } = await import('./app');
   const { erzeugeToken } = await import('./auth');
   raeume = (await import('./bilder')).raeumeBilder;
-  for (const n of ['Chefin', 'Kai', 'Schlauch', 'Niemand']) token[n] = erzeugeToken(n);
+  for (const n of ['Chefin', 'Kai', 'Atem', 'Niemand']) token[n] = erzeugeToken(n);
   const server = app.listen(0);
   await new Promise(r => server.once('listening', r));
   basis = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
@@ -155,11 +155,11 @@ test('Bilder sieht nur, wer den Mangel sieht', async () => {
   const [bild] = mangel(id).bilder;
   assert.equal((await ruf('Chefin', 'PUT', '/rechte', { aktiv: true, ohneRolle: null })).status, 200);
   const { rollen } = (await ruf('Chefin', 'GET', '/rechte')).daten;
-  for (const [name, rolle] of [['Kai', 'Kamerad'], ['Schlauch', 'Schlauchwart']]) {
+  for (const [name, rolle] of [['Kai', 'Kamerad'], ['Atem', 'Atemschutzgerätewart']]) {
     assert.equal((await ruf('Chefin', 'PUT', '/rechte/personen', { schluessel: `login:${name.toLowerCase()}`, name, admin: false, rollenIds: [rollen.find((r: any) => r.name === rolle).id] })).status, 200);
   }
   assert.equal((await hole('niemand angemeldet', 'GET', `/bilder/${bild}`)).status, 401);
-  for (const [wer, ansehen, dazu] of [['Kai', 200, 200], ['Schlauch', 403, 403], ['Niemand', 403, 403]] as const) {
+  for (const [wer, ansehen, dazu] of [['Kai', 200, 200], ['Atem', 403, 403], ['Niemand', 403, 403]] as const) {
     assert.equal((await hole(wer, 'GET', `/bilder/${bild}`)).status, ansehen, wer);
     const vorher = platte().length;
     assert.equal((await ruf(wer, 'POST', `/maengel/${id}/bilder`, { bilder: [JPEG(wer)] })).status, dazu, wer);
@@ -167,6 +167,6 @@ test('Bilder sieht nur, wer den Mangel sieht', async () => {
     for (const was of ['ausblenden', 'entfernen']) assert.equal((await ruf(wer, 'POST', `/bilder/${bild}/${was}`, { grund: 'x' })).status, 403, wer);
     assert.equal((await ruf(wer, 'PUT', `/bilder/${bild}`, { inhalt: JPEG('x') })).status, 403, wer);
   }
-  const stand = (await ruf('Schlauch', 'GET', '/stand')).daten;
+  const stand = (await ruf('Atem', 'GET', '/stand')).daten;
   assert.ok(!JSON.stringify(stand).includes(bild));
 });

@@ -115,7 +115,7 @@ export async function zeichneNachweis(n: Nachweis, nummer: string, pruefwert: st
   const z = n.zahlen;
   absatz('Zusammenfassung', { fett: true, groesse: 12 });
   const werte: [string, number, boolean?][] = [
-    ['Schläuche und Geräte', z.artikel], ['Davon mit überfälliger Prüfung', z.ueberfaellig, z.ueberfaellig > 0],
+    ['Geräte', z.artikel], ['Davon mit überfälliger Prüfung', z.ueberfaellig, z.ueberfaellig > 0],
     ['Prüfungen', z.pruefungen], ['Bestanden', z.bestanden], ['Nicht bestanden', z.nichtBestanden, z.nichtBestanden > 0],
     ['Storniert (falsch eingetragen, mit Grund aufgeführt)', z.storniert, z.storniert > 0], ['Nachträglich berichtigt', z.berichtigt], ['Nachgetragen (mehr als 14 Tage nach der Prüfung)', z.nachgetragen],
     ...(n.befaehigungen ? [['Ohne gültige Befähigung des Prüfers im Programm', z.ohneBefaehigung, z.ohneBefaehigung > 0] as [string, number, boolean]] : []),
@@ -153,7 +153,7 @@ export async function zeichneNachweis(n: Nachweis, nummer: string, pruefwert: st
   const ohneEintrag = n.artikel.filter(a => !mitEintrag.includes(a));
   if (mitEintrag.length > 0) { doc.addPage(); y = OBEN; }
   const frist = (f: NachweisArtikel['fristen'][number]): Text => ({
-    t: `${f.name}: zuletzt ${tagDe(f.letzte)}${f.ohneBericht ? ' (Angabe ohne Prüfbericht)' : ''}, ${f.jeWaesche ? 'bei jeder Wäsche' : f.naechste ? `nächste ${tagDe(f.naechste)}` : 'noch nie geprüft'}${f.ueberfaellig ? ' – ÜBERFÄLLIG' : ''}`,
+    t: `${f.name}: zuletzt ${tagDe(f.letzte)}${f.ohneBericht ? ' (Angabe ohne Prüfbericht)' : ''}, ${f.ohneFrist ? 'ohne feste Frist' : f.naechste ? `nächste ${tagDe(f.naechste)}` : 'noch nie geprüft'}${f.ueberfaellig ? ' – ÜBERFÄLLIG' : ''}`,
     farbe: f.ueberfaellig ? ROT : undefined,
   });
   let nr = 0;

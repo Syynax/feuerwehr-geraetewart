@@ -5,7 +5,7 @@ import { beispielBestand, leererBestand } from '../vorlagen';
 import * as b from './bestand';
 import { importiere } from './importieren';
 import { stueckzahl } from './nummern';
-import { artikelAnsichten, artikelName, heute, kennzahlen, plusTage, letztePruefung, faelligkeiten } from './fristen';
+import { angabeAusFalscher, artikelAnsichten, artikelName, heute, kennzahlen, plusTage, letztePruefung, faelligkeiten } from './fristen';
 
 const kat = (d: Daten, name: string) => d.kategorien.find(k => k.name === name)!;
 
@@ -13,7 +13,7 @@ function mitSchlaeuchen(anzahl = 3) {
   const d = leererBestand();
   const lager = d.standorte[0].id;
   const ids = b.legeSerieAn(d, {
-    kategorieId: kat(d, 'C-Druckschlauch').id, praefix: 'C', von: 1, anzahl, laenge: 15, standortId: lager,
+    kategorieId: kat(d, 'A-Saugschlauch').id, praefix: 'C', von: 1, anzahl, laenge: 15, standortId: lager,
   }, 'Test').map(a => a.id);
   const status = () => d.artikel.map(a => a.status);
   return { d, ids, lager, status };
@@ -35,10 +35,10 @@ test('Nummer und Barcode sind gegenseitig eindeutig', () => {
 
 test('Ohne Nummer vergibt das Programm die nächste freie, auch bei Serien', () => {
   const d = leererBestand();
-  const c = kat(d, 'C-Druckschlauch').id;
-  assert.equal(b.legeArtikelAn(d, { kategorieId: c, nummer: 'C-007' }, 'T').nummer, 'C-007');
-  b.legeArtikelAn(d, { kategorieId: kat(d, 'Sonstiges').id, nummer: 'X-1', barcode: 'c-009' }, 'T');
-  assert.deepEqual(b.legeSerieAn(d, { kategorieId: c, anzahl: 3 }, 'T').map(a => a.nummer), ['C-008', 'C-010', 'C-011']);
+  const c = kat(d, 'A-Saugschlauch').id;
+  assert.equal(b.legeArtikelAn(d, { kategorieId: c, nummer: 'A-007' }, 'T').nummer, 'A-007');
+  b.legeArtikelAn(d, { kategorieId: kat(d, 'Sonstiges').id, nummer: 'X-1', barcode: 'a-009' }, 'T');
+  assert.deepEqual(b.legeSerieAn(d, { kategorieId: c, anzahl: 3 }, 'T').map(a => a.nummer), ['A-008', 'A-010', 'A-011']);
   const ohneKuerzel = b.speichereKategorie(d, null, { name: 'Zelt', art: 'geraet', praefix: '', pruefarten: [] }, 'Test').id;
   assert.equal(b.legeArtikelAn(d, { kategorieId: ohneKuerzel, nummer: '' }, 'T').nummer, 'ZEL-001');
 });
@@ -60,45 +60,6 @@ test('Ausgeblendete Nummern: Gleichnamige unterscheidet der Barcode, sonst steht
   assert.deepEqual(geladen.artikel, d.artikel);
 });
 
-test('Schlauchpflege: kompletter Kreislauf mit Druckprüfung', () => {
-  const { d, ids, lager, status } = mitSchlaeuchen(3);
-  b.schlauchpflege(d, { schritt: 'schmutzig', ids }, 'T');
-  assert.deepEqual(status(), ['schmutzig', 'schmutzig', 'schmutzig']);
-
-  b.schlauchpflege(d, { schritt: 'gewaschen', ids, durchgefallen: [ids[2]], datum: heute(), druck: 12, pruefer: 'P' }, 'T');
-  assert.deepEqual(status(), ['trocknet', 'trocknet', 'defekt']);
-  assert.deepEqual(d.pruefungen.map(p => [p.bestanden, p.druck]), [[true, 12], [true, 12], [false, 12]]);
-  assert.equal(d.maengel.length, 1);
-
-  b.schlauchpflege(d, { schritt: 'einlagern', ids: ids.slice(0, 2), standortId: lager }, 'T');
-  assert.deepEqual(status(), ['einsatzbereit', 'einsatzbereit', 'defekt']);
-
-  b.behebeMangel(d, d.maengel[0].id, { massnahme: 'Neu eingebunden' }, 'T');
-  assert.equal(status()[2], 'schmutzig', 'repariert heißt noch nicht geprüft');
-  b.schlauchpflege(d, { schritt: 'gewaschen', ids: [ids[2]], druck: 12, datum: heute(), pruefer: 'P' }, 'T');
-  b.schlauchpflege(d, { schritt: 'einlagern', ids: [ids[2]] }, 'T');
-  assert.equal(status()[2], 'einsatzbereit');
-});
-
-test('Schlauch mit Mangel überspringt weder Wäsche noch Trocknen, auch nicht über das Ausmustern', () => {
-  const { d, ids, status } = mitSchlaeuchen(4);
-  b.schlauchpflege(d, { schritt: 'schmutzig', ids: ids.slice(0, 3) }, 'T');
-  b.schlauchpflege(d, { schritt: 'gewaschen', ids: [ids[1]], druck: 12, datum: heute(), pruefer: 'P' }, 'T');
-  b.mustereAus(d, { ids: [ids[2]] }, 'T');
-  for (const artikelId of [ids[0], ids[1], ids[3]]) b.meldeMangel(d, { artikelId, beschreibung: 'Kupplung' }, 'T');
-  assert.deepEqual(status(), ['defekt', 'defekt', 'ausgemustert', 'defekt']);
-  // Der Stand übersteht Speichern und Laden.
-  const e = b.pruefeDaten(JSON.parse(JSON.stringify(d)));
-  assert.deepEqual(e, d);
-  for (const m of e.maengel) b.behebeMangel(e, m.id, {}, 'T');
-  b.reaktiviere(e, ids[2], 'T');
-  assert.deepEqual(e.artikel.map(a => a.status), ['schmutzig', 'trocknet', 'schmutzig', 'einsatzbereit']);
-  assert.ok(e.artikel.every(a => a.pflegeOffen === null));
-  // Eine Kleinigkeit ändert am Zustand nichts.
-  b.meldeMangel(e, { artikelId: ids[0], beschreibung: 'Farbe', einsatzbereit: true }, 'T');
-  assert.deepEqual([e.artikel[0].status, e.artikel[0].pflegeOffen], ['schmutzig', null]);
-});
-
 function mitGeraet() {
   const d = leererBestand();
   const k = kat(d, 'Strahlrohr / Armatur');
@@ -109,6 +70,69 @@ function mitGeraet() {
   const behebe = () => d.maengel.filter(m => !m.behobenAm).forEach(m => b.behebeMangel(d, m.id, {}, 'T'));
   return { d, k, art, a, pruefe, behebe };
 }
+
+const druckAuftrag = (d: Daten, ids: number[]) => ids.map(artikelId => ({ artikelId, pruefartId: kat(d, 'A-Saugschlauch').pruefarten[0].id }));
+
+test('Aus der alten Schlauchpflege: Nichts wird von selbst einsatzbereit, freigeben muss jemand', () => {
+  const { d, ids, status } = mitSchlaeuchen(5);
+  d.artikel[0].status = 'schmutzig';
+  d.artikel[1].status = 'trocknet';
+  Object.assign(d.artikel[2], { status: 'defekt', pflegeOffen: 'schmutzig' });
+  d.artikel[3].status = 'schmutzig';
+  b.pruefe(d, { auftraege: druckAuftrag(d, [ids[3]]), datum: heute(), bestanden: false }, 'T');
+  // Der Stand übersteht Speichern und Laden, auch aus einer alten Sicherung.
+  assert.deepEqual(b.pruefeDaten(JSON.parse(JSON.stringify(d))), d);
+  b.behebeMangel(d, d.maengel[0].id, {}, 'T');
+  assert.equal(status()[3], 'defekt', 'repariert heißt noch nicht geprüft');
+  b.mustereAus(d, { ids: [ids[1]] }, 'T');
+  b.reaktiviere(d, ids[1], 'T');
+  b.meldeMangel(d, { artikelId: ids[2], beschreibung: 'Kupplung' }, 'T');
+  b.behebeMangel(d, d.maengel.at(-1)!.id, {}, 'T');
+  b.pruefe(d, { auftraege: druckAuftrag(d, [ids[3]]), datum: heute(), druck: 12, bestanden: true }, 'T');
+  assert.deepEqual(status(), ['schmutzig', 'trocknet', 'schmutzig', 'schmutzig', 'einsatzbereit']);
+
+  assert.throws(() => b.gebeSchlaeucheFrei(d, { ids: [ids[4]] }, 'T'), /muss nicht freigegeben/);
+  b.gebeSchlaeucheFrei(d, { ids: ids.slice(0, 4) }, 'T');
+  assert.ok(status().every(x => x === 'einsatzbereit'));
+  assert.equal(d.verlauf.filter(v => v.text.startsWith('Einsatzbereit gemeldet')).length, 4);
+
+  // Früher stand ein durchgefallener, reparierter Schlauch wieder auf „Schmutzig“.
+  b.pruefe(d, { auftraege: druckAuftrag(d, [ids[0]]), datum: heute(), bestanden: false }, 'T');
+  b.behebeMangel(d, d.maengel.at(-1)!.id, {}, 'T');
+  d.artikel[0].status = 'schmutzig';
+  assert.throws(() => b.gebeSchlaeucheFrei(d, { ids: [ids[0]] }, 'T'), /erst neu prüfen/);
+});
+
+test('Storniert zählt auch dann nicht mehr, wenn das Datum zusätzlich unter „Zuletzt geprüft“ steht', () => {
+  const { d, a, pruefe } = mitGeraet();
+  const [p] = d.kategorien.find(k => k.id === a.kategorieId)!.pruefarten;
+  const tag = plusTage(heute(), -3);
+  const letzte = (x: Daten) => letztePruefung(x.artikel[0], p.id, x.pruefungen);
+  const falsch = (x: Daten) => angabeAusFalscher(x.artikel[0], p.id, x.pruefungen);
+  a.startPruefungen = { [p.id]: tag };
+  pruefe(true, tag);
+  const id = d.pruefungen[0].id;
+  assert.equal(falsch(d), null, 'solange die Prüfung gilt, ist alles in Ordnung');
+
+  const nur = structuredClone(d);
+  b.stornierePruefung(nur, id, { grund: 'Fehler' }, 'T');
+  assert.deepEqual([letzte(nur), falsch(nur)], [tag, tag], 'die Akte weist darauf hin');
+
+  const beides = structuredClone(d);
+  b.stornierePruefung(beides, id, { grund: 'Fehler', angabeEntfernen: true }, 'T');
+  assert.deepEqual([letzte(beides), falsch(beides), beides.artikel[0].startPruefungen], [null, null, {}]);
+  assert.match(beides.verlauf.at(-1)!.text, /auch unter „Zuletzt geprüft“ entfernt/);
+
+  // Eine ältere Angabe von der Prüfkarte bleibt.
+  const aelter = structuredClone(d);
+  aelter.artikel[0].startPruefungen = { [p.id]: plusTage(tag, -300) };
+  b.stornierePruefung(aelter, id, { grund: 'Fehler', angabeEntfernen: true }, 'T');
+  assert.deepEqual([letzte(aelter), falsch(aelter)], [plusTage(tag, -300), null]);
+
+  const berichtigt = structuredClone(d);
+  b.aenderePruefung(berichtigt, id, { ...berichtigt.pruefungen[0], datum: plusTage(tag, -1), grund: 'Tag' }, 'T');
+  assert.equal(falsch(berichtigt), tag);
+});
 
 test('Durchgefallenes Gerät geht erst nach bestandener Prüfung wieder in Dienst', () => {
   const { d, a, pruefe, behebe } = mitGeraet();
@@ -197,9 +221,9 @@ test('Eingetragen von und am setzt das Programm, Nachträge brauchen einen Grund
 
 test('Bestandene Druckprüfung nur mit Prüfdruck', () => {
   const { d, ids } = mitSchlaeuchen(2);
-  b.schlauchpflege(d, { schritt: 'schmutzig', ids }, 'T');
-  assert.throws(() => b.schlauchpflege(structuredClone(d), { schritt: 'gewaschen', ids, datum: heute() }, 'T'), /Prüfdruck/);
-  b.schlauchpflege(d, { schritt: 'gewaschen', ids, durchgefallen: ids, datum: heute() }, 'T');
+  const auftrag = { auftraege: druckAuftrag(d, ids), datum: heute() };
+  assert.throws(() => b.pruefe(structuredClone(d), { ...auftrag, bestanden: true }, 'T'), /Prüfdruck/);
+  b.pruefe(d, { ...auftrag, bestanden: false }, 'T');
   assert.equal(d.pruefungen.length, 2, 'ein geplatzter Schlauch hat keinen');
 });
 
@@ -230,7 +254,7 @@ test('Ein Bestand aus 1.13.0 lädt, ohne dass sich etwas daran ändert', () => {
   const neu = b.pruefeDaten(alt);
   assert.deepEqual(artikelAnsichten(neu, heute()), artikelAnsichten(d, heute()));
   assert.deepEqual([neu.pruefungen[0].eingetragenAm, neu.pruefungen[0].grundlage, neu.maengel[0].eingetragenVon], [null, '', null], 'nichts dazuerfunden');
-  assert.deepEqual(['Druckprüfung', 'Hauptuntersuchung', 'Elektrische Prüfung'].map(n => neu.kategorien.flatMap(k => k.pruefarten).find(p => p.name === n)!.grundlage), ['DGUV Grundsatz 305-002', '', '']);
+  assert.deepEqual(['Sicht-, Druck- und Saugprüfung', 'Hauptuntersuchung', 'Elektrische Prüfung'].map(n => neu.kategorien.flatMap(k => k.pruefarten).find(p => p.name === n)!.grundlage), ['DGUV Grundsatz 305-002', '', '']);
   assert.equal(neu.artikel[0].id, a.id);
 });
 
@@ -278,13 +302,6 @@ test('Zwei bearbeiten dasselbe: Unberührtes bleibt, echte Überschneidung wird 
   assert.deepEqual([k.name, k.maxAlterJahre], ['Rohre', 10]);
 });
 
-test('Daten von vor dem Update: Saugschläuche prüft der Gerätewart, eine eigene Einstellung bleibt', () => {
-  const d = JSON.parse(JSON.stringify(leererBestand()));
-  for (const k of d.kategorien) delete k.pruefungGeraetewart;
-  assert.deepEqual(b.pruefeDaten(d).kategorien.filter(k => k.pruefungGeraetewart).map(k => k.name), ['A-Saugschlauch']);
-  kat(d, 'A-Saugschlauch').pruefungGeraetewart = false;
-  assert.ok(b.pruefeDaten(d).kategorien.every(k => !k.pruefungGeraetewart));
-});
 
 test('Kann keinen Barcode haben: vorhandener fällt weg, neuer wird abgelehnt, alte Daten dürfen weiter', () => {
   const d = leererBestand();
@@ -319,22 +336,6 @@ test('Ausgeben abgeschaltet: nichts Neues, Ausgegebenes kommt zurück, alte Date
   assert.deepEqual([b.pruefeDaten(JSON.parse(JSON.stringify(d))).ausgabeZeigen, b.pruefeDaten(alt).ausgabeZeigen], [false, true]);
   b.nimmZurueck(d, { ids: [eins] }, 'T');
   assert.equal(d.artikel[0].ausgabe, null);
-});
-
-test('Schlauchpflege: Schritte lassen sich nicht überspringen', () => {
-  const { d, ids } = mitSchlaeuchen(1);
-  assert.throws(() => b.schlauchpflege(d, { schritt: 'einlagern', ids }, 'T'), /passt nicht/);
-  assert.throws(() => b.schlauchpflege(d, { schritt: 'gewaschen', ids, druck: 12, datum: heute() }, 'T'), /passt nicht/);
-});
-
-test('Durchgefallener Schlauch wird auch ohne passende Prüfart defekt', () => {
-  const { d, ids, status } = mitSchlaeuchen(1);
-  const k = kat(d, 'C-Druckschlauch');
-  b.speichereKategorie(d, k.id, { ...k, pruefarten: [] }, 'Test');
-  b.schlauchpflege(d, { schritt: 'schmutzig', ids }, 'T');
-  b.schlauchpflege(d, { schritt: 'gewaschen', ids, durchgefallen: ids, datum: heute() }, 'T');
-  assert.deepEqual(status(), ['defekt']);
-  assert.equal(d.maengel.length, 1);
 });
 
 test('Checkliste: offener Punkt verhindert "bestanden" und landet im Mangel', () => {

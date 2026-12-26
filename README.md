@@ -1,22 +1,19 @@
 # Gerätewart – Home-Assistant-Add-on für die Feuerwehr
 
-Verwaltet Schläuche, Geräte und Prüffristen einer Feuerwehr. Läuft als Add-on in Home Assistant, die Daten bleiben lokal.
+Verwaltet Geräte und Prüffristen einer Feuerwehr. Läuft als Add-on in Home Assistant, die Daten bleiben lokal.
 
 ![Übersicht](docs/uebersicht.png)
 
 | Bereich | Inhalt |
 | --- | --- |
 | **Übersicht** | Was ist überfällig, bald fällig, kaputt oder nachzubestellen? |
-| **Schläuche / Geräte** | Bestand mit Suche, Filter, Serienanlage, Sammelaktionen, Excel-Liste, QR-Etiketten und Anlernen vorhandener Barcodes |
-| **Schlauchpflege** | Gebraucht → waschen & prüfen → trocknen → einlagern, auch per Scanner |
+| **Geräte** | Bestand mit Suche, Filter, Serienanlage, Sammelaktionen, Excel-Liste, QR-Etiketten und Anlernen vorhandener Barcodes |
 | **Prüfungen** | Fristen je Kategorie oder Gerät, Prüfberichte mit Checkliste, Sammelprüfung, druckbares Prüfbuch |
 | **Mängel** | Melden mit Bildern, beheben, Verlauf |
 | **Fahrzeuge & Lager** | Beladung nach Geräteräumen, druckbare Beladeliste |
 | **Material / Kalender** | Verbrauchsmaterial mit Mindestbestand, Fahrzeugreservierung |
 
 Dazu ein Rechtesystem mit Rollen, bei dem jeder nur sieht, was er sehen darf, Ausgabe an Personen, eine Akte mit lückenlosem Verlauf je Artikel und Sensoren für Automationen in Home Assistant.
-
-![Schlauchpflege](docs/schlauchpflege.png)
 
 ## Installation
 

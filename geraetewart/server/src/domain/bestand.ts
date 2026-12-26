@@ -214,7 +214,7 @@ function artikelFelder(d: Daten, roh: Roh, bisher: Artikel | null) {
     hersteller: text(roh.hersteller, 'Hersteller'),
     seriennummer: text(roh.seriennummer, 'Seriennummer'),
     baujahr: oderNull(roh.baujahr, w => ganzzahl(w, 'Baujahr', 1900, new Date().getFullYear() + 1)),
-    laenge: kategorie.art === 'schlauch' ? oderNull(roh.laenge, w => zahl(w, 'Länge', 0.5, 200)) : null,
+    laenge: oderNull(roh.laenge ?? null, w => zahl(w, 'Länge', 0.5, 200)),
     standortId: pruefeStandort(d, roh.standortId),
     fach: text(roh.fach, 'Fach', { max: 60 }),
     bemerkung: text(roh.bemerkung, 'Bemerkung', { max: 2000 }),
@@ -268,10 +268,6 @@ export function aendereArtikel(d: Daten, artikelId: number, eingabe: unknown, we
   const neu = artikelFelder(d, { weitereBarcodes: artikel.weitereBarcodes, ...roh }, artikel);
   const jetzt = Object.fromEntries(Object.keys(neu).map(f => [f, artikel[f as keyof Artikel]])) as typeof neu;
   const felder = fuehreZusammen(jetzt, neu, roh.vorher, ARTIKEL_NAMEN, [['standortId', 'fach'], ['barcode', 'weitereBarcodes', 'barcodeMoeglich'], ['kategorieId', ...PLAN]]);
-  const alteArt = kategorieVon(d, artikel).art;
-  if (finde(d.kategorien, felder.kategorieId, 'Diese Kategorie').art !== alteArt) {
-    throw new Eingabefehler('Ein Schlauch kann nicht zum Gerät werden und umgekehrt.');
-  }
   pruefeCodes(d, felder.nummer, barcodesVon(felder), artikel.id);
 
   const fristen = planAenderungen(artikel, felder, finde(d.kategorien, felder.kategorieId, 'Diese Kategorie'));
@@ -330,11 +326,15 @@ function ohneSperre(d: Daten, ...artikelIds: number[]): void {
   if (a) throw new Eingabefehler(`${artikelName(d, a)} ist nach einem Unfall gesperrt. Bis die Sperre aufgehoben ist, lässt sich dazu nichts löschen.`, 409);
 }
 
+/** Was zu einem Artikel nachweisbar bleiben muss. */
+export const nachweise = (d: Daten, a: Artikel): string | null =>
+  (d.pruefungen.some(p => p.artikelId === a.id) ? 'Prüfungen' : d.maengel.some(m => m.artikelId === a.id) ? 'Mängel'
+    : a.ausgabe || d.verlauf.some(v => v.artikelId === a.id && v.text.startsWith('Ausgegeben an ')) ? 'eine Ausgabe' : null);
+
 export function loescheArtikel(d: Daten, artikelId: number): void {
   const a = findeArtikel(d, artikelId);
   ohneSperre(d, artikelId);
-  const grund = d.pruefungen.some(p => p.artikelId === artikelId) ? 'Prüfungen' : d.maengel.some(m => m.artikelId === artikelId) ? 'Mängel'
-    : a.ausgabe || d.verlauf.some(v => v.artikelId === artikelId && v.text.startsWith('Ausgegeben an ')) ? 'eine Ausgabe' : null;
+  const grund = nachweise(d, a);
   if (grund) throw new Eingabefehler(`Zu ${artikelName(d, a)} gibt es ${grund}. Das muss nachweisbar bleiben, deshalb geht hier nur „Ausmustern“.`, 409);
   d.artikel = d.artikel.filter(a => a.id !== artikelId);
   d.verlauf = d.verlauf.filter(v => v.artikelId !== artikelId);
@@ -430,7 +430,7 @@ function nachweisAngaben(d: Daten, a: Artikel, p: Pick<Pruefangaben, 'pruefer' |
 function trageEin(
   d: Daten, a: Artikel, pruefart: Pruefart, p: Pruefangaben, { konto, name: wer }: Konto, checkliste: Pruefung['checkliste'] = [], berichte: Pruefbericht[] = [],
 ): Pruefung {
-  if (p.bestanden && p.druck === null && brauchtDruck(kategorieVon(d, a).art, pruefart)) throw new Eingabefehler(`Bei „${pruefart.name}“ bitte den Prüfdruck angeben.`);
+  if (p.bestanden && p.druck === null && brauchtDruck(kategorieVon(d, a), pruefart)) throw new Eingabefehler(`Bei „${pruefart.name}“ bitte den Prüfdruck angeben.`);
   const eintrag: Pruefung = {
     id: neueId(d), artikelId: a.id, pruefartId: pruefart.id, pruefart: pruefart.name, ...p, checkliste, grundlage: pruefart.grundlage,
     eingetragenAm: jetzt(), eingetragenVon: { konto, name: wer }, storniert: null, fassungen: [], berichte,
@@ -522,11 +522,17 @@ const pflichtgrund = (roh: Roh): string => text(roh.grund, 'Grund', { pflicht: t
 /** Falsch eingetragen: Die Prüfung bleibt lesbar, zählt aber nicht mehr. Der Mangel daraus schließt sich, die Frist rechnet sich neu. */
 export function stornierePruefung(d: Daten, pruefungId: number, eingabe: unknown, wer: string, konto = ''): void {
   const p = nichtStorniert(finde(d.pruefungen, pruefungId, 'Diese Prüfung'));
-  const grund = pflichtgrund(objekt(eingabe));
+  const roh = objekt(eingabe);
+  const grund = pflichtgrund(roh);
   const a = findeArtikel(d, p.artikelId);
+  // Steht der Tag auch unter „Zuletzt geprüft“, gälte das Gerät sonst weiter als geprüft.
+  const angabe = (oderNull(roh.angabeEntfernen, w => janein(w, 'Zuletzt geprüft')) ?? false) && a.startPruefungen[p.pruefartId] === p.datum;
   const mangel = mangelAus(d, p);
-  mitKorrektur(d, a, () => { p.storniert = { am: jetzt(), von: { konto, name: wer }, grund }; });
-  protokolliere(d, a.id, wer, `Storniert: ${p.pruefart} vom ${tagDe(p.datum)}, Grund: ${grund}`);
+  mitKorrektur(d, a, () => {
+    p.storniert = { am: jetzt(), von: { konto, name: wer }, grund };
+    if (angabe) delete a.startPruefungen[p.pruefartId];
+  });
+  protokolliere(d, a.id, wer, `Storniert: ${p.pruefart} vom ${tagDe(p.datum)}${angabe ? ', auch unter „Zuletzt geprüft“ entfernt' : ''}, Grund: ${grund}`);
   if (mangel) schliesseMangel(d, mangel, wer, `Die Prüfung war falsch eingetragen: ${grund}`, '', konto);
 }
 
@@ -593,70 +599,19 @@ export function entferneBericht(d: Daten, datei: string, eingabe: unknown, wer: 
   }
 }
 
-// --- Schlauchpflege ----------------------------------------------------
-
-const SCHRITTE = ['schmutzig', 'gewaschen', 'einlagern'] as const;
+// --- Rest der Schlauchpflege -------------------------------------------
 
 /**
- * Der Kreislauf: gebraucht → waschen + Druckprüfung → trocknen → einlagern.
- * "gewaschen" trägt die Prüfungen ohne feste Frist (Druckprüfung bei jeder
- * Wäsche) gleich mit ein. Schläuche aus `durchgefallen` werden dabei defekt.
+ * Bis Version 1.20.0 gab es hier die Schlauchpflege. Was damals noch „Schmutzig“ oder „Trocknet“ war, gibt jemand frei,
+ * der den Schlauch kennt. Von selbst wird keiner einsatzbereit.
  */
-export function schlauchpflege(d: Daten, eingabe: unknown, wer: string, konto = '', berichte: NeuerBericht[] = []): void {
-  const roh = objekt(eingabe);
-  const schritt = auswahl(roh.schritt, 'Schritt', SCHRITTE);
-  const ids = idListe(roh.ids);
-  const schlaeuche = ids.map(aid => {
-    const a = aktiv(d, findeArtikel(d, aid));
-    if (kategorieVon(d, a).art !== 'schlauch') throw new Eingabefehler(`${artikelName(d, a)} ist kein Schlauch.`);
-    return a;
-  });
-  const erwarte = (a: Artikel, erlaubt: Status[]) => {
-    if (!erlaubt.includes(a.status)) {
-      throw new Eingabefehler(`${artikelName(d, a)} ist gerade "${STATUS_TEXT[a.status]}" – dieser Schritt passt nicht.`, 409);
-    }
-  };
-
-  if (schritt === 'schmutzig') {
-    for (const a of schlaeuche) {
-      erwarte(a, ['einsatzbereit', 'trocknet', 'schmutzig']);
-      if (a.ausgabe) throw new Eingabefehler(`${artikelName(d, a)} ist noch an ${a.ausgabe.an} ausgegeben.`, 409);
-      if (a.status === 'schmutzig') continue;
-      a.status = 'schmutzig';
-      protokolliere(d, a.id, wer, `Gebraucht, muss gewaschen werden (kam von ${standortName(d, a.standortId)})`);
-    }
-    return;
-  }
-
-  if (schritt === 'gewaschen') {
-    const angaben = pruefangaben({ ...roh, bestanden: true }, wer);
-    const durchgefallen = new Set(liste(roh.durchgefallen ?? [], 'Durchgefallen').map(w => id(w)));
-    for (const a of schlaeuche) {
-      erwarte(a, ['schmutzig']);
-      const bestanden = !durchgefallen.has(a.id);
-      protokolliere(d, a.id, wer, 'Gewaschen');
-      if (bestanden) a.status = 'trocknet';
-      // Ein durchgefallener Schlauch ohne passende Prüfart muss trotzdem raus.
-      const arten = pruefartenVon(a, kategorieVon(d, a)).filter(p => p.intervallMonate === 0);
-      if (arten.length === 0 && !bestanden) meldeMangelAn(d, a, 'Druckprüfung nicht bestanden', angaben.pruefer, angaben.datum, { konto, name: wer });
-      for (const p of arten) {
-        trageEin(d, a, p, { ...angaben, bestanden }, { konto, name: wer }, [], berichte.map(b => abgelegt(b, { konto, name: wer })));
-      }
-    }
-    return;
-  }
-
-  // Ohne Angabe geht jeder Schlauch dorthin zurück, wo er herkam.
-  const ziel = roh.standortId === undefined ? undefined : pruefeStandort(d, roh.standortId);
-  for (const a of schlaeuche) {
-    erwarte(a, ['trocknet']);
-    const vorher = `${standortName(d, a.standortId)}${a.fach ? `, ${a.fach}` : ''}`;
-    if (ziel !== undefined && ziel !== a.standortId) {
-      a.standortId = ziel;
-      a.fach = '';
-    }
+export function gebeSchlaeucheFrei(d: Daten, eingabe: unknown, wer: string): void {
+  for (const aid of idListe(objekt(eingabe).ids)) {
+    const a = findeArtikel(d, aid);
+    if (a.status !== 'schmutzig' && a.status !== 'trocknet') throw new Eingabefehler(`${artikelName(d, a)} ist gerade „${STATUS_TEXT[a.status]}“ und muss nicht freigegeben werden.`, 409);
+    if (wartetAufPruefung(d, a)) throw new Eingabefehler(`${artikelName(d, a)} hat die letzte Prüfung nicht bestanden. Bitte erst neu prüfen.`, 409);
+    protokolliere(d, a.id, wer, `Einsatzbereit gemeldet (war „${STATUS_TEXT[a.status]}“)`);
     a.status = 'einsatzbereit';
-    protokolliere(d, a.id, wer, `Trocken eingelagert: ${standortName(d, a.standortId)}${ziel !== undefined && ziel !== null && !vorher.startsWith(standortName(d, a.standortId)) ? ` (vorher ${vorher})` : ''}`);
   }
 }
 
@@ -665,7 +620,7 @@ export function schlauchpflege(d: Daten, eingabe: unknown, wer: string, konto = 
 const offeneMaengel = (d: Daten, artikelId: number) =>
   d.maengel.filter(m => m.artikelId === artikelId && m.behobenAm === null);
 
-/** Merkt sich, dass ein Schlauch noch gewaschen oder getrocknet werden muss. */
+/** Merkt sich, dass ein Schlauch noch freigegeben werden muss. */
 function merkePflege(a: Artikel): void {
   if (a.status === 'schmutzig' || a.status === 'trocknet') a.pflegeOffen = a.status;
 }
@@ -673,7 +628,7 @@ function merkePflege(a: Artikel): void {
 const wartetAufPruefung = (d: Daten, a: Artikel): boolean =>
   pruefartenVon(a, kategorieVon(d, a)).some(p => durchgefallenAm(a, p.id, d.pruefungen) !== null);
 
-/** Ist kein Mangel mehr offen, geht es zurück in Dienst – oder erst noch zur Nachprüfung oder in die Wäsche. */
+/** Ist kein Mangel mehr offen, geht es zurück in Dienst – oder erst noch zur Nachprüfung. */
 function gebeFrei(d: Daten, a: Artikel): void {
   if (a.status !== 'defekt' || offeneMaengel(d, a.id).length > 0) return;
   a.status = dienstStatus(a, kategorieVon(d, a), d.pruefungen);
@@ -819,19 +774,15 @@ export function loescheStandort(d: Daten, standortId: number): void {
   d.standorte = d.standorte.filter(s => s.id !== standortId);
 }
 
-/** Vorgabe, solange niemand etwas anderes eingestellt hat. */
-export const prueftGeraetewart = (name: string, art: ArtikelArt): boolean => art === 'schlauch' && /saugschl/i.test(name);
-
 function kategorieFelder(d: Daten, roh: Roh, bisher: Kategorie | null) {
   const pruefarten = liste(roh.pruefarten ?? [], 'Prüfungen').map(w => pruefartFelder(d, objekt(w, 'Prüfung'), bisher?.pruefarten ?? []));
   if (new Set(pruefarten.map(p => p.id)).size !== pruefarten.length) throw new Eingabefehler('Prüfung ist doppelt.');
   return {
     name: text(roh.name, 'Name', { pflicht: true, max: 60 }),
-    art: auswahl(roh.art, 'Art', ['schlauch', 'geraet'] as const),
+    art: bisher?.art ?? 'geraet',
     praefix: text(roh.praefix, 'Nummernkürzel', { max: 20 }),
     maxAlterJahre: oderNull(roh.maxAlterJahre, w => ganzzahl(w, 'Höchstalter', 1, 100)),
-    // Eine Seite von vor dem Update schickt das nicht mit.
-    pruefungGeraetewart: roh.art === 'schlauch' && janein(roh.pruefungGeraetewart ?? bisher?.pruefungGeraetewart ?? false, 'Prüfung durch den Gerätewart'),
+    pruefungGeraetewart: false,
     pruefarten,
   };
 }
@@ -840,12 +791,9 @@ export function speichereKategorie(d: Daten, kategorieId: number | null, eingabe
   const bisher = kategorieId === null ? null : finde(d.kategorien, kategorieId, 'Diese Kategorie');
   const roh = objekt(eingabe);
   let felder = kategorieFelder(d, roh, bisher);
-  if (bisher) felder = fuehreZusammen(ohneId(bisher), felder, roh.vorher, { name: 'Name', praefix: 'Nummernkürzel', maxAlterJahre: 'Höchstalter', pruefungGeraetewart: 'Prüfung durch den Gerätewart', pruefarten: 'Prüfungen' });
+  if (bisher) felder = fuehreZusammen(ohneId(bisher), felder, roh.vorher, { name: 'Name', praefix: 'Nummernkürzel', maxAlterJahre: 'Höchstalter', pruefarten: 'Prüfungen' });
   pruefeName(d.kategorien, felder.name, kategorieId);
   if (bisher) {
-    if (bisher.art !== felder.art && d.artikel.some(a => a.kategorieId === bisher.id)) {
-      throw new Eingabefehler('Die Art lässt sich nicht mehr ändern, solange es Artikel dazu gibt.', 409);
-    }
     const betroffen = d.artikel.filter(a => a.kategorieId === bisher.id);
     const vorher = new Map(betroffen.map(a => [a.id, a.status]));
     mitFreigabe(d, betroffen, () => Object.assign(bisher, felder));
@@ -994,7 +942,7 @@ export function pruefeDaten(eingabe: unknown): Daten {
       art,
       praefix: text(k.praefix, 'Nummernkürzel'),
       maxAlterJahre: oderNull(k.maxAlterJahre, x => ganzzahl(x, 'Höchstalter', 1, 100)),
-      pruefungGeraetewart: janein(k.pruefungGeraetewart ?? prueftGeraetewart(name, art), 'Prüfung durch den Gerätewart'),
+      pruefungGeraetewart: janein(k.pruefungGeraetewart ?? false, 'Prüfung durch den Gerätewart'),
       pruefarten: liste(k.pruefarten, 'Prüfungen').map(pruefart),
     };
   });

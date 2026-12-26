@@ -1,6 +1,6 @@
-import type { Artikel, ArtikelAnsicht, ArtikelArt, Daten, Dringlichkeit, Faelligkeit, Kategorie, Kennzahlen, Material, Pruefart, Pruefung, Status } from '../typen';
+import type { Artikel, ArtikelAnsicht, Daten, Dringlichkeit, Faelligkeit, Kategorie, Kennzahlen, Material, Pruefart, Pruefung, Status } from '../typen';
 
-/** Namen, die mehr als einmal vorkommen. Schläuche heißen fast alle gleich. */
+/** Namen, die mehr als einmal vorkommen. Gleiche Geräte heißen oft gleich. */
 function mehrfacheNamen(d: Daten): Set<string> {
   const gesehen = new Set<string>();
   const mehrfach = new Set<string>();
@@ -55,12 +55,10 @@ export function pruefartenVon(a: Pick<Artikel, 'eigenePruefarten' | 'fristen'>, 
   return [...kategorie.pruefarten.map(p => ({ ...p, intervallMonate: a.fristen[p.id]?.intervallMonate ?? p.intervallMonate })), ...a.eigenePruefarten];
 }
 
-/** Gehört zu jeder Wäsche eine Prüfung? */
-export const pruefungBeimWaschen = (a: Pick<Artikel, 'eigenePruefarten' | 'fristen'>, kategorie: Kategorie): boolean =>
-  pruefartenVon(a, kategorie).some(p => p.intervallMonate === 0);
-
 /** Ohne Prüfdruck ist eine bestandene Druckprüfung nicht nachvollziehbar. */
-export const brauchtDruck = (art: ArtikelArt, p: Pick<Pruefart, 'name'>): boolean => art === 'schlauch' && /druck/i.test(p.name);
+export const brauchtDruck = (k: Pick<Kategorie, 'name' | 'art'>, p: Pick<Pruefart, 'name'>): boolean => istSchlauch(k) && /druck/i.test(p.name);
+/** Auch der Saugschlauch, der als Gerät geführt wird. */
+export const istSchlauch = (k: Pick<Kategorie, 'name' | 'art'>): boolean => k.art === 'schlauch' || /schl(a|ä)uch/i.test(k.name);
 
 /** Älteres gilt als nachgetragen und braucht einen Grund. */
 export const NACHTRAG_TAGE = 14;
@@ -75,6 +73,17 @@ export function letztePruefung(a: Pick<Artikel, 'id' | 'startPruefungen'>, pruef
   return letzte;
 }
 
+/**
+ * Steht unter „Zuletzt geprüft“ dasselbe Datum wie in einer stornierten oder berichtigten Prüfung? Dann ist es sehr
+ * wahrscheinlich dieselbe, doppelt eingetragen, und das Gerät gilt weiter als geprüft.
+ */
+export function angabeAusFalscher(a: Pick<Artikel, 'id' | 'startPruefungen'>, pruefartId: number, pruefungen: Pruefung[]): string | null {
+  const start = a.startPruefungen[pruefartId];
+  const hier = pruefungen.filter(p => p.artikelId === a.id && p.pruefartId === pruefartId && p.bestanden);
+  if (!start || letztePruefung(a, pruefartId, pruefungen) !== start || hier.some(p => !p.storniert && p.datum === start)) return null;
+  return hier.some(p => (p.storniert && p.datum === start) || p.fassungen.some(f => f.alt.datum === start)) ? start : null;
+}
+
 /** Datum, an dem diese Prüfung zuletzt nicht bestanden wurde, solange seitdem keine bestanden ist. */
 export function durchgefallenAm(a: Pick<Artikel, 'id' | 'startPruefungen'>, pruefartId: number, pruefungen: Pruefung[]): string | null {
   let letzte: Pruefung | null = null;
@@ -85,13 +94,10 @@ export function durchgefallenAm(a: Pick<Artikel, 'id' | 'startPruefungen'>, prue
   return letzte && !letzte.bestanden && !((a.startPruefungen[pruefartId] ?? '') > letzte.datum) ? letzte.datum : null;
 }
 
-/** Wohin ein Artikel ohne offene Mängel gehört: erst nach bestandener Nachprüfung und Pflege wieder in Dienst. */
+/** Wohin ein Artikel ohne offene Mängel gehört: erst nach bestandener Nachprüfung wieder in Dienst. */
 export function dienstStatus(a: Artikel, kategorie: Kategorie, pruefungen: Pruefung[]): Exclude<Status, 'ausgemustert'> {
   const offen = pruefartenVon(a, kategorie).filter(p => durchgefallenAm(a, p.id, pruefungen) !== null);
-  if (kategorie.art === 'geraet') return offen.length > 0 ? 'defekt' : 'einsatzbereit';
-  if (offen.some(p => p.intervallMonate > 0)) return 'defekt';
-  // Die Druckprüfung ohne feste Frist gehört zur Wäsche, dort wird sie nachgeholt.
-  return offen.length > 0 ? 'schmutzig' : a.pflegeOffen ?? 'einsatzbereit';
+  return offen.length > 0 ? 'defekt' : a.pflegeOffen ?? 'einsatzbereit';
 }
 
 /**
@@ -156,14 +162,13 @@ export const nachbestellen = (m: Material): boolean => m.bestand < m.mindestbest
 /** Zählt Artikel, nicht einzelne Prüfarten: ein Gerät mit zwei Fristen ist ein Gang zum Regal. */
 export function kennzahlen(ansichten: ArtikelAnsicht[], material: Material[], stichtag: string): Kennzahlen {
   const z: Kennzahlen = {
-    ueberfaellig: 0, bald: 0, maengel: 0, schlaeucheInPflege: 0, material: material.filter(nachbestellen).length, rueckgabe: 0,
+    ueberfaellig: 0, bald: 0, maengel: 0, material: material.filter(nachbestellen).length, rueckgabe: 0,
   };
   for (const a of ansichten) {
     const stufen = [...a.faelligkeiten.map(f => f.dringlichkeit), a.ausmustern?.dringlichkeit];
     if (stufen.includes('ueberfaellig')) z.ueberfaellig++;
     else if (stufen.includes('bald')) z.bald++;
     if (a.status !== 'ausgemustert') z.maengel += a.offeneMaengel;
-    if (a.status === 'schmutzig' || a.status === 'trocknet') z.schlaeucheInPflege++;
     if (a.ausgabe?.rueckgabeBis && a.ausgabe.rueckgabeBis < stichtag) z.rueckgabe++;
   }
   return z;

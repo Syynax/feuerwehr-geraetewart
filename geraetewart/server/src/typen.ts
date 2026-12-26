@@ -2,16 +2,17 @@ import type { Geltung, Ich, Rolle } from './domain/rechte';
 
 /** Datumsangaben sind immer "JJJJ-MM-TT", Zeitpunkte ISO mit Uhrzeit. */
 
+/** `schlauch` haben nur noch Bestände aus der Zeit bis Version 1.20.0, siehe domain/schlaeuche.ts. */
 export type ArtikelArt = 'schlauch' | 'geraet';
 
 export const STATUS = ['einsatzbereit', 'schmutzig', 'trocknet', 'defekt', 'ausgemustert'] as const;
-/** schmutzig und trocknet gibt es nur bei Schläuchen (Schlauchpflege). */
+/** schmutzig und trocknet stammen aus der Schlauchpflege, die es bis Version 1.20.0 gab. Neu vergeben werden sie nicht. */
 export type Status = (typeof STATUS)[number];
 
 export interface Pruefart {
   id: number;
   name: string;
-  /** Abstand in Monaten. 0 = keine feste Frist (z.B. bei jeder Schlauchwäsche). */
+  /** Abstand in Monaten. 0 = keine feste Frist. */
   intervallMonate: number;
   /** Punkte, die beim Prüfen einzeln abzuhaken sind. Leer = keine Checkliste. */
   checkliste: string[];
@@ -28,7 +29,7 @@ export interface Kategorie {
   praefix: string;
   /** Nach so vielen Jahren ab Baujahr auszumustern, null = unbegrenzt. */
   maxAlterJahre: number | null;
-  /** Rollen nur für Schläuche dürfen hier nicht prüfen, etwa bei Saugschläuchen. */
+  /** Bis Version 1.20.0: Das prüfte nicht der Schlauchwart. Nur noch wichtig, um alte Bestände umzustellen, sonst immer aus. */
   pruefungGeraetewart: boolean;
   pruefarten: Pruefart[];
 }
@@ -57,13 +58,13 @@ export interface Artikel {
   hersteller: string;
   seriennummer: string;
   baujahr: number | null;
-  /** Nur Schläuche, in Metern. */
+  /** In Metern, etwa bei Saugschläuchen. */
   laenge: number | null;
   standortId: number | null;
   /** Gerätefach oder Regal, z.B. "G3". */
   fach: string;
   status: Status;
-  /** Schlauch, der bei „Defekt“ oder „Ausgemustert“ noch in der Pflege war – dort geht es danach weiter. */
+  /** Schlauch, der bis Version 1.20.0 in der Pflege war und seitdem „Defekt“ oder „Ausgemustert“ ist. Danach muss ihn erst jemand freigeben. */
   pflegeOffen: 'schmutzig' | 'trocknet' | null;
   bemerkung: string;
   /** Geplante Ausmusterung; geht dem Höchstalter der Kategorie vor. */
@@ -146,7 +147,7 @@ export interface Pruefung {
   datum: string;
   bestanden: boolean;
   pruefer: string;
-  /** Prüfdruck in bar, nur Schläuche. */
+  /** Prüfdruck in bar, siehe `brauchtDruck`. */
   druck: number | null;
   bemerkung: string;
   checkliste: { punkt: string; ok: boolean }[];
@@ -471,7 +472,6 @@ export interface Kennzahlen {
   ueberfaellig: number;
   bald: number;
   maengel: number;
-  schlaeucheInPflege: number;
   /** Verbrauchsmaterial unter Mindestbestand. */
   material: number;
   /** Ausgegebenes, dessen Rückgabetermin vorbei ist. */

@@ -232,18 +232,16 @@ export function Frist({ datum, dringlichkeit, nachpruefung }: { datum: string | 
   return <span className={`marke ${FARBE[dringlichkeit]}`}><Icon name={icon} /> {text}{dringlichkeit === 'ueberfaellig' && datum && !nachpruefung && ' überfällig'}</span>;
 }
 
-/** Schläuche heissen fast alle gleich, erst die Nummer unterscheidet sie – dort ist sie so kräftig wie der Name. */
-export const nummerKlasse = (a: Pick<ArtikelAnsicht, 'art'>): string => (a.art === 'schlauch' ? 'nr kraeftig' : 'nr');
 
 /** Name fett, Kennung dahinter. */
 export function ArtikelName({ a }: { a: Pick<ArtikelAnsicht, 'bezeichnung' | 'kennung' | 'art'> }) {
-  return <span className="artikelname"><strong>{a.bezeichnung}</strong>{a.kennung && <> <span className={nummerKlasse(a)}>{a.kennung}</span></>}</span>;
+  return <span className="artikelname"><strong>{a.bezeichnung}</strong>{a.kennung && <> <span className="nr">{a.kennung}</span></>}</span>;
 }
 
 /** Kennung in Tabellen, neben dem Namen. Gibt es eine Spalte „Nummer“, dann nur am Handy – dort fehlt die Spalte. */
 export function TabellenKennung({ a }: { a: ArtikelAnsicht }) {
   const { stand } = useApp();
-  return a.kennung ? <span className={`${stand.nummernZeigen ? 'nur-schmal ' : ''}${nummerKlasse(a)}`}>{a.kennung}</span> : null;
+  return a.kennung ? <span className={`${stand.nummernZeigen ? 'nur-schmal ' : ''}nr`}>{a.kennung}</span> : null;
 }
 
 /** Zeile in Formularen, damit man sieht, ob es das richtige Gerät ist. */

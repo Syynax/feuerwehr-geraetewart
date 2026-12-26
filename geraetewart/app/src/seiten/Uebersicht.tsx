@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Etiketten } from '../dialoge/Etiketten';
-import { ArtikelFormular } from '../dialoge/artikel';
+import { alteSchlaeuche, ArtikelFormular, ausPflege, FreigebenFormular, SchlaeucheEntfernen } from '../dialoge/artikel';
 import { datumDe, nachDringlichkeit, ort, termine, zahlDe, zeitDe } from '../hilfen';
 import { BestaetigenFormular } from '../dialoge/pruefen';
 import { useApp } from '../kontext';
@@ -43,8 +43,7 @@ export function Uebersicht() {
           <p>Hier ist noch nichts erfasst. So geht es los:</p>
           <ol>
             {darf('standorte', 2) && <li><strong>Fahrzeuge und Lager anlegen</strong>, damit alles einen Platz hat. <Knopf onClick={() => gehe('standorte')}>Fahrzeuge & Lager</Knopf></li>}
-            {darf.irgendwo('bestand', 3, 'schlauch') && <li><strong>Schläuche anlegen</strong>, auch gleich mehrere auf einmal. <Knopf onClick={() => oeffne(<ArtikelFormular art="schlauch" />)}>Schläuche anlegen</Knopf></li>}
-            {darf.irgendwo('bestand', 3, 'geraet') && <li><strong>Geräte anlegen</strong> und die letzte Prüfung von der Prüfkarte übernehmen. <Knopf onClick={() => oeffne(<ArtikelFormular art="geraet" />)}>Gerät anlegen</Knopf></li>}
+            {darf.irgendwo('bestand', 3) && <li><strong>Geräte anlegen</strong> und die letzte Prüfung von der Prüfkarte übernehmen. <Knopf onClick={() => oeffne(<ArtikelFormular />)}>Gerät anlegen</Knopf></li>}
           </ol>
           {admin && <p>Erst einmal ausprobieren? <Knopf icon="wand-magic-sparkles" onClick={() => oeffne(
             <Formular titel="Beispieldaten laden?" knopf="Laden" absenden={() => sende('POST', '/beispieldaten', {}, 'Beispieldaten geladen')}>
@@ -58,29 +57,32 @@ export function Uebersicht() {
 
   const fristen = darf.irgendwo('pruefungen', 1);
   const kacheln = ([
-
     [fristen, 'Prüfung überfällig', z.ueberfaellig, 'circle-exclamation', 'pruefungen/ueberfaellig', 'rot'],
     [fristen, 'Bald fällig', z.bald, 'clock', 'pruefungen/bald', 'gelb'],
     [darf.irgendwo('maengel', 1), 'Offene Mängel', z.maengel, 'wrench', 'maengel', 'rot'],
-    [darf.irgendwo('pflege', 1, 'schlauch'), 'Schläuche in Pflege', z.schlaeucheInPflege, 'droplet', 'pflege', 'blau'],
   ] as [sichtbar: boolean, titel: string, wert: number, icon: string, ziel: string, farbe: string][]).filter(([sichtbar]) => sichtbar);
   const anstehend = aktiv.flatMap(termine).filter(t => t.dringlichkeit !== 'ok').sort(nachDringlichkeit);
   const nachbestellen = stand.material.filter(m => m.bestand < m.mindestbestand);
   const zurueck = aktiv.filter(a => a.ausgabe?.rueckgabeBis && a.ausgabe.rueckgabeBis < stand.heute);
   const druckbar = aktiv.filter(a => darf('bestand', 3, a));
+  const freizugeben = ausPflege(stand).filter(a => darf('bestand', 3, a)).length;
+  const schlaeuche = alteSchlaeuche(stand).filter(a => darf('bestand', 4, a)).length;
   const jetzt = `${stand.heute}T00:00`;
   const fahrten = stand.reservierungen.filter(r => r.bis >= jetzt).sort((a, b) => a.von.localeCompare(b.von)).slice(0, 4);
 
   return (
     <Seite titel={sitzung.feuerwehr} aktionen={<>
-      {darf.irgendwo('bestand', 3, 'geraet') && <Knopf icon="plus" onClick={() => oeffne(<ArtikelFormular art="geraet" />)}>Gerät</Knopf>}
-      {darf.irgendwo('bestand', 3, 'schlauch') && <Knopf icon="plus" onClick={() => oeffne(<ArtikelFormular art="schlauch" />)}>Schlauch</Knopf>}
+      {darf.irgendwo('bestand', 3) && <Knopf icon="plus" onClick={() => oeffne(<ArtikelFormular />)}>Gerät</Knopf>}
     </>}>
       {stand.protokollWarnung && <div className="hinweis rot" role="alert"><div><strong>Bitte das Protokoll prüfen</strong><br />{stand.protokollWarnung}</div><Knopf onClick={() => oeffne(<Abweichung />)}>Was tun?</Knopf></div>}
       {stand.aufbewahrungFaellig && <div className="hinweis blau" role="status"><div><strong>Einmal im Jahr: Was kann gelöscht werden?</strong><br />Das Programm zeigt, was abgelaufen ist. Gelöscht wird nur, was du auswählst.</div>
         <Knopf onClick={() => gehe('aufbewahrung')}>Durchsehen</Knopf></div>}
       {stand.zuBestaetigen.length > 0 && <div className="hinweis blau" role="status"><div><strong>{stand.zuBestaetigen.length === 1 ? 'Eine Prüfung wartet' : `${stand.zuBestaetigen.length} Prüfungen warten`} auf deine Bestätigung</strong></div>
         <Knopf onClick={() => oeffne(<BestaetigenFormular />)}>Ansehen</Knopf></div>}
+      {schlaeuche > 0 && <div className="hinweis blau" role="status"><div><strong>{schlaeuche === 1 ? 'Ein Schlauch ist' : `${schlaeuche} Schläuche sind`} noch hier eingetragen</strong><br />Schläuche laufen jetzt über das andere Programm. Hier kannst du sie auf einmal entfernen.</div>
+        <Knopf onClick={() => oeffne(<SchlaeucheEntfernen />)}>Ansehen</Knopf></div>}
+      {freizugeben > 0 && <div className="hinweis gelb" role="status"><div><strong>{freizugeben === 1 ? 'Ein Saugschlauch ist' : `${freizugeben} Saugschläuche sind`} noch „Schmutzig“ oder „Trocknet“</strong><br />Die Schlauchpflege gibt es hier nicht mehr. Bitte melde einmal, was wieder einsatzbereit ist.</div>
+        <Knopf onClick={() => oeffne(<FreigebenFormular />)}>Ansehen</Knopf></div>}
       <div className="kacheln">
         {kacheln.map(([, titel, wert, icon, ziel, farbe]) => (
           <button key={titel} type="button" className={`kachel ${wert ? farbe : 'ruhig'}`} onClick={() => gehe(ziel)}>

@@ -5,7 +5,6 @@ import { useApp } from '../kontext';
 import type { ArtikelAnsicht, Standort } from '../typen';
 import { ArtikelName, BereitMarken, Feld, Formular, Icon, Knopf, Leer, NaechsterTermin, Schalter, Seite, StatusMarke } from '../ui';
 import { ReservierenFormular } from './Kalender';
-import { GebrauchtDialog } from './Schlauchpflege';
 
 export function Standorte({ gewaehlt }: { gewaehlt?: string }) {
   const { stand, darf, oeffne, gehe } = useApp();
@@ -46,7 +45,6 @@ function Beladung({ standort }: { standort: Standort }) {
 
   return (
     <Seite titel={<><Knopf icon="arrow-left" art="flach" aria-label="Zurück" onClick={() => gehe('standorte')} />{standort.name}</>} aktionen={<>
-      {hier.some(a => a.art === 'schlauch' && darf('pflege', 2, a)) && <Knopf icon="droplet" onClick={() => oeffne(<GebrauchtDialog standortId={standort.id} />)}>Schläuche gebraucht</Knopf>}
       {fahrzeug && darf('kalender', 2) && <Knopf icon="calendar-plus" onClick={() => oeffne(<ReservierenFormular standortId={standort.id} />)}>Reservieren</Knopf>}
       <Knopf icon="print" onClick={() => setDrucken(true)}>Liste drucken</Knopf>
       {darf('standorte', 2) && <Knopf icon="pen" onClick={() => oeffne(<StandortFormular standort={standort} />)}>Bearbeiten</Knopf>}
@@ -97,7 +95,7 @@ function StandortFormular({ standort }: { standort?: Standort }) {
     <Formular titel={standort ? `${standort.name} bearbeiten` : 'Fahrzeug oder Lager anlegen'} knopf="Speichern" absenden={() =>
       sende(standort ? 'PUT' : 'POST', standort ? `/standorte/${standort.id}` : '/standorte', { name, art, info, kennzeichen, vorher: standort }, `${name} gespeichert`)}>
       <Schalter label="Art" wert={art} setze={setArt} optionen={[{ wert: 'fahrzeug', text: 'Fahrzeug' }, { wert: 'lager', text: 'Lager' }]} />
-      <Feld label="Name" required autoFocus wert={name} setze={setName} placeholder={art === 'fahrzeug' ? 'z. B. HLF 20' : 'z. B. Schlauchlager'} maxLength={60} />
+      <Feld label="Name" required autoFocus wert={name} setze={setName} placeholder={art === 'fahrzeug' ? 'z. B. HLF 20' : 'z. B. Gerätelager'} maxLength={60} />
       <Feld label={art === 'fahrzeug' ? 'Funkrufname' : 'Zusatz'} wert={info} setze={setInfo} maxLength={120} />
       {art === 'fahrzeug' && <Feld label="Kennzeichen" wert={kennzeichen} setze={setKennzeichen} maxLength={20} />}
       {standort && <Knopf icon="trash" art="flach" onClick={() => oeffne(

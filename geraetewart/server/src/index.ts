@@ -7,6 +7,7 @@ import { ANMELDE_MODUS, AUTOMATISCHE_SICHERUNG, BENUTZER, DATA_FILE, PORT, SICHE
 import { starteNachrichten } from './haNachrichten';
 import { starteSensoren } from './haSensoren';
 import { starteSharepoint } from './sharepoint';
+import { stelleUm, umzustellen } from './domain/schlaeuche';
 import { aendere, beiAenderung, lade, starteProtokoll } from './speicher';
 import { merkeEinstellungen } from './optionenProtokoll';
 import { DatenDefektError, laufendeSchreibvorgaenge, raeumeAbbruchReste } from './utils/fileStore';
@@ -21,6 +22,12 @@ async function start() {
   console.log(`Bestand: ${daten.artikel.length} Artikel, ${daten.pruefungen.length} Prüfungen`);
 
   await starteProtokoll();
+  if (umzustellen(daten)) {
+    // Klappt es nicht, läuft das Programm trotzdem; der nächste Start versucht es wieder.
+    await aendere(stelleUm, { aktion: 'Umgestellt: Schläuche und Schlauchwart entfallen', wer: { konto: '', name: 'Gerätewart', weg: 'Automatisch' } }, true).then(
+      () => console.log('Umgestellt: Schläuche und Schlauchwart entfallen, Saugschläuche sind jetzt Geräte'),
+      err => console.warn('Umstellen:', err instanceof Error ? err.message : err));
+  }
   await merkeEinstellungen().catch(err => console.warn('Protokoll:', err instanceof Error ? err.message : err));
   const raeume = () => void raeumeAnmeldungen().catch(err => console.warn('Anmeldungen nicht aufgeräumt:', err instanceof Error ? err.message : err));
   raeume();
@@ -33,7 +40,7 @@ async function start() {
   starteBilderAufraeumen();
   starteSharepoint();
   const sensoren = starteSensoren(lade);
-  const nachrichten = starteNachrichten(daten, lade, aendere);
+  const nachrichten = starteNachrichten(await lade(), lade, aendere);
   beiAenderung(d => { sensoren(d); nachrichten(d); });
 
   const server = app.listen(PORT, '0.0.0.0', () => {

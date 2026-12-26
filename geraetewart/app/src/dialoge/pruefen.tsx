@@ -6,7 +6,7 @@ import { BerichtWahl, BildWahl, MangelBilder, type NeueDatei } from '../bilder';
 import { artikelName, aufzaehlung, datumDe, zahlDe, zeitDe, zuZahl } from '../hilfen';
 import { useApp } from '../kontext';
 import type { ArtikelAnsicht, Fassung, Mangel, PrueferAnsicht, Pruefung, Stand } from '../typen';
-import { ArtikelName, Feld, Formular, Haken, Knopf, Schalter, SuchWahl, Textfeld, Welches, usePruefer } from '../ui';
+import { Feld, Formular, Haken, Knopf, Schalter, SuchWahl, Textfeld, Welches, usePruefer } from '../ui';
 
 /** Wer hat wann geprüft? Für alle Formulare gleich. `alt`: beim Berichtigen. */
 function usePruefAngaben(artikel: ArtikelAnsicht[], alt?: Pruefung, vorgabe?: { datum: string; pruefer: string }): { felder: ReactNode; angaben: Record<string, string | NeueDatei[]> } {
@@ -85,12 +85,15 @@ export function BestaetigenFormular() {
 }
 
 export function StornoFormular({ pruefung: p }: { pruefung: Pruefung }) {
-  const { sende } = useApp();
+  const { stand, sende } = useApp();
   const [grund, setGrund] = useState('');
+  const [angabeEntfernen, setAngabeEntfernen] = useState(true);
+  const doppelt = p.bestanden && stand.artikel.find(a => a.id === p.artikelId)?.startPruefungen[p.pruefartId] === p.datum;
   return (
-    <Formular titel="Prüfung stornieren?" knopf="Stornieren" art="gefahr" absenden={() => sende('POST', `/pruefungen/${p.id}/stornieren`, { grund }, 'Prüfung storniert')}>
+    <Formular titel="Prüfung stornieren?" knopf="Stornieren" art="gefahr" absenden={() => sende('POST', `/pruefungen/${p.id}/stornieren`, { grund, angabeEntfernen: doppelt && angabeEntfernen }, 'Prüfung storniert')}>
       <p>{p.pruefart} vom {datumDe(p.datum)}. Sie bleibt durchgestrichen stehen, zählt aber nicht mehr. Die Frist wird neu berechnet.{!p.bestanden && ' Der offene Mangel aus dieser Prüfung wird geschlossen.'}</p>
       <Feld label="Grund" required autoFocus wert={grund} setze={setGrund} maxLength={500} placeholder="z. B. falsches Gerät gewählt" />
+      {doppelt && <Haken label={<>Auch „Zuletzt geprüft {datumDe(p.datum)}“ entfernen<small>Das Datum steht zusätzlich bei den Fristen. Bleibt es dort, zählt es weiter.</small></>} wert={angabeEntfernen} setze={setAngabeEntfernen} />}
     </Formular>
   );
 }
@@ -124,7 +127,7 @@ function posten(stand: Stand, artikel: ArtikelAnsicht[], nur?: Auftrag[]): Pruef
 export function PruefFormular({ artikel, auftraege, fertig, beispiel }: {
   artikel: ArtikelAnsicht[]; auftraege?: Auftrag[]; fertig?: () => void;
   /** Schon ausgefüllt, nur für die Einführung. */
-  beispiel?: { punkte: boolean; bestanden: boolean; druck: string; datum: string; pruefer: string };
+  beispiel?: { punkte: boolean; bestanden: boolean; datum: string; pruefer: string };
 }) {
   const { stand, sende } = useApp();
   // Bleibt beim Ausfüllen gleich, auch wenn jemand anderes gerade etwas ändert.
@@ -140,14 +143,15 @@ export function PruefFormular({ artikel, auftraege, fertig, beispiel }: {
     Object.fromEntries(arten.map(p => [p.schluessel, p.checkliste.map(() => (beispiel?.punkte ? true : null))])));
   const [ergebnis, setErgebnis] = useState<'ja' | 'nein' | null>(beispiel?.bestanden ? 'ja' : null);
   const { felder, angaben } = usePruefAngaben(artikel, undefined, beispiel);
-  const [druck, setDruck] = useState(beispiel?.druck ?? '');
+  const [druck, setDruck] = useState('');
   const [bemerkung, setBemerkung] = useState('');
 
   const aktive = arten.filter(p => gewaehlt.has(p.schluessel));
   const punkte = aktive.flatMap(p => haken[p.schluessel]);
   const mangelhaft = punkte.includes(false);
   const bestanden = mangelhaft ? 'nein' : ergebnis;
-  const druckNoetig = bestanden === 'ja' && aktive.some(p => brauchtDruck(artikel.find(a => a.id === p.auftraege[0].artikelId)!.art, p));
+  const mitDruck = (p: Pruefposten) => brauchtDruck(stand.kategorien.find(k => k.id === artikel.find(a => a.id === p.auftraege[0].artikelId)!.kategorieId)!, p);
+  const druckNoetig = bestanden === 'ja' && aktive.some(mitDruck);
 
   const absenden = async () => {
     if (aktive.length === 0) throw new Error('Bitte wählen, was geprüft wurde.');
@@ -198,44 +202,8 @@ export function PruefFormular({ artikel, auftraege, fertig, beispiel }: {
       </div>
       <div className="felder">
         {felder}
-        {artikel.some(a => a.art === 'schlauch') && <Feld label="Prüfdruck (bar)" inputMode="decimal" required={druckNoetig} wert={druck} setze={setDruck} />}
+        {aktive.some(mitDruck) && <Feld label="Prüfdruck (bar)" inputMode="decimal" required={druckNoetig} wert={druck} setze={setDruck} />}
         <Textfeld label="Bemerkung" wert={bemerkung} setze={setBemerkung} maxLength={2000} />
-      </div>
-    </Formular>
-  );
-}
-
-/** Schlauchpflege, Schritt 2: gewaschen und unter Druck geprüft. */
-export function WaschFormular({ artikel, fertig }: { artikel: ArtikelAnsicht[]; fertig: () => void }) {
-  const { stand, sende } = useApp();
-  const [durchgefallen, setDurchgefallen] = useState<ReadonlySet<number>>(new Set());
-  const { felder, angaben } = usePruefAngaben(artikel);
-  const [druck, setDruck] = useState('');
-  const [bemerkung, setBemerkung] = useState('');
-  const druckNoetig = artikel.some(a => !durchgefallen.has(a.id)
-    && pruefartenVon(a, stand.kategorien.find(k => k.id === a.kategorieId)!).some(p => p.intervallMonate === 0 && brauchtDruck(a.art, p)));
-  return (
-    <Formular titel={`${artikel.length} ${artikel.length === 1 ? 'Schlauch' : 'Schläuche'} gewaschen und geprüft`} knopf="Speichern" breit absenden={async () => {
-      await sende('POST', '/schlauchpflege', {
-        schritt: 'gewaschen', ids: artikel.map(a => a.id), durchgefallen: [...durchgefallen], ...angaben, druck: zuZahl(druck), bemerkung,
-      }, durchgefallen.size ? `${durchgefallen.size} durchgefallen – als defekt markiert` : 'Alle bestanden – jetzt trocknen');
-      fertig();
-    }}>
-      <p className="blass">Alle gelten als bestanden. Undichte Schläuche auf „Defekt“ stellen.</p>
-      <div className="checkliste">
-        {artikel.map(a => (
-          <div key={a.id}>
-            <ArtikelName a={a} />
-            <Schalter label={artikelName(a)} wert={durchgefallen.has(a.id) ? 'nok' : 'ok'}
-              optionen={[{ wert: 'ok', text: 'Dicht', farbe: 'gruen' }, { wert: 'nok', text: 'Defekt', farbe: 'rot' }]}
-              setze={w => setDurchgefallen(alt => { const neu = new Set(alt); if (w === 'nok') neu.add(a.id); else neu.delete(a.id); return neu; })} />
-          </div>
-        ))}
-      </div>
-      <div className="felder">
-        {felder}
-        <Feld label="Prüfdruck (bar)" inputMode="decimal" required={druckNoetig} wert={druck} setze={setDruck} />
-        <Feld label="Bemerkung" wert={bemerkung} setze={setBemerkung} maxLength={2000} />
       </div>
     </Formular>
   );
@@ -262,8 +230,6 @@ export function MangelFormular({ artikel }: { artikel: ArtikelAnsicht }) {
 /** Was nach dem letzten behobenen Mangel noch fehlt, bis der Artikel wieder in Dienst darf. */
 export const nochNoetig = (a: ArtikelAnsicht): string | null => ({
   defekt: 'Vor dem nächsten Einsatz muss die Prüfung wiederholt und bestanden werden.',
-  schmutzig: 'Der Schlauch muss danach noch gewaschen und geprüft werden.',
-  trocknet: 'Der Schlauch muss danach noch trocknen.',
 } as Partial<Record<string, string>>)[a.statusNachMangel] ?? null;
 
 export function BehebenFormular({ mangel, artikel }: { mangel: Mangel; artikel: ArtikelAnsicht }) {
@@ -301,7 +267,7 @@ export function MangelAendern({ mangel }: { mangel: Mangel }) {
 }
 
 export function PruefungAendern({ pruefung: p, artikel }: { pruefung: Pruefung; artikel: ArtikelAnsicht }) {
-  const { sende } = useApp();
+  const { stand, sende } = useApp();
   const { felder, angaben } = usePruefAngaben([artikel], p);
   const [grund, setGrund] = useState('');
   const [druck, setDruck] = useState(p.druck === null ? '' : String(p.druck).replace('.', ','));
@@ -311,7 +277,7 @@ export function PruefungAendern({ pruefung: p, artikel }: { pruefung: Pruefung; 
       sende('PUT', `/pruefungen/${p.id}`, { ...angaben, druck: zuZahl(druck), bemerkung, grund }, 'Prüfung berichtigt')}>
       <div className="felder">
         {felder}
-        {(artikel.art === 'schlauch' || p.druck !== null) && <Feld label="Prüfdruck (bar)" inputMode="decimal" required={p.druck !== null} wert={druck} setze={setDruck} />}
+        {(p.druck !== null || brauchtDruck(stand.kategorien.find(k => k.id === artikel.kategorieId)!, { name: p.pruefart })) && <Feld label="Prüfdruck (bar)" inputMode="decimal" required={p.druck !== null} wert={druck} setze={setDruck} />}
         <Textfeld label="Bemerkung" wert={bemerkung} setze={setBemerkung} maxLength={2000} />
       </div>
       <Feld label="Grund der Änderung" required wert={grund} setze={setGrund} maxLength={500} placeholder="z. B. Tippfehler" />

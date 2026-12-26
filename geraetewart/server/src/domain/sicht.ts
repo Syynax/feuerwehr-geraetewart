@@ -37,12 +37,11 @@ export function sichtbarerStand(d: Daten, ich: Ich, schluessel: string, stichtag
   const mitPruefbuch = bis('pruefungen', 2);
   const mitMaengeln = bis('maengel', 1);
   const mitAusgeblendeten = bis('maengel', 3);
-  const mitPflege = bis('pflege', 1);
   const material = hat('material', 1) ? d.material.map(m => (hat('material', 3) ? m : { ...m, buchungen: [] })) : [];
   const reservierungen = hat('kalender', 1)
     ? d.reservierungen.map(({ angelegtVon, ...r }) => ({ ...r, eigene: angelegtVon !== '' && angelegtVon === schluessel })) : [];
-  // Zum Umlagern und Einlagern braucht man alle Plätze zur Auswahl, sonst nur die Namen zu dem, was man sieht.
-  const allePlaetze = hat('standorte', 1) || hat('bestand', 2) || hat('pflege', 3) || hat('material', 3) || hat('kalender', 2);
+  // Zum Umlagern braucht man alle Plätze zur Auswahl, sonst nur die Namen zu dem, was man sieht.
+  const allePlaetze = hat('standorte', 1) || hat('bestand', 2) || hat('material', 3) || hat('kalender', 2);
   const plaetze = new Set([...artikel, ...material, ...reservierungen].map(x => x.standortId));
 
   return {
@@ -69,9 +68,6 @@ export function sichtbarerStand(d: Daten, ich: Ich, schluessel: string, stichtag
     reservierungen,
     gruppen: hat('einstellungen', 1) ? d.gruppen : [],
     benachrichtigungen: hat('einstellungen', 1) ? d.benachrichtigungen : [],
-    kennzahlen: {
-      ...kennzahlen(artikel, material, stichtag),
-      schlaeucheInPflege: artikel.filter(a => mitPflege.has(a.id) && (a.status === 'schmutzig' || a.status === 'trocknet')).length,
-    },
+    kennzahlen: kennzahlen(artikel, material, stichtag),
   };
 }

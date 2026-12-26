@@ -1,6 +1,7 @@
 import type { Artikel, Daten, Importergebnis, Kategorie, Pruefart } from '../typen';
 import { pruefeDaten } from './bestand';
 import { barcodesVon } from './nummern';
+import { stelleUm } from './schlaeuche';
 
 /**
  * Übernimmt Artikel aus einer Datei in den laufenden Bestand. Anders als beim
@@ -17,7 +18,7 @@ const gleichePruefungen = (a: Kategorie, b: Kategorie) =>
 const NACHTRAG = 'Aus einer Datei importiert';
 
 export function importiere(d: Daten, eingabe: unknown, wer: string, konto = ''): Importergebnis {
-  const quelle = pruefeDaten(eingabe);
+  const quelle = stelleUm(pruefeDaten(eingabe));
   const neueId = () => d.naechsteId++;
   const ergebnis: Importergebnis = { neu: 0, vorhanden: 0, kategorienNeu: [], kategorienAngepasst: [], standorte: [], material: 0 };
 

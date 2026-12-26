@@ -1,5 +1,16 @@
 # Änderungen
 
+## 1.21.0
+
+- **Schläuche entfallen**: Sie laufen über ein anderes Programm. Menüpunkt, Schlauchpflege, die Rolle Schlauchwart und der Sensor
+  `sensor.geraetewart_schlaeuche_in_pflege` sind weg. Wer nur Schlauchwart war, braucht eine andere Rolle.
+- **A-Saugschläuche bleiben** und sind jetzt ein Gerät wie jedes andere, samt Länge, Fristen und Prüfungen.
+- **Schon eingetragene Schläuche** fasst das Update nicht an. Die Übersicht zeigt Administratoren dazu einen Hinweis: Mit einem Knopf
+  werden sie entfernt. Gibt es Prüfungen, Mängel oder eine Ausgabe dazu, wird der Schlauch ausgemustert statt gelöscht, der Nachweis bleibt.
+- War ein Saugschlauch noch „Schmutzig“ oder „Trocknet“, meldet man ihn über die Übersicht einmal einsatzbereit.
+- **Behoben: storniert, aber weiter als geprüft angezeigt.** Das passierte, wenn derselbe Tag auch unter „Zuletzt geprüft“ stand. Beim
+  Stornieren lässt er sich jetzt mit entfernen. Bei schon stornierten Prüfungen steht in der Akte ein Hinweis mit „Datum entfernen“.
+
 ## 1.20.0
 
 - **Monatssicherungen auf SharePoint**: Es bleiben jetzt die letzten zwölf. Ältere löscht das Add-on, sobald die neue vollständig
