@@ -6,7 +6,7 @@ import { BerichtWahl, BildWahl, MangelBilder, type NeueDatei } from '../bilder';
 import { artikelName, aufzaehlung, datumDe, zahlDe, zeitDe, zuZahl } from '../hilfen';
 import { useApp } from '../kontext';
 import type { ArtikelAnsicht, Fassung, Mangel, PrueferAnsicht, Pruefung, Stand } from '../typen';
-import { Feld, Formular, Haken, Knopf, Schalter, SuchWahl, Textfeld, Welches, usePruefer } from '../ui';
+import { ArtikelName, Feld, Formular, Haken, Knopf, Schalter, SuchWahl, Textfeld, Welches, useAuswahl, usePruefer } from '../ui';
 
 /** Wer hat wann geprüft? Für alle Formulare gleich. `alt`: beim Berichtigen. */
 function usePruefAngaben(artikel: ArtikelAnsicht[], alt?: Pruefung, vorgabe?: { datum: string; pruefer: string }): { felder: ReactNode; angaben: Record<string, string | NeueDatei[]> } {
@@ -94,6 +94,34 @@ export function StornoFormular({ pruefung: p }: { pruefung: Pruefung }) {
       <p>{p.pruefart} vom {datumDe(p.datum)}. Sie bleibt durchgestrichen stehen, zählt aber nicht mehr. Die Frist wird neu berechnet.{!p.bestanden && ' Der offene Mangel aus dieser Prüfung wird geschlossen.'}</p>
       <Feld label="Grund" required autoFocus wert={grund} setze={setGrund} maxLength={500} placeholder="z. B. falsches Gerät gewählt" />
       {doppelt && <Haken label={<>Auch „Zuletzt geprüft {datumDe(p.datum)}“ entfernen<small>Das Datum steht zusätzlich bei den Fristen. Bleibt es dort, zählt es weiter.</small></>} wert={angabeEntfernen} setze={setAngabeEntfernen} />}
+    </Formular>
+  );
+}
+
+/** Eine aus der Akte, sonst stehen alle importierten zur Wahl. Nur für Administratoren. */
+export function ImportierteLoeschen({ nur }: { nur?: Pruefung }) {
+  const { stand, sende } = useApp();
+  const [grund, setGrund] = useState('');
+  const [angabeEntfernen, setAngabeEntfernen] = useState(true);
+  const artikel = new Map(stand.artikel.map(a => [a.id, a]));
+  const liste = stand.pruefungen.filter(p => stand.importiert.includes(p.id) && !artikel.get(p.artikelId)!.sperre).sort((a, b) => b.datum.localeCompare(a.datum) || b.id - a.id);
+  const auswahl = useAuswahl(liste.map(p => p.id));
+  const weg = nur ? [nur] : liste.filter(p => auswahl.hat(p.id));
+  const doppelt = weg.some(p => p.bestanden && artikel.get(p.artikelId)?.startPruefungen[p.pruefartId] === p.datum);
+  return (
+    <Formular titel={nur ? 'Importierte Prüfung löschen?' : 'Importierte Prüfungen löschen'} knopf={nur ? 'Löschen' : `${weg.length} löschen`} art="gefahr" gesperrt={weg.length === 0} breit={!nur}
+      absenden={() => sende('POST', '/pruefungen/loeschen', { ids: weg.map(p => p.id), grund, angabeEntfernen: doppelt && angabeEntfernen }, weg.length === 1 ? 'Prüfung gelöscht' : `${weg.length} Prüfungen gelöscht`)}>
+      {nur && <p>{nur.pruefart} vom {datumDe(nur.datum)}.</p>}
+      <p>{nur ? 'Sie verschwindet' : 'Sie verschwinden'} aus Akte, Prüfbuch und Nachweis, die Frist wird neu berechnet.{weg.some(p => !p.bestanden && !p.storniert) && ' Ein offener Mangel daraus wird geschlossen.'} Im Protokoll bleibt stehen, was gelöscht wurde. Zurückholen geht nur über eine Sicherung, vorher wird eine angelegt.</p>
+      <Feld label="Grund" required autoFocus={Boolean(nur)} wert={grund} setze={setGrund} maxLength={500} placeholder="z. B. falsche Datei importiert" />
+      {doppelt && <Haken label={<>Auch dasselbe Datum unter „Zuletzt geprüft“ entfernen<small>Bleibt es dort, gilt das Gerät weiter als geprüft.</small></>} wert={angabeEntfernen} setze={setAngabeEntfernen} />}
+      {!nur && <>
+        {liste.length > 1 && <Haken label={`Alle ${liste.length}`} wert={auswahl.alle} setze={auswahl.schalteAlle} />}
+        <ul className="liste">
+          {liste.map(p => <li key={p.id}><Haken wert={auswahl.hat(p.id)} setze={() => auswahl.schalte(p.id)}
+            label={<><ArtikelName a={artikel.get(p.artikelId)!} /><small>{[datumDe(p.datum), p.pruefart, p.pruefer, p.storniert ? 'storniert' : !p.bestanden && 'nicht bestanden'].filter(Boolean).join(' · ')}</small></>} /></li>)}
+        </ul>
+      </>}
     </Formular>
   );
 }

@@ -64,6 +64,16 @@ export const istSchlauch = (k: Pick<Kategorie, 'name' | 'art'>): boolean => k.ar
 export const NACHTRAG_TAGE = 14;
 export const istNachtrag = (tag: string, stichtag: string): boolean => tag < plusTage(stichtag, -NACHTRAG_TAGE);
 
+/** Steht statt eines Grundes an jeder Prüfung aus einem Import. */
+export const IMPORTIERT = 'Aus einer Datei importiert';
+
+/** Prüfungen, die nicht hier eingetragen wurden, sondern aus einem Import stammen. */
+export function importierte(d: Pick<Daten, 'pruefungen' | 'verlauf'>): Set<number> {
+  // Bis Version 1.13.0 stand es nicht an der Prüfung. Der Import vergab ihr aber eine kleinere Nummer als seinem Eintrag im Verlauf.
+  const jeArtikel = new Map(d.verlauf.filter(v => v.text === 'Importiert').map(v => [v.artikelId, v.id]));
+  return new Set(d.pruefungen.filter(p => p.nachtragGrund === IMPORTIERT || (p.eingetragenAm === null && p.id < (jeArtikel.get(p.artikelId) ?? 0))).map(p => p.id));
+}
+
 /** Datum der letzten bestandenen Prüfung. Nur eine bestandene setzt die Frist zurück. */
 export function letztePruefung(a: Pick<Artikel, 'id' | 'startPruefungen'>, pruefartId: number, pruefungen: Pruefung[]): string | null {
   let letzte: string | null = a.startPruefungen[pruefartId] ?? null;

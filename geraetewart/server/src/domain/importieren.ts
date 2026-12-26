@@ -1,5 +1,6 @@
 import type { Artikel, Daten, Importergebnis, Kategorie, Pruefart } from '../typen';
 import { pruefeDaten } from './bestand';
+import { IMPORTIERT } from './fristen';
 import { barcodesVon } from './nummern';
 import { stelleUm } from './schlaeuche';
 
@@ -14,8 +15,6 @@ const code = (s: string) => s.trim().toLowerCase();
 const pruefSchluessel = (p: Pruefart) => `${code(p.name)}|${p.intervallMonate}`;
 const gleichePruefungen = (a: Kategorie, b: Kategorie) =>
   a.pruefarten.map(pruefSchluessel).sort().join('\n') === b.pruefarten.map(pruefSchluessel).sort().join('\n');
-
-const NACHTRAG = 'Aus einer Datei importiert';
 
 export function importiere(d: Daten, eingabe: unknown, wer: string, konto = ''): Importergebnis {
   const quelle = stelleUm(pruefeDaten(eingabe));
@@ -105,7 +104,7 @@ export function importiere(d: Daten, eingabe: unknown, wer: string, konto = ''):
     pruefungIds.set(p.id, neu.id);
     // Prüfungen zu einer inzwischen gelöschten Prüfart bleiben als Historie lesbar.
     // Was die Datei über das Eintragen sagt, hat hier niemand geprüft.
-    d.pruefungen.push({ ...neu, pruefartId: pruefartIds.get(p.pruefartId) ?? neueId(), prueferKonto: '', eingetragenAm: zeit, eingetragenVon: { konto, name: wer }, nachtragGrund: NACHTRAG,
+    d.pruefungen.push({ ...neu, pruefartId: pruefartIds.get(p.pruefartId) ?? neueId(), prueferKonto: '', eingetragenAm: zeit, eingetragenVon: { konto, name: wer }, nachtragGrund: IMPORTIERT,
       befaehigung: null, bestaetigt: null });
   }
   const bilder = new Set(d.maengel.flatMap(m => [...m.bilder, ...m.ausgeblendet.map(b => b.bild)]));

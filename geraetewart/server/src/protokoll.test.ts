@@ -160,7 +160,13 @@ test('Jeder Endpunkt, der etwas ändert, hinterlässt einen Eintrag mit Konto un
   await tu('DELETE', '/rechte/befaehigungen/:id', { id: bf }, undefined, 'Befähigung');
   await tu('DELETE', '/rechte/rollen/:id', { id: ro }, undefined, 'Rolle');
   const sicherung = await tu('GET', '/sicherung', {}, undefined, 'Vermerk');
-  await tu('POST', '/import', {}, { ...sicherung, artikel: sicherung.artikel.slice(0, 1).map((a: object) => ({ ...a, nummer: 'IMP-1', barcode: '', weitereBarcodes: [] })), pruefungen: [], maengel: [], verlauf: [], material: [] }, 'Artikel');
+  await tu('POST', '/import', {}, { ...sicherung, artikel: sicherung.artikel.slice(0, 1).map((a: object) => ({ ...a, nummer: 'IMP-1', barcode: '', weitereBarcodes: [] })),
+    pruefungen: [{ ...sicherung.pruefungen[0], artikelId: sicherung.artikel[0].id }], maengel: [], verlauf: [], material: [] }, 'Artikel');
+  const importiert = daten().pruefungen.at(-1)!;
+  await tu('POST', '/pruefungen/loeschen', {}, { ids: [importiert.id], grund: 'Falsche Datei' }, 'Prüfung', e => {
+    assert.deepEqual(feld(e, 'Prüfung', 'Datum'), { feld: 'Datum', alt: importiert.datum, neu: null });
+    assert.equal(e[0].inhalt!.grund, 'Falsche Datei');
+  });
   assert.equal((await ruf('DELETE', `/artikel/${id}`)).status, 409, 'mit Nachweisen bleibt es');
   const { id: falsch } = await gut('POST', '/artikel', { kategorieId: geraet.id, bezeichnung: 'Vertippt' });
   await tu('DELETE', '/artikel/:id', { id: falsch }, undefined, 'Artikel', e => assert.equal(feld(e, 'Artikel', 'Name')!.alt, 'Vertippt'));

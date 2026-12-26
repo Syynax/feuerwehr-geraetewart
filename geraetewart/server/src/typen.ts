@@ -501,6 +501,8 @@ export interface Stand {
   benachrichtigungen: Benachrichtigung[];
   /** Prüfungen, die auf die Bestätigung dieser Person warten. */
   zuBestaetigen: number[];
+  /** Nur für Administratoren: Prüfungen aus einem Import. Nur diese lassen sich löschen. */
+  importiert: number[];
   /** Ist überhaupt eine Befähigung hinterlegt? Sonst wäre der Hinweis darauf überall. */
   befaehigungen: boolean;
   /** Ist der Upload nach SharePoint eingerichtet? */

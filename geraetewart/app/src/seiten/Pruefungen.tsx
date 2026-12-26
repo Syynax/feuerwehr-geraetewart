@@ -3,7 +3,7 @@ import { berichtFehlt, unbestaetigt } from '../../../server/src/domain/befaehigu
 import { barcodesVon } from '../../../server/src/domain/nummern';
 import { AusmusternFormular } from '../dialoge/artikel';
 import { NachweisFormular } from '../dialoge/nachweis';
-import { PruefFormular } from '../dialoge/pruefen';
+import { ImportierteLoeschen, PruefFormular } from '../dialoge/pruefen';
 import { Druck } from '../druck';
 import { artikelName, datumDe, ladeCsv, nachDringlichkeit, ort, passt, termine, zahlDe, zeitDe, type Termin } from '../hilfen';
 import { useApp } from '../kontext';
@@ -147,6 +147,7 @@ function Pruefbuch() {
         }))}><span className="nur-breit">Excel-Liste</span></Knopf>
     </div>
     {liste.length === 0 ? <Leer icon="book">Für {jahr} ist nichts eingetragen.</Leer> : <div className="karte tabelle">{tabelle}</div>}
+    {stand.importiert.length > 0 && <Knopf icon="trash" art="flach" onClick={() => oeffne(<ImportierteLoeschen />)}>Importierte Prüfungen löschen</Knopf>}
     {drucken && <Druck fertig={() => setDrucken(false)}><h1>{sitzung.feuerwehr} – Prüfbuch {jahr}</h1><p>Stand {datumDe(stand.heute)}</p>{tabelle}</Druck>}
   </>;
 }

@@ -12,7 +12,7 @@ import { Dialog, Formular, Frist, Icon, Knopf, StatusMarke } from '../ui';
 import { ArtikelFormular, AusgebenFormular, AusmusternFormular, SperreFormular, UmlagernFormular } from './artikel';
 import { Etiketten } from './Etiketten';
 import { NachweisFormular } from './nachweis';
-import { BehebenFormular, Fassungen, MangelAendern, MangelFormular, nochNoetig, PruefFormular, PruefungAendern, StornoFormular } from './pruefen';
+import { ImportierteLoeschen, BehebenFormular, Fassungen, MangelAendern, MangelFormular, nochNoetig, PruefFormular, PruefungAendern, StornoFormular } from './pruefen';
 import { FristenFormular, planOhneZuletzt } from './pruefplan';
 
 /** Geräteakte: alles zu einem Artikel an einer Stelle. */
@@ -145,6 +145,7 @@ export function Akte({ artikelId }: { artikelId: number }) {
               {p.storniert ? <span className="marke grau">Storniert</span> : <span className={`marke ${p.bestanden ? 'gruen' : 'rot'}`}>{p.bestanden ? 'Bestanden' : 'Durchgefallen'}</span>}
               {!p.storniert && darf('pruefungen', 4, a) && <Knopf icon="pen" art="flach" aria-label="Prüfung berichtigen" onClick={() => oeffne(<PruefungAendern pruefung={p} artikel={a} />)} />}
               {!p.storniert && darf('pruefungen', 4, a) && <Knopf icon="ban" art="flach" aria-label="Prüfung stornieren" onClick={() => oeffne(<StornoFormular pruefung={p} />)} />}
+              {stand.importiert.includes(p.id) && !a.sperre && <Knopf icon="trash" art="flach" aria-label="Importierte Prüfung löschen" onClick={() => oeffne(<ImportierteLoeschen nur={p} />)} />}
             </li>
           ))}
         </ul>

@@ -52,7 +52,8 @@ bestandenen Prüfung. Ändern darf das, wer auch das Gerät ändern darf; es ste
 - **Vertippt?** Datum, Prüfer, Druck und Bemerkung lassen sich in der Akte berichtigen, mit Grund. Die alte Fassung bleibt lesbar.
   Stimmt das Ergebnis oder das Gerät nicht, die Prüfung **stornieren**: Sie bleibt durchgestrichen stehen, zählt aber nicht mehr, und
   der Mangel daraus schließt sich mit. Steht derselbe Tag auch unter „Zuletzt geprüft“, bietet das Programm an, ihn dort mit zu
-  entfernen. Sonst gilt das Gerät weiter als geprüft. Gelöscht wird eine Prüfung nie. Beides darf, wer das Recht „berichtigen und stornieren“ hat.
+  entfernen. Sonst gilt das Gerät weiter als geprüft. Beides darf, wer das Recht „berichtigen und stornieren“ hat.
+  Löschen lässt sich eine hier eingetragene Prüfung nicht.
 - An einen **Mangel** passen bis zu fünf Bilder: beim Melden **Foto aufnehmen** oder **Bild auswählen**, später über die Akte
   oder unter „Mängel“. Sie werden vor dem Hochladen verkleinert, der Aufnahmeort fällt dabei weg.
 - Der Abstand reicht von vierteljährlich bis alle 10 Jahre, andere Werte gehen über „anderer Abstand“.
@@ -77,6 +78,10 @@ Die Datei hat dasselbe Format wie eine Sicherung. Vor dem Übernehmen zeigt eine
 - Artikel, deren Nummer oder Barcode es schon gibt, werden übersprungen. Der Import lässt sich also wiederholen.
 - Fahrzeuge, Lager und Kategorien mit gleichem Namen werden weiterbenutzt. Unterscheiden sich die Prüfungen einer benutzten
   Kategorie, entsteht eine zweite mit dem Zusatz „(Import)“.
+- **Prüfungen aus einem Import** kann ein Administrator wieder löschen: einzeln in der Akte über den Papierkorb, mehrere auf einmal unter
+  Prüfungen → Prüfbuch → **Importierte Prüfungen löschen**. Das Protokoll hält fest, was gelöscht wurde und warum. Ist ein Gerät nach
+  einem Unfall gesperrt, geht es nicht. Steht in der Akte nur „Angabe ohne Prüfbericht“, stammt das Datum aus „Zuletzt geprüft“ und
+  lässt sich unter „Fristen bearbeiten“ leeren.
 - Reservierungen und Benachrichtigungen werden nicht übernommen.
 
 **Sicherung einspielen** ersetzt dagegen den ganzen Bestand.

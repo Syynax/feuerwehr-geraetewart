@@ -1,5 +1,5 @@
 import type { Artikel, Daten, Fassung, Konto, Stand } from '../typen';
-import { artikelAnsichten, kennzahlen } from './fristen';
+import { artikelAnsichten, kennzahlen, importierte } from './fristen';
 import { wartetAuf } from './befaehigung';
 import { stufe, type Bereich, type Ich } from './rechte';
 
@@ -64,6 +64,7 @@ export function sichtbarerStand(d: Daten, ich: Ich, schluessel: string, stichtag
     })),
     befaehigungen: d.rechte.befaehigungen.length > 0,
     zuBestaetigen: d.pruefungen.filter(p => mitPruefbuch.has(p.artikelId) && wartetAuf(p, schluessel)).map(p => p.id),
+    importiert: ich.admin ? [...importierte(d)] : [],
     material,
     reservierungen,
     gruppen: hat('einstellungen', 1) ? d.gruppen : [],

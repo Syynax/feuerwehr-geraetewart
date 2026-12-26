@@ -201,13 +201,13 @@ const mitRecht = (regel: Regel, fn: (req: Request, res: Response, d: Daten) => P
 });
 
 type Aktion = (d: Daten, body: unknown, wer: string, id: number, schluessel: string, bild: string) => unknown;
-/** `was` steht im Protokoll. */
-const aktion = (was: string, regel: Regel, fn: Aktion) => asyncHandler(async (req, res) => {
+/** `was` steht im Protokoll. `vorherSichern`: wenn etwas verschwindet, liegt der ganze Bestand vorher als Sicherung daneben. */
+const aktion = (was: string, regel: Regel, fn: Aktion, vorherSichern = false) => asyncHandler(async (req, res) => {
   const ergebnis = await aendere(d => {
     const a = anfrage(d, req, res);
     verlange(a, regel);
     return fn(d, req.body, wer(res), a.id, a.schluessel, a.bild);
-  }, { aktion: was, wer: urheber(res), grund: text((req.body as Roh | undefined)?.grund ?? '', 'Grund', { max: 500 }) });
+  }, { aktion: was, wer: urheber(res), grund: text((req.body as Roh | undefined)?.grund ?? '', 'Grund', { max: 500 }) }, vorherSichern);
   // Nur die ID: Das ganze Objekt könnte Verborgenes enthalten, etwa Namen.
   const neu = (ergebnis as { id?: number } | undefined)?.id;
   res.json(neu === undefined ? { ok: true } : { id: neu });
@@ -264,12 +264,7 @@ api.post('/rueckgabe', aktion('Zurückgenommen', abBei('ausgabe', 2, ausListe), 
 api.post('/umlagern', aktion('Umgelagert', abBei('bestand', 2, ausListe), (d, b, w) => bestand.lagereUm(d, b, w)));
 api.post('/ausmustern', aktion('Ausgemustert', abBei('bestand', 3, ausListe), (d, b, w) => bestand.mustereAus(d, b, w)));
 api.post('/schlaeuche/freigeben', aktion('Schläuche einsatzbereit gemeldet', abBei('bestand', 3, ausListe), (d, b, w) => bestand.gebeSchlaeucheFrei(d, b, w)));
-/** Vorher liegt der ganze Bestand als Sicherung daneben. */
-const darfLoeschen = abBei('bestand', 4, ausListe);
-api.post('/schlaeuche/entfernen', mitRecht(darfLoeschen, async (req, res) => {
-  await aendere(d => { verlange(anfrage(d, req, res), darfLoeschen); entferneSchlaeuche(d, req.body, wer(res)); }, { aktion: 'Schläuche aus dem Programm genommen', wer: urheber(res) }, true);
-  res.json({ ok: true });
-}));
+api.post('/schlaeuche/entfernen', aktion('Schläuche aus dem Programm genommen', abBei('bestand', 4, ausListe), (d, b, w) => entferneSchlaeuche(d, b, w), true));
 /** Zur Auswahl beim Prüfen. Nur für alle, die selbst Prüfungen eintragen. */
 const darfPruefen: Regel = a => a.d.kategorien.some(k => stufe(a.ich, 'pruefungen', k) >= 3);
 api.get('/pruefer', mitRecht(darfPruefen, async (_req, res, d) => {
@@ -311,6 +306,7 @@ api.post('/pruefungen', pruefeKonto, mitBerichten('Prüfung eingetragen', abBei(
 const vonPruefung = (a: Anfrage) => [a.d.pruefungen.find(p => p.id === a.id)?.artikelId];
 api.put('/pruefungen/:id', pruefeKonto, aktion('Prüfung berichtigt', abBei('pruefungen', 4, vonPruefung), (d, b, w, i, s) => bestand.aenderePruefung(d, i, b, w, s)));
 api.post('/pruefungen/:id/stornieren', aktion('Prüfung storniert', abBei('pruefungen', 4, vonPruefung), (d, b, w, i, s) => bestand.stornierePruefung(d, i, b, w, s)));
+api.post('/pruefungen/loeschen', aktion('Importierte Prüfung gelöscht', nurAdmin, (d, b, w, _i, s) => bestand.loescheImportierte(d, b, w, s), true));
 const eigenePruefungen: Regel = a => a.schluessel !== '' && idListe(objekt(a.body).ids).every(i => {
   const p = a.d.pruefungen.find(x => x.id === i);
   return p?.prueferKonto === a.schluessel && abBei('pruefungen', 2, () => [p.artikelId])(a);

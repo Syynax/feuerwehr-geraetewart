@@ -7,7 +7,7 @@ import {
   Eingabefehler, auswahl, datum, ganzzahl, id, idListe, janein, liste, objekt, oderNull, text, zahl, zeitpunkt, type Roh,
 } from './eingabe';
 import { benachrichtigungFelder, gruppeFelder } from './benachrichtigung';
-import { NACHTRAG_TAGE, artikelName, brauchtDruck, dienstStatus, durchgefallenAm, heute, istNachtrag, letztePruefung, pruefartenVon } from './fristen';
+import { IMPORTIERT, NACHTRAG_TAGE, artikelName, brauchtDruck, dienstStatus, durchgefallenAm, heute, importierte, istNachtrag, letztePruefung, pruefartenVon } from './fristen';
 import { AUFBEWAHRUNG, aufbewahrungFelder } from './aufbewahrung';
 import { befaehigungenVon, standAm, wartetAuf } from './befaehigung';
 import { BERICHTE_JE_PRUEFUNG, BILDER_JE_MANGEL, BILD_ID } from './bildregeln';
@@ -454,6 +454,8 @@ function pruefangaben(roh: Roh, wer: string, alt?: Pruefung): Pruefangaben {
   if (!alt && istNachtrag(tag, heute()) && !nachtragGrund) {
     throw new Eingabefehler(`Das Prüfdatum liegt mehr als ${NACHTRAG_TAGE} Tage zurück. Bitte angeben, warum erst jetzt eingetragen wird, z. B. „von Papier übertragen“.`);
   }
+  // Daran erkennt das Programm, was sich löschen lässt.
+  if (!alt && nachtragGrund === IMPORTIERT) throw new Eingabefehler('Bitte mit eigenen Worten sagen, warum erst jetzt eingetragen wird.');
   const prueferFirma = text(roh.prueferFirma ?? alt?.prueferFirma, 'Firma', { max: 120 });
   return {
     datum: tag,
@@ -534,6 +536,32 @@ export function stornierePruefung(d: Daten, pruefungId: number, eingabe: unknown
   });
   protokolliere(d, a.id, wer, `Storniert: ${p.pruefart} vom ${tagDe(p.datum)}${angabe ? ', auch unter „Zuletzt geprüft“ entfernt' : ''}, Grund: ${grund}`);
   if (mangel) schliesseMangel(d, mangel, wer, `Die Prüfung war falsch eingetragen: ${grund}`, '', konto);
+}
+
+/**
+ * Nur was aus einem Import stammt: Das hat hier niemand als Prüfung eingetragen, das Original steht woanders.
+ * Alles andere lässt sich nur stornieren. Was gelöscht wurde, steht mit Grund im Protokoll.
+ */
+export function loescheImportierte(d: Daten, eingabe: unknown, wer: string, konto = ''): void {
+  const roh = objekt(eingabe);
+  const grund = pflichtgrund(roh);
+  const auchAngabe = oderNull(roh.angabeEntfernen, w => janein(w, 'Zuletzt geprüft')) ?? false;
+  const erlaubt = importierte(d);
+  for (const pid of idListe(roh.ids)) {
+    const p = finde(d.pruefungen, pid, 'Diese Prüfung');
+    if (!erlaubt.has(pid)) throw new Eingabefehler(`${p.pruefart} vom ${tagDe(p.datum)} wurde hier eingetragen und lässt sich nur stornieren.`, 409);
+    ohneSperre(d, p.artikelId);
+    const a = findeArtikel(d, p.artikelId);
+    const angabe = auchAngabe && p.bestanden && a.startPruefungen[p.pruefartId] === p.datum;
+    const mangel = p.storniert ? undefined : mangelAus(d, p);
+    mitKorrektur(d, a, () => {
+      d.pruefungen = d.pruefungen.filter(x => x.id !== pid);
+      if (angabe) delete a.startPruefungen[p.pruefartId];
+    });
+    for (const m of d.maengel) if (m.pruefungId === pid) m.pruefungId = null;
+    protokolliere(d, a.id, wer, `Importierte Prüfung gelöscht: ${p.pruefart} vom ${tagDe(p.datum)}${angabe ? ', auch unter „Zuletzt geprüft“ entfernt' : ''}, Grund: ${grund}`);
+    if (mangel) schliesseMangel(d, mangel, wer, `Die importierte Prüfung dazu wurde gelöscht: ${grund}`, '', konto);
+  }
 }
 
 /** Legt die bisherigen Angaben als Fassung ab, bevor `neu` gilt. */

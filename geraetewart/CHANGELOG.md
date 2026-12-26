@@ -1,5 +1,11 @@
 # Änderungen
 
+## 1.22.0
+
+- **Importierte Prüfungen löschen**: Administratoren löschen sie einzeln in der Akte (Papierkorb) oder mehrere auf einmal unter
+  Prüfungen → Prüfbuch → „Importierte Prüfungen löschen“. Was gelöscht wurde und warum, bleibt im Protokoll stehen. Vorher legt das
+  Programm eine Sicherung an. Hier eingetragene Prüfungen lassen sich weiterhin nur stornieren.
+
 ## 1.21.0
 
 - **Schläuche entfallen**: Sie laufen über ein anderes Programm. Menüpunkt, Schlauchpflege, die Rolle Schlauchwart und der Sensor
